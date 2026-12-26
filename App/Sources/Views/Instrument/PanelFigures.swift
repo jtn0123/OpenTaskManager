@@ -14,7 +14,7 @@ struct PanelFigure: Hashable {
 
     var cut = Cut.readout
     var pitch: CGFloat
-    /// The dots and bars that aren't lit.
+    /// The bars that aren't lit.
     var off: ColorContrast.RGB
     /// The unit in type after the digits.
     var unit: ColorContrast.RGB
@@ -106,17 +106,11 @@ enum PanelFigures {
 
     // MARK: The headline
 
-    /// The field's unlit dots, which never move, then its characters where
-    /// `HeroGlyphs` has them.
+    /// The field's characters where `HeroGlyphs` has them.
     private static func hero(_ text: String, _ figure: PanelFigure, _ style: RetroDisplay.Style, _ color: NSColor,
                              _ scale: CGFloat) -> [Piece] {
         guard style != .off else { return heroType(text, figure, color, scale) }
         var pieces: [Piece] = []
-        if style == .dotMatrix,
-           let field = GlyphCache.glyph(.init(text: "", width: CGFloat(HeroGlyphs.columns) * figure.pitch, figure: figure, style: style,
-                                               color: color, scale: scale)) {
-            pieces.append(Piece(glyph: field, x: 0))
-        }
         for slot in HeroGlyphs.slots(for: text) ?? [] {
             guard let glyph = GlyphCache.glyph(.init(text: String(slot.character), width: CGFloat(slot.width) * figure.pitch, figure: figure,
                                                           style: style, color: color, scale: scale)) else { continue }
@@ -163,19 +157,24 @@ enum PanelFigures {
 }
 
 extension PanelFigures {
-    /// Draws one piece of a figure, or the headline's empty field for "",
-    /// from the bottom left of its cell.
+    /// Draws one piece of a figure from the bottom left of its cell.
     static func draw(_ glyph: GlyphCache.PanelGlyph, in context: CGContext) {
         let text = glyph.text, width = glyph.width, figure = glyph.figure, style = glyph.style, color = glyph.color
-        let paths = style == .dotMatrix ? dots(text, width: width, figure: figure) : bars(text, width: width, figure: figure)
-        context.setFillColor(figure.off.cgColor)
-        context.addPath(paths.unlit)
-        context.fillPath()
+        let lit: CGPath
+        if style == .dotMatrix {
+            lit = dots(text, width: width, figure: figure)
+        } else {
+            let paths = bars(text, width: width, figure: figure)
+            lit = paths.lit
+            context.setFillColor(figure.off.cgColor)
+            context.addPath(paths.unlit)
+            context.fillPath()
+        }
         if let shade = figure.shade, figure.cut == .hero, style == .dotMatrix {
             let offset = InstrumentDots.shadeOffset
             var move = CGAffineTransform(translationX: figure.pitch * offset.x, y: -figure.pitch * offset.y)
             context.setFillColor(shade.cgColor)
-            context.addPath(paths.lit.copy(using: &move) ?? paths.lit)
+            context.addPath(lit.copy(using: &move) ?? lit)
             context.fillPath()
         }
         if figure.glows {
@@ -183,7 +182,7 @@ extension PanelFigures {
             context.setShadow(offset: .zero, blur: glow(figure) * context.ctm.a, color: color.withAlphaComponent(0.85).cgColor)
         }
         context.setFillColor(color.cgColor)
-        context.addPath(paths.lit)
+        context.addPath(lit)
         context.fillPath()
     }
 
@@ -192,41 +191,25 @@ extension PanelFigures {
         figure.glows ? figure.pitch * RetroDisplay.Glow.strong.readoutBlur : 0
     }
 
-    private static func dots(_ text: String, width: CGFloat, figure: PanelFigure) -> (lit: CGPath, unlit: CGPath) {
-        let lit = CGMutablePath(), unlit = CGMutablePath()
-        let pitch = figure.pitch, height = figure.height
-        func add(_ column: CGFloat, _ row: CGFloat, _ size: Double, to path: CGMutablePath) {
-            path.addEllipse(in: InstrumentBitmap.dot(x: column * pitch, y: height - row * pitch, diameter: size * pitch))
+    private static func dots(_ text: String, width: CGFloat, figure: PanelFigure) -> CGPath {
+        let lit = CGMutablePath(), pitch = figure.pitch, height = figure.height
+        func add(_ column: CGFloat, _ row: CGFloat, _ size: Double = InstrumentDots.lit) {
+            lit.addEllipse(in: InstrumentBitmap.dot(x: column * pitch, y: height - row * pitch, diameter: size * pitch))
         }
-        guard figure.cut == .readout else {
-            guard let character = text.first else {
-                for row in 0..<HeroGlyphs.rows {
-                    for column in 0..<HeroGlyphs.columns { add(CGFloat(column) + 0.5, CGFloat(row) + 0.5, InstrumentDots.off, to: unlit) }
-                }
-                return (lit, unlit)
-            }
-            let narrow = character != "%" && Int((width / pitch).rounded()) < HeroGlyphs.digitColumns
-            for (row, line) in (HeroGlyphs.dots(for: character, narrow: narrow) ?? []).enumerated() {
-                for (column, dot) in line.enumerated() where dot == "#" {
-                    add(CGFloat(column) + 0.5, CGFloat(row) + 0.5, InstrumentDots.lit, to: lit)
-                }
-            }
-            return (lit, unlit)
-        }
-        let sizes = InstrumentDots.readout(pitch: pitch)
-        guard let character = text.first else { return (lit, unlit) }
-        if character == "." || character == "," {
+        guard let character = text.first else { return lit }
+        let isHero = figure.cut == .hero
+        if !isHero, character == "." || character == "," {
             // A point of its own, fuller than a dot, close in after its figure.
-            add(0.7, 6.4, InstrumentDots.lit * 1.25, to: lit)
-            if character == "," { add(0.35, 7.3, InstrumentDots.lit * 0.8, to: lit) }
-            return (lit, unlit)
+            add(0.7, 6.4, 1.05)
+            if character == "," { add(0.35, 7.3, 0.7) }
+            return lit
         }
-        for (row, line) in (ReadoutGlyphs.dots(for: character) ?? []).enumerated() {
-            for (column, dot) in line.enumerated() {
-                add(CGFloat(column) + 0.5, CGFloat(row) + 0.5, dot == "#" ? sizes.lit : sizes.off, to: dot == "#" ? lit : unlit)
-            }
+        let narrow = character != "%" && Int((width / pitch).rounded()) < HeroGlyphs.digitColumns
+        let rows = isHero ? HeroGlyphs.dots(for: character, narrow: narrow) : ReadoutGlyphs.dots(for: character)
+        for (row, line) in (rows ?? []).enumerated() {
+            for (column, dot) in line.enumerated() where dot == "#" { add(CGFloat(column) + 0.5, CGFloat(row) + 0.5) }
         }
-        return (lit, unlit)
+        return lit
     }
 
     private static func bars(_ text: String, width: CGFloat, figure: PanelFigure) -> (lit: CGPath, unlit: CGPath) {

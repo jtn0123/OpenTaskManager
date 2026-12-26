@@ -2,7 +2,8 @@ import AppKit
 import OTMKit
 
 /// The base of the glass's drawing views: layers, laid out only when the
-/// size, the backing scale or the look changes, and never animated. Each
+/// size, the backing scale or the look changes, and eased only by `InstrumentEase`
+/// and `GlidingCurves`. Each
 /// region is one accessibility element, made by the page, so these are none.
 @MainActor
 class InstrumentLayerView: NSView {
@@ -72,7 +73,7 @@ enum StillLayer {
         "contents": NSNull(), "position": NSNull(), "bounds": NSNull(), "hidden": NSNull(), "contentsScale": NSNull(),
         "path": NSNull(), "fillColor": NSNull(), "strokeColor": NSNull(), "backgroundColor": NSNull(), "opacity": NSNull(),
         "sublayers": NSNull(), "mask": NSNull(), "lineWidth": NSNull(), "onOrderIn": NSNull(), "onOrderOut": NSNull(),
-        "instanceCount": NSNull(), "instanceTransform": NSNull(),
+        "colors": NSNull(), "cornerRadius": NSNull(), "borderColor": NSNull(), "borderWidth": NSNull(),
     ]
 
     static func plain() -> CALayer {
@@ -88,27 +89,7 @@ enum StillLayer {
     }
 }
 
-/// Rows of cells all alike: one row's bitmap repeated up the layer, so its
-/// memory doesn't grow with the rows.
-@MainActor
-struct CellRows {
-    let layer = CAReplicatorLayer()
-    private let row = StillLayer.plain()
-
-    init() {
-        layer.actions = StillLayer.actions
-        layer.addSublayer(row)
-    }
-
-    func show(_ image: CGImage?, rows: Int, size: CGSize) {
-        row.contents = image
-        row.frame = CGRect(origin: .zero, size: size)
-        layer.instanceCount = rows
-        layer.instanceTransform = CATransform3DMakeTranslation(0, size.height, 0)
-    }
-}
-
-/// Bitmaps of the glass's cells, drawn from the bottom left in points.
+/// Bitmaps of the glass's figures, drawn from the bottom left in points.
 enum InstrumentBitmap {
     static func image(size: CGSize, scale: CGFloat, draw: (CGContext) -> Void) -> CGImage? {
         let width = Int((size.width * scale).rounded(.up)), height = Int((size.height * scale).rounded(.up))
@@ -118,35 +99,6 @@ enum InstrumentBitmap {
         context.scaleBy(x: scale, y: scale)
         draw(context)
         return context.makeImage()
-    }
-
-    /// How a dot is drawn: its size as a share of the pitch and, by day, the
-    /// flat `shade` it drops right and down, under it.
-    struct Dot {
-        let diameter: Double
-        let color: CGColor
-        var shade: CGColor?
-    }
-
-    /// A row of `columns` dots, all lit alike: one cell drawn and tiled, as
-    /// the pitch is whole pixels.
-    static func dots(columns: Int, pitch: CGFloat, like look: Dot, scale: CGFloat) -> CGImage? {
-        let cell = image(size: CGSize(width: pitch, height: pitch), scale: scale) { context in
-            if let shade = look.shade {
-                let offset = InstrumentDots.shadeOffset
-                context.setFillColor(shade)
-                context.fillEllipse(in: dot(x: pitch * (0.5 + offset.x), y: pitch * (0.5 - offset.y), diameter: pitch * look.diameter))
-            }
-            context.setFillColor(look.color)
-            context.fillEllipse(in: dot(x: pitch / 2, y: pitch / 2, diameter: pitch * look.diameter))
-        }
-        guard let cell else { return nil }
-        let size = CGSize(width: pitch * CGFloat(columns), height: pitch)
-        return image(size: size, scale: scale) { context in
-            context.interpolationQuality = .none
-            context.clip(to: CGRect(origin: .zero, size: size))
-            context.draw(cell, in: CGRect(x: 0, y: 0, width: pitch, height: pitch), byTiling: true)
-        }
     }
 
     static func dot(x: CGFloat, y: CGFloat, diameter: CGFloat) -> CGRect {

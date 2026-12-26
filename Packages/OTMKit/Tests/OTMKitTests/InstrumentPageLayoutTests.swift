@@ -50,18 +50,18 @@ struct InstrumentPageLayoutTests {
 
     @Test func spareHeightGoesToMoreRowsThenToGlass() {
         let layout = InstrumentPageLayout(width: 1_052)
-        #expect(layout.latticeRows(spare: 0) == 36 && layout.latticeRows(spare: -50) == 36 && layout.latticeRows(spare: .nan) == 36)
-        #expect(layout.latticeRows(spare: 5.4) == 36 && layout.latticeRows(spare: 11) == 38)
-        #expect(layout.latticeRows(spare: 5_000) == 52)
+        #expect(layout.historyRows(spare: 0) == 36 && layout.historyRows(spare: -50) == 36 && layout.historyRows(spare: .nan) == 36)
+        #expect(layout.historyRows(spare: 5.4) == 36 && layout.historyRows(spare: 11) == 38)
+        #expect(layout.historyRows(spare: 5_000) == 52)
     }
 
     /// Rows go only where that saves scrolling, and never past where the history stops reading as one.
     @Test func aPageALittleTooTallGivesUpRows() {
         let layout = InstrumentPageLayout(width: 1_052)
-        #expect(layout.latticeRows(spare: -1) == 35)
-        #expect(layout.latticeRows(spare: -28) == 30)
-        #expect(layout.latticeRows(spare: -44) == InstrumentPageLayout.leastRows)
-        #expect(layout.latticeRows(spare: -44.5) == 36 && layout.latticeRows(spare: -5_000) == 36)
+        #expect(layout.historyRows(spare: -1) == 35)
+        #expect(layout.historyRows(spare: -28) == 30)
+        #expect(layout.historyRows(spare: -44) == InstrumentPageLayout.leastRows)
+        #expect(layout.historyRows(spare: -44.5) == 36 && layout.historyRows(spare: -5_000) == 36)
         #expect(Double(InstrumentPageLayout.leastRows - HeroGlyphs.rows) * layout.pitch + 16 >= 12 + 48,
                 "the figure still clears the two lines over it")
     }

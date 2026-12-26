@@ -1,5 +1,5 @@
-/// How the Overview's panel is divided at a width: the pitch its dots share
-/// and where its columns stand, every edge on a whole device pixel. All in
+/// How the Overview's panel is divided at a width: the pitch of its dots, which is
+/// also how far the CPU's history moves in a sample, and where its columns stand, every edge on a whole device pixel. All in
 /// points from the glass's own left edge.
 public struct InstrumentPageLayout: Equatable, Sendable {
     /// Under this much glass the bands stack: the verdict over its sentence,
@@ -19,13 +19,15 @@ public struct InstrumentPageLayout: Equatable, Sendable {
     /// The pitch's bounds, and the glass it's set for, in dots.
     static let pitches = 4.0...7.5
     static let widthInDots = 191.0
+    /// The history's height in pitches: the usual, the most and the least.
+    public static let standardRows = 36
     static let mostRows = 52
     static let leastRows = 28
 
     public let width: Double
     public let scale: Double
     public let isNarrow: Bool
-    /// From one of the history's dots to the next.
+    /// From one of the history's samples to the next.
     public let pitch: Double
     /// The headline figure's: the history's own beside it, smaller above it.
     public let figurePitch: Double
@@ -38,7 +40,7 @@ public struct InstrumentPageLayout: Equatable, Sendable {
         isNarrow = width < Self.narrowWidth
         let pixel = 1 / self.scale
         let content = width - Self.leading - Self.trailing
-        let columns = LatticeColumns.samples + (isNarrow ? 0 : Self.figureColumns)
+        let columns = LoadCurves.samples + (isNarrow ? 0 : Self.figureColumns)
         // The widest that leaves the labels their room, however the width rounds.
         let widest = Self.floor((content - Self.labelGap - Self.labelRoom) / Double(columns), to: pixel)
         let wanted = isNarrow ? widest : ((width / Self.widthInDots) / pixel).rounded() * pixel
@@ -52,9 +54,9 @@ public struct InstrumentPageLayout: Equatable, Sendable {
 
     /// The width between the margins.
     public var contentWidth: Double { max(width - Self.leading - Self.trailing, 0) }
-    /// The history's left edge, after the figure where they share a lattice.
+    /// The history's left edge, after the figure where they stand side by side.
     public var historyStart: Double { Self.leading + (isNarrow ? 0 : Double(Self.figureColumns) * pitch) }
-    public var historyEnd: Double { historyStart + Double(LatticeColumns.samples) * pitch }
+    public var historyEnd: Double { historyStart + Double(LoadCurves.samples) * pitch }
     /// Where the labels at the history's right start, and how wide they may be.
     public var labelStart: Double { historyEnd + Self.labelGap }
     public var labelWidth: Double { max(width - Self.trailing - labelStart, 0) }
@@ -75,17 +77,17 @@ public struct InstrumentPageLayout: Equatable, Sendable {
         column(index, of: count).start - (Self.gutter / 2).rounded(.up)
     }
 
-    /// The history's rows when the window is `spare` points taller than the
-    /// page: spare height goes to more dots, up to a limit, and the rest of
+    /// The history's height, in pitches, when the window is `spare` points taller than the
+    /// page: spare height goes to a taller one, up to a limit, and the rest of
     /// it is left as glass. A page a little too tall (`spare` under 0) takes
     /// rows away where that saves scrolling it, and otherwise none.
-    public func latticeRows(spare: Double) -> Int {
-        guard spare.isFinite else { return LatticeColumns.standardRows }
+    public func historyRows(spare: Double) -> Int {
+        guard spare.isFinite else { return Self.standardRows }
         if spare < 0 {
-            let rows = LatticeColumns.standardRows - Int(min(-spare / pitch, 1000).rounded(.up))
-            return rows >= Self.leastRows ? rows : LatticeColumns.standardRows
+            let rows = Self.standardRows - Int(min(-spare / pitch, 1000).rounded(.up))
+            return rows >= Self.leastRows ? rows : Self.standardRows
         }
-        return min(LatticeColumns.standardRows + Int(min(spare / pitch, 1000)), Self.mostRows)
+        return min(Self.standardRows + Int(min(spare / pitch, 1000)), Self.mostRows)
     }
 
     /// `value` on a whole device pixel.

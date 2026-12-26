@@ -43,7 +43,7 @@ struct ResourceRegions: View {
 extension AppModel {
     /// "2 min" of traces, history and core peaks, or as long as that many
     /// samples take at the update speed.
-    var tracedSpan: String { Format.timeSpan(Double(LatticeColumns.samples) * samplingInterval) }
+    var tracedSpan: String { Format.timeSpan(Double(LoadCurves.samples) * samplingInterval) }
 }
 
 private extension OverviewReadings {
@@ -76,7 +76,7 @@ private struct GPUPanel: View {
         let snapshot = model.snapshot, gpu = snapshot?.gpus.first, busy = gpu?.deviceUtilization
         let readings = self.readings.updated(by: model)
         let history = busy == nil ? nil : gpu.flatMap { model.gpuHistory[$0.id] }
-        let peak = history?.peak(last: LatticeColumns.samples), top = TraceScale.share.top(peak: peak ?? 0)
+        let peak = history?.peak(last: LoadCurves.samples), top = TraceScale.share.top(peak: history?.peak(last: LoadCurves.points) ?? 0)
         let absence = snapshot == nil ? "" : gpu == nil ? "No GPU found"
             : model.reportsProcessGPU == false ? "GPU time by app not reported" : readings.idleApps
         let figure = Format.percent(readings.gpu?.value ?? 0)
@@ -125,7 +125,7 @@ private struct PowerPanel: View {
         let watts = power?.systemWatts ?? power?.components?.total
         // The history keeps the whole Mac's figure alone, zero where there's none.
         let history = power?.systemWatts == nil ? [] : model.powerHistory.values
-        let top = TraceScale.watts.top(peak: GraphMath.finitePeak(history, last: LatticeColumns.samples))
+        let top = TraceScale.watts.top(peak: GraphMath.finitePeak(history, last: LoadCurves.points))
         let hottest = sensors?.hottest(.chip).map { Format.fixed($0, 1) + " °C" }
         // Several fans run at about one speed; the fastest speaks for them.
         let fan = sensors?.fans.map(\.rpm).max()
@@ -255,7 +255,7 @@ private struct PairedPanel: View {
     var absence: String
 
     var body: some View {
-        let first = Self.sum(histories.0), second = Self.sum(histories.1), last = LatticeColumns.samples
+        let first = Self.sum(histories.0), second = Self.sum(histories.1), last = LoadCurves.points
         let scale = PairedTraceScale(.bytes, firstPeak: GraphMath.finitePeak(first, last: last), secondPeak: GraphMath.finitePeak(second, last: last))
         let total = rates.map { $0 + $1 } ?? 0
         let share = Format.rateShare(leader?.value ?? 0, of: total), isRoomy = width >= ResourcePanel<EmptyView>.roomy

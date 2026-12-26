@@ -1,29 +1,23 @@
 import Foundation
 
-/// The Overview's segment meters, one for each logical CPU: which segments
-/// light, where its two-minute peak is marked, and where the meters stand.
+/// The Overview's core meters, one bar for each logical CPU: how tall it
+/// stands and where its two-minute peak is marked. In points over its foot.
 public enum CoreMeter {
-    /// Segments up a meter at its usual height, and one's pitch in points.
-    public static let standardSegments = 14
-    public static let segmentPitch = 7.0
+    /// A core that's idle but read shows this much, so it differs from one not read.
+    static let least = 2.0
+    /// A peak closer to the bar's top than this has nothing to add.
+    static let clear = 3.0
 
-    /// Segments a taller or shorter meter takes, at the same pitch.
-    public static func segments(height: Double) -> Int {
-        min(max(Int((height + 2) / segmentPitch), 8), 24)
+    /// A bar's height for a load, on a meter `full` tall: nil for one not read.
+    public static func height(_ usage: Double?, of full: Double) -> Double? {
+        guard let usage, usage.isFinite else { return nil }
+        return min(max(min(usage, 1) * full, least), full)
     }
 
-    /// Segments a load lights: one at least once it's read, so an idle core
-    /// differs from one not read, which lights none.
-    public static func lit(_ usage: Double?, segments: Int) -> Int {
-        guard let usage else { return 0 }
-        return LatticeColumns.litRows(share: usage, top: 1, rows: segments) ?? 0
-    }
-
-    /// The segment, from 0 at the foot, a peak is marked in, or nil where
-    /// the lit ones already reach it.
-    public static func peakSegment(_ peak: Double, lit: Int, segments: Int) -> Int? {
-        let segment = Self.lit(peak, segments: segments) - 1
-        return segment >= lit ? segment : nil
+    /// Where a peak is marked, or nil where the bar all but reaches it.
+    public static func peakHeight(_ peak: Double, over bar: Double, of full: Double) -> Double? {
+        guard let height = height(peak, of: full), height >= bar + clear else { return nil }
+        return height
     }
 }
 

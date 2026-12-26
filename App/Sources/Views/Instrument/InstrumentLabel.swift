@@ -91,12 +91,15 @@ final class InstrumentLabel {
     let layer = StillLayer.plain()
     private var shown: (caption: InstrumentCaption, scale: CGFloat)?
     private(set) var size = CGSize.zero
+    /// It stood somewhere, in sight, when last placed.
+    private var isPlaced = false
 
     /// Shows `caption`, or nothing, measuring it for `place`. One that won't
     /// be said again (a time ago) isn't `keeping` its bitmap for the next time.
     func show(_ caption: InstrumentCaption?, scale: CGFloat, keeping: Bool = true) {
         guard let caption else {
             layer.isHidden = true
+            isPlaced = false
             return
         }
         layer.isHidden = false
@@ -108,14 +111,16 @@ final class InstrumentLabel {
         layer.contentsScale = scale
     }
 
-    /// Stands it with its `anchor` at `x` and its middle `centre` points from the top of `view`.
-    func place(x: CGFloat, centre: CGFloat, anchor: Anchor = .leading, in view: InstrumentLayerView) {
+    /// Stands it with its `anchor` at `x` and its middle `centre` points from the top of `view`,
+    /// at once, or `eased` up or down from where it was.
+    func place(x: CGFloat, centre: CGFloat, anchor: Anchor = .leading, eased: Bool = false, in view: InstrumentLayerView) {
         let left = switch anchor {
         case .leading: x
         case .centre: x - size.width / 2
         case .trailing: x - size.width
         }
         let frame = view.box(left, centre - size.height / 2, size.width, size.height)
-        if layer.frame != frame { layer.frame = frame }
+        InstrumentEase.slide(layer, to: frame, eased: eased && isPlaced)
+        isPlaced = !layer.isHidden
     }
 }

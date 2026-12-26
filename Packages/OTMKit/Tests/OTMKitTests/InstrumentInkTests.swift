@@ -86,11 +86,13 @@ struct InstrumentInkTests {
         #expect(InstrumentInk.inks(dark: true, display: display) == .night)
     }
 
-    @Test func theLeadersDotsAreLargerThanTheRest() {
-        #expect(InstrumentDots.lit - InstrumentDots.mid > 0.1)
-        for pitch in [3.5, 4, 5, 6] {
-            let dots = InstrumentDots.readout(pitch: pitch)
-            #expect(dots.lit > dots.off && dots.lit < 1)
+    /// They share a colour, so the wash under the leader's part is what tells it from the rest.
+    @Test func theLeadersWashIsMuchTheFuller() {
+        for ink in [InstrumentInk.night, .day] {
+            #expect(ink.leaderWash.top - ink.loadWash.top >= 0.3 && ink.leaderWash.foot - ink.loadWash.foot >= 0.2)
+            for wash in [ink.traceWash, ink.secondWash, ink.loadWash, ink.leaderWash] {
+                #expect((0...1).contains(wash.top) && (0...1).contains(wash.foot) && wash.foot <= wash.top)
+            }
         }
     }
 }

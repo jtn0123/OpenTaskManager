@@ -1,31 +1,29 @@
-/// A volume's row of cells on the Overview.
+/// A volume's bar on the Overview.
 public struct StorageGauge: Equatable, Sendable {
     /// Over this share used, a volume is low on space. The Overview's attention ink
     /// is for what needs attention now, so it waits for what the storage
     /// bars show in red.
     public static let lowSpace = 0.9
-    static let leastPitch = 4.0
+    /// Anything used shows at least this much of the bar, in points, and so does any room left.
+    static let least = 3.0
 
-    public let cells: Int
-    public let used: Int
+    /// How full it is, from 0 to 1.
+    public let share: Double
     public let isLow: Bool
 
-    /// A hundred cells, a hundredth of the volume each, or fifty where
-    /// they'd run together. Anything used lights one, and one stays dark
-    /// while there's any room left.
-    public init(used: UInt64, total: UInt64, width: Double) {
-        cells = width / 100 >= Self.leastPitch ? 100 : 50
-        guard total > 0 else {
-            (self.used, isLow) = (0, false)
-            return
-        }
-        let share = min(Double(used) / Double(total), 1)
-        self.used = CellShares.allocate([share, 1 - share], cells: cells)[0]
+    public init(used: UInt64, total: UInt64) {
+        share = total > 0 ? min(Double(used) / Double(total), 1) : 0
         isLow = share > Self.lowSpace
     }
 
-    public init(_ volume: VolumeInfo, width: Double) {
-        self.init(used: volume.usedBytes, total: volume.totalBytes, width: width)
+    public init(_ volume: VolumeInfo) {
+        self.init(used: volume.usedBytes, total: volume.totalBytes)
+    }
+
+    /// How much of a bar `width` long is lit.
+    public func lit(of width: Double) -> Double {
+        guard share > 0, width > 2 * Self.least else { return share > 0 ? max(width, 0) * share : 0 }
+        return share < 1 ? min(max(width * share, Self.least), width - Self.least) : width
     }
 
     /// The figures beside it, in the parts they're set in: the free space

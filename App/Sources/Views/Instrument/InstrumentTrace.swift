@@ -4,8 +4,12 @@ import SwiftUI
 
 /// A thin trace of the last two minutes. One series is a line over its
 /// baseline. A second hangs under the same zero over a fuller wash, so the two
-/// differ by form. It's drawn once a sample and doesn't glide; the stretch
-/// before the first sample stays empty.
+/// differ by form. It's drawn once a sample and glides on to the next
+/// (`GlidingCurves`); the stretch before the first sample stays empty.
+///
+/// Its samples stand a point or two apart, so each is drawn with the two before
+/// it (`CurveHeights.smoothed`): a load's shape, not a tooth for every flicker.
+/// The figures beside it are the samples' own.
 struct InstrumentTrace: NSViewRepresentable {
     static let height: CGFloat = 50
 
@@ -24,13 +28,13 @@ struct InstrumentTrace: NSViewRepresentable {
     /// The value at the top. The second series is on the same scale.
     var top: Double
     /// Samples across the whole width.
-    var capacity = LatticeColumns.samples
+    var capacity = LoadCurves.samples
     @Environment(\.instrumentLook) private var look
 
     func makeNSView(context: Context) -> InstrumentTraceView { InstrumentTraceView() }
 
     func updateNSView(_ view: InstrumentTraceView, context: Context) {
-        view.update(self, look: look)
+        view.update(self, look: look, interval: context.environment.sampleInterval, glides: context.environment.streamsGraphs)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: InstrumentTraceView, context: Context) -> CGSize? {
@@ -39,104 +43,86 @@ struct InstrumentTrace: NSViewRepresentable {
 }
 
 final class InstrumentTraceView: InstrumentLayerView {
-    private static let endDot: CGFloat = 5
+    private static let endDot: CGFloat = 6
     /// Glass between zero and either series of a pair.
     private static let gap: CGFloat = 2
 
     private var content: InstrumentTrace?
+    private var interval: TimeInterval = 1
+    private var glides = true
+    /// A sample has come since the last drawing.
+    private var isNewSample = false
+    /// The top and zero's place the curves were last drawn to.
+    private var drawnScale: (top: Double, base: Double)?
     private let rules = StillLayer.shape()
     private let zero = StillLayer.shape()
-    private let wash = StillLayer.shape()
-    private let secondWash = StillLayer.shape()
-    private let line = StillLayer.shape()
-    private let secondLine = StillLayer.shape()
-    private let end = StillLayer.shape()
+    private let curves = GlidingCurves()
 
-    override var parts: [CALayer] {
-        for line in [line, secondLine] {
-            line.fillColor = nil
-            line.lineJoin = .round
-            line.lineCap = .round
-        }
-        return [rules, wash, secondWash, zero, secondLine, line, end]
+    override var parts: [CALayer] { [rules, zero, curves.layer, curves.dots] }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        curves.stop()
     }
 
-    func update(_ new: InstrumentTrace, look: InstrumentLook) {
+    func update(_ new: InstrumentTrace, look: InstrumentLook, interval: TimeInterval, glides: Bool) {
         let changed = new.sample != content?.sample || new.top != content?.top || new.capacity != content?.capacity
-            || new.below?.base != content?.below?.base
+            || new.below?.base != content?.below?.base || interval != self.interval || glides != self.glides
         guard changed || look != self.look else { return }
-        content = new
+        isNewSample = content.map { $0.sample != new.sample } ?? false
+        (content, self.interval, self.glides) = (new, interval, glides)
         updateLayers(look: look, changed: changed)
+        isNewSample = false
     }
 
     override func rebuild() {
         guard let content else { return }
         let ink = look.ink, width = bounds.width, height = bounds.height
-        let pixel = hairline(1)
-        // From the bottom, as layers are: zero stands on it for one series.
-        let base = content.below.map { snap(height * (1 - $0.base)) } ?? 0
-        let gap = content.below == nil ? 0 : Self.gap
+        let pixel = hairline(1), base = content.below?.base ?? 1
 
         let edges = CGMutablePath()
         edges.addRect(CGRect(x: 0, y: height - pixel, width: width, height: pixel))
         if content.below != nil { edges.addRect(CGRect(x: 0, y: 0, width: width, height: pixel)) }
         rules.path = edges
         rules.fillColor = ink.rule.cgColor
-        zero.path = CGPath(rect: CGRect(x: 0, y: base, width: width, height: pixel), transform: nil)
+        zero.path = CGPath(rect: CGRect(x: 0, y: foot(base), width: width, height: pixel), transform: nil)
         zero.fillColor = (content.below == nil ? ink.mid : ink.rule).cgColor
 
-        let scale = (height - base - gap) / max(content.top, .leastNonzeroMagnitude)
-        let above = curve(content.values, from: base + gap, unit: scale, least: 0.4, capacity: content.capacity)
-        line.path = above?.line
-        line.strokeColor = ink.lit.cgColor
-        line.lineWidth = 1.3
-        wash.path = above?.area
-        wash.fillColor = ink.lit.cgColor.copy(alpha: ink.traceFillOpacity)
-        end.path = above.map { CGPath(ellipseIn: InstrumentBitmap.dot(x: $0.end.x, y: $0.end.y, diameter: Self.endDot), transform: nil) }
-        end.fillColor = ink.lit.cgColor
-        let under = content.below.flatMap {
-            curve($0.values, from: base - gap + pixel, unit: -scale, least: 1, capacity: content.capacity)
+        // Oldest first, and one more than the width holds, which the glide takes out at the left.
+        let points = max(content.capacity, 1) + 2
+        let values = CurveHeights.smoothed(content.values, last: points)
+        // A series that has been at zero all along is the rule it stands on, not a second line beside it.
+        let second = content.below.map { CurveHeights.smoothed($0.values, last: points) }.flatMap { GraphMath.finitePeak($0) > 0 ? $0 : nil }
+
+        // Zero stands on whole pixels, and each series a little clear of it where there are two.
+        let gap = content.below == nil ? 0 : Self.gap
+        var drawn = [GlidingCurves.Curve(trace: trace(values, content, top: content.top, base: base), floor: foot(base) + gap,
+                                         light: ink.lit, width: 1.5, wash: ink.traceWash, dot: Self.endDot)]
+        if let second {
+            drawn.append(.init(trace: trace(second, content, top: content.top, base: base, isBelow: true), floor: foot(base) - gap + pixel,
+                               light: ink.second.lit, width: 1, wash: ink.secondWash))
         }
-        secondLine.path = under?.line
-        secondLine.strokeColor = ink.second.lit.cgColor
-        secondLine.lineWidth = 1
-        secondWash.path = under?.area
-        secondWash.fillColor = ink.second.lit.cgColor.copy(alpha: ink.secondFillOpacity)
-    }
-
-    private struct Curve {
-        let line: CGPath
-        let area: CGPath
-        let end: CGPoint
-    }
-
-    /// The newest `capacity` of `values` against `zero`, `unit` points up (or
-    /// down) for each unit of value and `least` points at least.
-    private func curve(_ values: [Double], from zero: CGFloat, unit: CGFloat, least: CGFloat, capacity: Int) -> Curve? {
-        let count = min(values.count, capacity)
-        guard count > 0, capacity > 1 else { return nil }
+        // A new top eases in; zero moving is a new chart.
+        var before: [CurveTrace]?
+        if let old = drawnScale, old.top != content.top, old.base == base {
+            before = [trace(values, content, top: old.top, base: base)]
+            if let second { before?.append(trace(second, content, top: old.top, base: base, isBelow: true)) }
+        }
+        drawnScale = (content.top, base)
         // Room at the right for the end dot.
-        let step = (bounds.width - 3) / CGFloat(capacity - 1), away: CGFloat = unit < 0 ? -1 : 1
-        let line = CGMutablePath(), area = CGMutablePath()
-        var point = CGPoint.zero
-        let first = CGFloat(capacity - count) * step
-        area.move(to: CGPoint(x: first, y: zero))
-        // A while loop over a pointer, as `GraphMath.monotoneTangents` explains; the index stays inside the buffer.
-        values.withUnsafeBufferPointer { buffer in
-            guard let value = buffer.baseAddress else { return }
-            let offset = buffer.count - count
-            var index = 0
-            while index < count {
-                let reading = value[offset + index]
-                let reach = reading.isFinite ? abs(CGFloat(reading) * unit) : 0
-                point = CGPoint(x: first + CGFloat(index) * step, y: zero + away * max(reach, least))
-                if index == 0 { line.move(to: point) } else { line.addLine(to: point) }
-                area.addLine(to: point)
-                index += 1
-            }
-        }
-        area.addLine(to: CGPoint(x: point.x, y: zero))
-        area.closeSubpath()
-        return Curve(line: line, area: area, end: point)
+        let chart = CGRect(x: 0, y: 0, width: width - Self.endDot / 2, height: height)
+        curves.show(drawn, in: .init(rect: chart, step: chart.width / CGFloat(max(content.capacity, 1)), interval: interval, glides: glides,
+                                     isNewSample: isNewSample, scale: scale), before: before, on: self)
+    }
+
+    /// Zero's height: the view's foot for one series.
+    private func foot(_ base: Double) -> CGFloat { snap(bounds.height * (1 - base)) }
+
+    private func trace(_ values: [Double], _ content: InstrumentTrace, top: Double, base: Double, isBelow: Bool = false) -> CurveTrace {
+        let foot = foot(base), gap = content.below == nil ? 0 : Self.gap, room = bounds.height - foot - gap
+        let unit = room / max(top, .leastNonzeroMagnitude)
+        return CurveTrace(ys: isBelow
+            ? CurveHeights.heights(values, last: values.count, zero: foot - gap + hairline(1), unit: -unit, reach: 1...max(foot - gap, 1))
+            : CurveHeights.heights(values, last: values.count, zero: foot + gap, unit: unit, reach: 0.75...max(room - 0.75, 0.75)))
     }
 }

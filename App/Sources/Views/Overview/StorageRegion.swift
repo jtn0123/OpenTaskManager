@@ -44,26 +44,26 @@ private struct StoragePanel: View {
     private func line(_ volume: VolumeInfo) -> some View {
         let words = StorageGauge.Words(volume), isLow = isLow(volume)
         return ZStack(alignment: .topLeading) {
-            name(volume.name, width: cellsStart - Self.headingRoom - 12).place(Self.headingRoom, 0)
-            StorageCells(used: volume.usedBytes, total: volume.totalBytes, isLow: isLow).frame(width: cellsWidth).place(cellsStart, 3)
+            name(volume.name, width: barStart - Self.headingRoom - 12).place(Self.headingRoom, 0)
+            StorageBar(used: volume.usedBytes, total: volume.totalBytes, isLow: isLow).frame(width: barWidth).place(barStart, 4)
             (Text(words.used) + free(words, isLow: isLow) + Text(words.total))
                 .glassText(.tableText, look.ink.ink).monospacedDigit()
                 .frame(width: layout.contentWidth, alignment: .trailing)
         }
     }
 
-    /// The cells stand under Power and Disk; on a narrow page, wherever the words leave room.
-    private var cellsStart: Double {
+    /// The bar stands under Power and Disk; on a narrow page, wherever the words leave room.
+    private var barStart: Double {
         layout.isNarrow ? 190 : layout.column(1, of: 4).start - InstrumentPageLayout.leading
     }
 
-    private var cellsWidth: Double {
+    private var barWidth: Double {
         guard layout.isNarrow else {
             let last = layout.column(2, of: 4)
             // In a page just wide enough for four columns the words reach under Disk.
-            return min(last.start + last.width - InstrumentPageLayout.leading, layout.contentWidth - 232) - cellsStart
+            return min(last.start + last.width - InstrumentPageLayout.leading, layout.contentWidth - 232) - barStart
         }
-        return layout.contentWidth - 232 - cellsStart
+        return layout.contentWidth - 232 - barStart
     }
 
     // MARK: Several
@@ -82,14 +82,14 @@ private struct StoragePanel: View {
             let volume = volumes[index], words = StorageGauge.Words(volume), isLow = isLow(volume)
             ZStack(alignment: .topLeading) {
                 name(volume.name, width: width - indent).place(indent, 0)
-                StorageCells(used: volume.usedBytes, total: volume.totalBytes, isLow: isLow).frame(width: width).place(0, 21)
+                StorageBar(used: volume.usedBytes, total: volume.totalBytes, isLow: isLow).frame(width: width).place(0, 22)
                 (free(words, isLow: isLow) + Text(words.total)).glassText(.tableText, look.ink.ink).monospacedDigit().place(0, 36)
             }
         } else if let rest = StorageBand.Rest(volumes.dropFirst(band.shown)) {
             let words = StorageGauge.Words(used: rest.used, available: rest.available, total: rest.total)
             ZStack(alignment: .topLeading) {
                 name(rest.name, width: width)
-                StorageCells(used: rest.used, total: rest.total, isLow: false).frame(width: width).place(0, 21)
+                StorageBar(used: rest.used, total: rest.total, isLow: false).frame(width: width).place(0, 22)
                 // One low among them matters more than what they add up to.
                 (rest.low > 0 ? Text("\(rest.low) low on space").fontWeight(.semibold).foregroundStyle(look.ink.warn.color)
                     : free(words, isLow: false) + Text(words.total))
@@ -106,7 +106,7 @@ private struct StoragePanel: View {
         Text(words.free).fontWeight(.semibold).foregroundStyle((isLow ? look.ink.warn : look.ink.ink).color)
     }
 
-    private func isLow(_ volume: VolumeInfo) -> Bool { StorageGauge(volume, width: 0).isLow }
+    private func isLow(_ volume: VolumeInfo) -> Bool { StorageGauge(volume).isLow }
 
     private func spoken(_ volume: VolumeInfo) -> String {
         "\(volume.name), \(StorageGauge.Words(volume).text)" + (isLow(volume) ? ", low on space" : "")

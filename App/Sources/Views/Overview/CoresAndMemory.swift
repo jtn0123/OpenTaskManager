@@ -38,8 +38,8 @@ private struct CoresPanel: View {
             .frame(width: width, alignment: .trailing)
             .place(0, 12)
             CoreMeters(sample: snapshot?.uptime ?? 0, groups: groups, usage: usage,
-                       peaks: model.coreHistory.map { $0.peak(last: LatticeColumns.samples) })
-                .frame(width: width, height: CoreMeters.height(segments: CoreMeter.standardSegments))
+                       peaks: model.coreHistory.map { $0.peak(last: LoadCurves.samples) })
+                .frame(width: width, height: CoreMeters.height)
                 .place(0, 43)
         }
         .accessibilityElement(children: .ignore)
@@ -79,7 +79,6 @@ private struct MemoryPanel: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.instrumentLook) private var look
-    @Environment(\.displayScale) private var scale
     var width: Double
     var readings: OverviewReadings
 
@@ -127,7 +126,7 @@ private struct MemoryPanel: View {
         }
     }
 
-    /// The kinds, each beside its cells' form, with swap apart: it's on disk.
+    /// The kinds, each beside its form, with swap apart: it's on disk.
     private func key(_ memory: MemorySample?) -> some View {
         let step = (width * 0.259).rounded(), swap = (width * 0.843).rounded()
         return ZStack(alignment: .topLeading) {
@@ -136,13 +135,10 @@ private struct MemoryPanel: View {
             item("Compressed", memory?.compressed, .compressed).place(step * 2, 0)
             GlassRule(length: 32, isVertical: true).place(swap - 15, 2)
             item("Swap", memory?.swapUsed, nil).place(swap, 0)
-            if let caption = memory.flatMap({ MemoryCells($0, width: width, scale: scale).unitCaption }) {
-                Text(caption).glassText(.metadata, look.ink.ink2).frame(width: width, alignment: .trailing).place(0, -72)
-            }
         }
     }
 
-    private func item(_ name: String, _ bytes: UInt64?, _ kind: MemoryCells.Kind?) -> some View {
+    private func item(_ name: String, _ bytes: UInt64?, _ kind: MemoryBar.Kind?) -> some View {
         HStack(alignment: .top, spacing: 7) {
             if let kind { MemoryKeyMark(kind: kind).padding(.top, 2) }
             VStack(alignment: .leading, spacing: 3) {

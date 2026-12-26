@@ -65,7 +65,7 @@ public struct InstrumentLights: Sendable, Hashable {
         }
     }
 
-    /// Everything a region draws a reading in; memory's wired cells are its dim second light.
+    /// Everything a region draws a reading in; memory's wired part is its dim second light.
     static func readings(_ region: Region, _ inks: InstrumentInk) -> [RGB] {
         [inks.lit, inks.mid, inks.second.mid, inks.third.lit] + (region == .memory ? [] : [inks.second.lit])
     }

@@ -92,19 +92,18 @@ final class InstrumentWordsNSView: InstrumentLayerView {
     }
 
     private func dots() -> CGImage? {
-        let rows = ReadoutGlyphs.rows, sizes = InstrumentDots.readout(pitch: pitch)
+        let rows = ReadoutGlyphs.rows
         let size = CGSize(width: CGFloat(InstrumentVerdict.columns(words)) * pitch, height: CGFloat(rows) * pitch)
         return InstrumentBitmap.image(size: size, scale: scale) { context in
+            context.setFillColor(color.cgColor)
             for (index, character) in words.enumerated() {
                 let pattern = ReadoutGlyphs.titleDots(for: character)
                 for row in 0..<rows {
                     let line = pattern.map { Array($0[row]) }
-                    for column in 0..<5 {
-                        let isLit = line?[column] == "#"
-                        context.setFillColor(isLit ? color.cgColor : look.ink.off.cgColor)
+                    for column in 0..<5 where line?[column] == "#" {
                         context.fillEllipse(in: InstrumentBitmap.dot(x: (CGFloat(index * 6 + column) + 0.5) * pitch,
                                                                      y: size.height - (CGFloat(row) + 0.5) * pitch,
-                                                                     diameter: pitch * (isLit ? sizes.lit : sizes.off)))
+                                                                     diameter: pitch * InstrumentDots.lit))
                     }
                 }
             }

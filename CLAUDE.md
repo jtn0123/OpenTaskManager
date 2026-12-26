@@ -702,7 +702,7 @@ The incident sheet queries only on a window change, never on a timer or tick.
   appended in place, ranked by running totals, `ProcessTotal` of OTMKit's
   `RunningSum`, never re-summed; a graph reads one ring per app), `AppModel.shortGraphSpan` for the
   Connections page's traffic card. The Overview always covers its last 120 samples
-  (`LatticeColumns.samples`), unlit where there's nothing yet. Performance's top
+  (`LoadCurves.samples`), empty where there's nothing yet. Performance's top
   lists (`TopAppsCard`) skip figures that read as zero and hold
   their room for 30 s (`TopListRoom` in OTMKit), so the page doesn't jump;
   the idle line under the rows is a footer shorter than a row
@@ -782,12 +782,20 @@ The incident sheet queries only on a window change, never on a timer or tick.
   LaunchServices round trip; `AppModel` rebuilds its app list when NSWorkspace
   reports a launch or quit.
 
-- The instrument components (Views/Instrument: `CPUHistoryLattice`,
+- The instrument components (Views/Instrument: `CPUHistoryChart`,
   `InstrumentFigure`, `InstrumentWordsView`, `CoreMeters`, `MemoryMeter`,
-  `MemoryKeyMark`, `StorageCells`, `InstrumentTrace`) are AppKit views on
-  `InstrumentLayerView`. Dots and cells are bitmaps drawn once per size, ink and
-  scale, the lattice's one row repeated by `CellRows`; a sample moves only the shape layers that mask them, with actions
-  off. Their representables' updates do nothing without a new sample or a changed
+  `MemoryKeyMark`, `StorageBar`, `InstrumentTrace`) are AppKit views on
+  `InstrumentLayerView`. Nothing on the page is cut into cells and nothing jumps:
+  charts are smooth curves (`CurveTrace`, shared with `StreamGraph`) that glide a
+  sample's width between samples (`GlidingCurves`, on `StreamGraphMotion` and the
+  window's clock, about a device pixel a frame). They draw
+  `LoadCurves.points`, one past the width, which the glide takes out at the left, and scales
+  go by all of them. The small traces take each sample with the two before it
+  (`CurveHeights.smoothed`, never a centred average: a drawn point mustn't change). Bars, peak ticks and the live
+  labels ease for 0.45 s in the render server (`InstrumentEase`). The peak's note
+  rides with the curve. With Reduce Motion on, or streaming off, they move a step at a time.
+  Figures are dots that all but touch, with no unlit ones behind them.
+  Their representables' updates do nothing without a new sample or a changed
   `InstrumentLook`, which `ContentView` sets once at its root with `.instrumentLook()`
   (and on the live badge: toolbar items don't inherit it).
   Figures and words share `GlyphCache` with `AnimatedNumber` (a panel figure is
@@ -799,7 +807,7 @@ The incident sheet queries only on a window change, never on a timer or tick.
   A one-colour tint gives every region that one. Colour is never the only sign: the parts
   differ by form too. By day an ink is as deep as
   its palette asks (High contrast's 7:1), and in the usual palette pale hues (yellow, lime,
-  amber) stay lighter, down to 3.3:1, for cells and figures, never type. Attention is red
+  amber) stay lighter, down to 3.3:1, for bars, curves and figures, never type. Attention is red
   there, or the first colour clear of every reading for someone who picked red.
 - `AppModel.cpuLeaders` holds the busiest app of each tick beside `cpuHistory`, one
   entry per tick, nil where processes weren't read (hidden ticks replayed on
@@ -810,9 +818,9 @@ The incident sheet queries only on a window change, never on a timer or tick.
   every width; under about 900 points `InstrumentPageLayout` stacks cores over
   memory and sets the four resources two by two. Everything is placed in points
   (`View.place` in `GlassParts`), so a reading changes no size: names give way
-  (`GlassLeader`), figures don't, and spare height becomes rows of the CPU's
-  lattice, which also gives up as many as eight where that saves scrolling the
-  page (`latticeRows`). One volume has a line to itself; more stand in the
+  (`GlassLeader`), figures don't, and spare height makes the CPU's
+  history taller, which also gives up as many as eight rows where that saves
+  scrolling the page (`historyRows`). One volume has a line to itself; more stand in the
   resources' columns, the last adding up those past the fourth (`StorageBand`). The page body reads no sample; each panel reads the model itself, and
   `OverviewReadings` works out who leads each resource once per sample
   (`UsageLeaders` holds places steady). Names go by averages, figures are the

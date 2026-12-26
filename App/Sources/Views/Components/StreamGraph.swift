@@ -168,13 +168,6 @@ final class StreamGraphView: NSView {
         }
     }
 
-    /// Screen-space shape of one series, ready to turn into paths. In
-    /// `Double`, as `GraphMath` works, so nothing is converted per point.
-    private struct Trace {
-        var ys: [Double]
-        var tangents: [Double]
-    }
-
     /// The axis labels' and the coverage caption's size: 12 pt, the app's
     /// metadata size.
     private static let captionFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
@@ -447,12 +440,12 @@ final class StreamGraphView: NSView {
                 let trace = traces[index]
                 let below = configuration.stacked && index > 0 ? traces[index - 1] : nil
                 let firstX = linearWidth + step - CGFloat(values.count - 1) * step
-                let paths = makePaths(trace, below: below, firstX: firstX, step: step)
+                let paths = trace.paths(below: below, firstX: firstX, step: step)
 
                 if rescales {
                     let oldTrace = makeTrace(values, ceiling: previousCeiling, height: plotRect.height)
                     let oldBelow = below == nil ? nil : makeTrace(shown[index - 1], ceiling: previousCeiling, height: plotRect.height)
-                    let old = makePaths(oldTrace, below: oldBelow, firstX: firstX, step: step)
+                    let old = oldTrace.paths(below: oldBelow, firstX: firstX, step: step)
                     rescaleAnimations.append((layers.line, old.line))
                     if bloom > 0 { rescaleAnimations.append((layers.glow, old.line)) }
                     rescaleAnimations.append((layers.fillMask, old.area))
@@ -524,7 +517,7 @@ final class StreamGraphView: NSView {
     }
 
     /// Screen y for each value, plus the curve's tangents.
-    private func makeTrace(_ values: [Double], ceiling: Double, height: CGFloat) -> Trace {
+    private func makeTrace(_ values: [Double], ceiling: Double, height: CGFloat) -> CurveTrace {
         let padding = Double(verticalPadding)
         let usable = Double(max(height - 2 * verticalPadding, 1))
         let top = max(ceiling, .leastNonzeroMagnitude)
@@ -547,56 +540,7 @@ final class StreamGraphView: NSView {
                 }
             }
         }
-        return Trace(ys: ys, tangents: GraphMath.monotoneTangents(ys))
-    }
-
-    /// The line along `trace`, and the area under it (down to the baseline,
-    /// or down to `below` for a stacked band).
-    private func makePaths(_ trace: Trace, below: Trace?, firstX: CGFloat, step: CGFloat) -> (line: CGPath, area: CGPath) {
-        let line = CGMutablePath()
-        guard !trace.ys.isEmpty else { return (line, line) }
-        let lastX = firstX + CGFloat(trace.ys.count - 1) * step
-        line.move(to: CGPoint(x: firstX, y: CGFloat(trace.ys[0])))
-        appendCurve(trace, to: line, firstX: firstX, step: step, reversed: false)
-
-        let area = CGMutablePath()
-        area.addPath(line)
-        if let below, below.ys.count == trace.ys.count {
-            area.addLine(to: CGPoint(x: lastX, y: CGFloat(below.ys[below.ys.count - 1])))
-            appendCurve(below, to: area, firstX: firstX, step: step, reversed: true)
-        } else {
-            area.addLine(to: CGPoint(x: lastX, y: 0))
-            area.addLine(to: CGPoint(x: firstX, y: 0))
-        }
-        area.closeSubpath()
-        return (line, area)
-    }
-
-    /// Cubic Bézier segments equivalent to the monotone Hermite curve.
-    private func appendCurve(_ trace: Trace, to path: CGMutablePath, firstX: CGFloat, step: CGFloat, reversed: Bool) {
-        let count = trace.ys.count
-        guard count > 1, trace.tangents.count == count else { return }
-        let third = step / 3
-        let direction: Double = reversed ? -1 : 1
-        // A while loop over pointers, as in `makeTrace`.
-        trace.ys.withUnsafeBufferPointer { yBuffer in
-            trace.tangents.withUnsafeBufferPointer { tangentBuffer in
-                guard let ys = yBuffer.baseAddress, let tangents = tangentBuffer.baseAddress else { return }
-                var offset = 0
-                while offset < count - 1 {
-                    let index = reversed ? count - 1 - offset : offset
-                    let next = reversed ? index - 1 : index + 1
-                    let x = firstX + CGFloat(index) * step
-                    let nextX = firstX + CGFloat(next) * step
-                    path.addCurve(
-                        to: CGPoint(x: nextX, y: CGFloat(ys[next])),
-                        control1: CGPoint(x: x + CGFloat(direction) * third, y: CGFloat(ys[index] + direction * tangents[index] / 3)),
-                        control2: CGPoint(x: nextX - CGFloat(direction) * third, y: CGFloat(ys[next] - direction * tangents[next] / 3))
-                    )
-                    offset += 1
-                }
-            }
-        }
+        return CurveTrace(ys: ys)
     }
 
     /// The line takes the colour's trace shade for this appearance (deeper in
@@ -635,7 +579,7 @@ final class StreamGraphView: NSView {
 
     /// Puts the marker on the curve at the plot's right edge. While the graph
     /// scrolls, the marker glides along the newest segment in step with it.
-    private func placeHead(_ layers: SeriesLayers, line: Line, trace: Trace, edge: CGFloat, animated: Bool) {
+    private func placeHead(_ layers: SeriesLayers, line: Line, trace: CurveTrace, edge: CGFloat, animated: Bool) {
         let isTop = configuration?.stacked != true || layers === series.last
         let visible = configuration?.glows == true && !line.dashed && isTop && !trace.ys.isEmpty
         layers.head.isHidden = !visible
@@ -647,12 +591,7 @@ final class StreamGraphView: NSView {
         layers.halo.backgroundColor = bright.withAlphaComponent(0.16).cgColor
         layers.dot.backgroundColor = line.color.traceShade.cgColor
         layers.dot.shadowColor = bright.cgColor
-        let count = trace.ys.count
-        let segment = count > 1 ? GraphMotionSegment(
-            start: trace.ys[count - 2], end: last,
-            startTangent: trace.tangents[count - 2], endTangent: trace.tangents[count - 1]
-        ) : nil
-        motion.placeHead(layers.head, target: CGPoint(x: edge, y: CGFloat(last)), segment: segment, animated: animated)
+        motion.placeHead(layers.head, target: CGPoint(x: edge, y: CGFloat(last)), segment: trace.newestSegment, animated: animated)
     }
 }
 

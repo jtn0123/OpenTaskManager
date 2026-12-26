@@ -2,24 +2,18 @@ import Testing
 @testable import OTMKit
 
 struct CoreMeterTests {
-    @Test func segmentsLightAsApproved() {
-        #expect([0.71, 0.64, 0.58, 0.41, 0.33, 0.22, 0.04].map { CoreMeter.lit($0, segments: 14) } == [10, 9, 8, 6, 5, 3, 1])
-        #expect(CoreMeter.lit(0, segments: 14) == 1, "idle, but read")
-        #expect(CoreMeter.lit(nil, segments: 14) == 0 && CoreMeter.lit(.nan, segments: 14) == 0)
-        #expect(CoreMeter.lit(1.4, segments: 14) == 14)
+    @Test func aBarStandsAsHighAsItsLoad() {
+        #expect(CoreMeter.height(0.5, of: 96) == 48 && CoreMeter.height(1, of: 96) == 96)
+        #expect(CoreMeter.height(0, of: 96) == CoreMeter.least, "idle, but read")
+        #expect(CoreMeter.height(-0.2, of: 96) == CoreMeter.least && CoreMeter.height(1.4, of: 96) == 96)
+        #expect(CoreMeter.height(nil, of: 96) == nil && CoreMeter.height(.nan, of: 96) == nil)
     }
 
-    @Test func thePeakShowsOnlyAboveTheLoad() {
-        #expect(CoreMeter.peakSegment(0.98, lit: 10, segments: 14) == 13)
-        #expect(CoreMeter.peakSegment(0.72, lit: 5, segments: 14) == 9)
-        #expect(CoreMeter.peakSegment(0.71, lit: 10, segments: 14) == nil)
-        #expect(CoreMeter.peakSegment(0, lit: 1, segments: 14) == nil)
-    }
-
-    @Test func aTallerMeterHasMoreSegments() {
-        #expect(CoreMeter.segments(height: 96) == CoreMeter.standardSegments)
-        #expect(CoreMeter.segments(height: 124) == 18)
-        #expect(CoreMeter.segments(height: 0) == 8 && CoreMeter.segments(height: 1_000) == 24)
+    @Test func thePeakShowsOnlyAboveTheLoad() throws {
+        #expect(try #require(CoreMeter.peakHeight(0.75, over: 48, of: 96)) == 72)
+        #expect(CoreMeter.peakHeight(1.2, over: 48, of: 96) == 96)
+        #expect(CoreMeter.peakHeight(0.5, over: 48, of: 96) == nil && CoreMeter.peakHeight(0.52, over: 48, of: 96) == nil)
+        #expect(CoreMeter.peakHeight(0, over: 2, of: 96) == nil && CoreMeter.peakHeight(.nan, over: 2, of: 96) == nil)
     }
 
     private func groups(_ tiers: [(level: Int, name: String)], _ tierForCPU: [Int], count: Int) -> [CoreMeterGroup] {
@@ -107,97 +101,81 @@ struct CoreMeterLayoutTests {
     }
 }
 
-struct MemoryCellsTests {
+struct MemoryBarTests {
     private static let gigabyte = 1_073_741_824.0
 
-    private func cells(_ physical: Double = 48, app: Double = 16.7, wired: Double = 5.9, compressed: Double = 4.3,
-                       width: Double = 495) -> MemoryCells {
-        MemoryCells(physical: physical * Self.gigabyte, app: app * Self.gigabyte, wired: wired * Self.gigabyte,
-                    compressed: compressed * Self.gigabyte, width: width)
+    private func bar(_ physical: Double = 48, app: Double = 16.7, wired: Double = 5.9, compressed: Double = 4.3,
+                     width: Double = 495, scale: Double = 2) -> MemoryBar {
+        MemoryBar(physical: physical * Self.gigabyte, app: app * Self.gigabyte, wired: wired * Self.gigabyte,
+                  compressed: compressed * Self.gigabyte, width: width, scale: scale)
     }
 
-    @Test func aCellIsAGigabyteAsApproved() {
-        let easy = cells()
-        #expect(easy.shares == [17, 6, 4, 21])
-        #expect(easy.count == 48 && easy.gigabytesPerCell == 1 && easy.unitCaption == nil)
-        #expect(abs(easy.position(of: 1) - 10.35) <= 0.5 && abs(easy.cellWidth - 7.9) <= 0.5)
-        #expect(abs(easy.position(of: 47) + easy.cellWidth - 495) <= 1)
-        let tight = cells(app: 31.2, wired: 6.1, compressed: 6.8)
-        #expect(tight.shares == [31, 6, 7, 4])
-        #expect((tight.kind(of: 0), tight.kind(of: 31), tight.kind(of: 37), tight.kind(of: 44)) == (.app, .wired, .compressed, .remaining))
+    @Test func eachKindIsAsLongAsItsShare() throws {
+        let easy = bar()
+        let app = try #require(easy[.app]), wired = try #require(easy[.wired]), rest = try #require(easy[.remaining])
+        #expect(app.start == 0 && abs(app.width + MemoryBar.gap - 495 * 16.7 / 48) <= 0.5)
+        #expect(abs(wired.width + MemoryBar.gap - 495 * 5.9 / 48) <= 0.5)
+        #expect(rest.start + rest.width == 495, "the bar is as long as the memory")
     }
 
-    @Test func fewWideCellsStandClose() {
-        let small = cells(8, app: 3, wired: 1.5, compressed: 1)
-        #expect(small.count == 8)
-        #expect(abs(small.position(of: 1) - small.cellWidth - 4) <= 0.75)
-        #expect(abs(small.position(of: 7) + small.cellWidth - 495) <= 1)
-    }
-
-    @Test func partsAlwaysAddUp() {
-        for seed in 1...400 {
-            let parts = [Double(seed * 7919 % 101), Double(seed * 104_729 % 37), Double(seed * 31 % 11), Double(seed % 13)]
-            for count in [4, 12, 48, 100] {
-                let shares = CellShares.allocate(parts, cells: count)
-                #expect(shares.reduce(0, +) == (parts.reduce(0, +) > 0 ? count : 0))
-                #expect(zip(parts, shares).allSatisfy { $0 > 0 ? $1 >= 1 : $1 == 0 })
+    /// Whatever the figures, the kinds follow on with one gap between them, on whole pixels, inside the bar.
+    @Test(arguments: [1.0, 2.0], [264.0, 495, 690])
+    func stretchesFollowOn(scale: Double, width: Double) {
+        for seed in 1...200 {
+            let bar = bar(app: Double(seed * 7919 % 301) / 10, wired: Double(seed * 104_729 % 97) / 10,
+                          compressed: Double(seed * 31 % 83) / 10, width: width, scale: scale)
+            let shown = bar.stretches.compactMap { $0 }
+            #expect(shown.first?.start == 0)
+            #expect(shown.last.map { $0.start + $0.width } == width)
+            for (left, right) in zip(shown, shown.dropFirst()) {
+                #expect(abs(right.start - left.start - left.width - MemoryBar.gap) < 1e-9)
             }
+            #expect(shown.allSatisfy { ($0.start * scale).rounded() == $0.start * scale && $0.width >= MemoryBar.least - 1 / scale })
         }
     }
 
-    @Test func aSliverGetsACellFromTheLargest() {
-        #expect(CellShares.allocate([99.9, 0.05, 0.05], cells: 10) == [8, 1, 1])
-        #expect(CellShares.allocate([1, 0, 0], cells: 3) == [3, 0, 0])
-        #expect(CellShares.allocate([1, 1, 1], cells: 2) == [1, 1, 0], "too few cells for everyone")
-        #expect(CellShares.allocate([.nan, -5, 1], cells: 4) == [0, 0, 4])
-        #expect(CellShares.allocate([0, 0], cells: 4) == [0, 0] && CellShares.allocate([1], cells: 0) == [0])
+    @Test func aSliverShowsAndNothingDoesNot() throws {
+        let sliver = bar(app: 20, wired: 0.01, compressed: 0)
+        #expect(try #require(sliver[.wired]).width >= MemoryBar.least - 0.5)
+        #expect(sliver[.compressed] == nil)
+        #expect(bar(app: 48, wired: 0, compressed: 0)[.remaining] == nil)
     }
 
-    @Test(arguments: [(8.0, 1), (16, 1), (48, 1), (64, 1), (96, 2), (128, 2), (192, 4), (512, 8)])
-    func largeMemoryTakesMoreToACell(gigabytes: Double, each: Int) {
-        let cells = cells(gigabytes, app: gigabytes / 3, wired: gigabytes / 8, compressed: gigabytes / 16)
-        #expect(cells.gigabytesPerCell == each)
-        #expect(cells.count == Int(gigabytes) / each)
-        #expect(cells.unitCaption == (each == 1 ? nil : "Each cell is \(each) GB"))
-        #expect(cells.ticks == [0, 1, 2, 3, 4].map { Int(gigabytes) / 4 * $0 })
-    }
-
-    @Test func ticksStandWhereTheirCellsStart() {
-        let easy = cells()
+    @Test func ticksStandAtTheirGigabytes() {
+        let easy = bar()
         #expect(easy.ticks == [0, 12, 24, 36, 48])
         #expect(easy.ticks.map(easy.label(ofTick:)) == ["0", "12", "24", "36", "48 GB"])
-        #expect(easy.position(ofTick: 0) == 0)
-        #expect(abs(easy.position(ofTick: 12) - 123) <= 0.75)
-        #expect(easy.position(ofTick: 48) == easy.position(of: 47) + easy.cellWidth)
-        #expect(cells(18).ticks == [0, 6, 12, 18])
-        #expect(cells(10).ticks == [0, 5, 10])
-        #expect(cells(7).ticks == [0, 7])
+        #expect(easy.position(ofTick: 0) == 0 && easy.position(ofTick: 12) == 495 / 4 && easy.position(ofTick: 48) == 495)
+        #expect(bar(18).ticks == [0, 6, 12, 18] && bar(10).ticks == [0, 5, 10] && bar(7).ticks == [0, 7])
+        #expect(bar(512).ticks == [0, 128, 256, 384, 512])
     }
 
     /// A page sized before it's laid out, and a Mac that reports nothing.
-    @Test func oddFiguresAreSafe() {
-        #expect(cells(width: 0).count >= 1)
-        let none = MemoryCells(physical: 0, app: 0, wired: 0, compressed: 0, width: 400)
-        #expect(none.count == 0 && none.kind(of: 0) == .remaining)
-        #expect(cells(8, app: 7, wired: 1, compressed: 1).shares.reduce(0, +) == 8, "more than the whole, for a tick")
+    @Test func oddFiguresAreSafe() throws {
+        #expect(bar(width: 0).stretches.compactMap { $0 }.allSatisfy { $0.width > 0 && $0.width.isFinite })
+        #expect(MemoryBar(physical: 0, app: 0, wired: 0, compressed: 0, width: 400).stretches.allSatisfy { $0 == nil })
+        let over = try #require(bar(8, app: 7, wired: 1, compressed: 1)[.compressed])
+        #expect(over.start + over.width == 495, "more than the whole, for a tick")
+        #expect(bar(app: .nan, wired: -3)[.app] == nil && bar(app: .nan, wired: -3)[.wired] == nil)
     }
 }
 
 struct StorageGaugeTests {
-    private func gauge(_ used: UInt64, of total: UInt64 = 1_000, width: Double = 495) -> StorageGauge {
-        StorageGauge(used: used, total: total, width: width)
+    private func gauge(_ used: UInt64, of total: UInt64 = 1_000) -> StorageGauge {
+        StorageGauge(used: used, total: total)
     }
 
-    @Test func aCellIsAHundredth() {
-        #expect(gauge(588).used == 59 && gauge(588).cells == 100)
-        #expect(gauge(588, width: 330).cells == 50 && gauge(588, width: 330).used == 29)
+    @Test func theBarIsLitAsFarAsItsFull() {
+        #expect(gauge(588).share == 0.588)
+        #expect(abs(gauge(588).lit(of: 500) - 294) < 1e-9)
     }
 
     @Test func aLittleUsedOrFreeStillShows() {
-        #expect(gauge(1).used == 1 && gauge(0).used == 0)
-        #expect(gauge(999).used == 99 && gauge(1_000).used == 100)
-        #expect(gauge(5, of: 0).used == 0 && !gauge(5, of: 0).isLow)
-        #expect(gauge(2_000).used == 100)
+        #expect(gauge(1).lit(of: 495) == StorageGauge.least && gauge(0).lit(of: 495) == 0)
+        #expect(gauge(999).lit(of: 495) == 495 - StorageGauge.least && gauge(1_000).lit(of: 495) == 495)
+        #expect(gauge(5, of: 0).lit(of: 495) == 0 && !gauge(5, of: 0).isLow)
+        #expect(gauge(2_000).lit(of: 495) == 495)
+        #expect(gauge(500).lit(of: 0) == 0 && gauge(500).lit(of: 4) == 2)
     }
 
     @Test func orangeWaitsUntilSpaceIsLow() {
@@ -212,7 +190,7 @@ struct StorageGaugeTests {
         let words = StorageGauge.Words(volume)
         #expect(words.text == "588 GB used, 436 GB free of 1 TB")
         #expect(words.free == "436 GB free")
-        #expect(StorageGauge(volume, width: 495).used == 57)
+        #expect(abs(StorageGauge(volume).share - 588.0 / 1_024) < 1e-9)
     }
 }
 

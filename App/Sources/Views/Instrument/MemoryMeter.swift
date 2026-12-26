@@ -2,14 +2,14 @@ import AppKit
 import OTMKit
 import SwiftUI
 
-/// Memory as a row of cells, a gigabyte each where they fit: an app's solid,
-/// wired hatched, compressed outlined, and what remains unlit, on a foot in the attention
-/// ink when memory is tight. The kinds differ by form, not by colour alone. Its marks
-/// in gigabytes stand under it.
+/// Memory as one bar: apps' solid, wired dimmer with a wire along it, compressed outlined, and what
+/// remains unlit, on a foot in the attention ink when memory is tight. The kinds differ
+/// by form and by their order, which is the key's, not by colour alone. Its marks in
+/// gigabytes stand under it, and each stretch eases to its new length in the render server.
 struct MemoryMeter: NSViewRepresentable {
     static let height: CGFloat = 50
 
-    /// Nil before the first reading: an empty row of cells.
+    /// Nil before the first reading: an empty bar.
     var memory: MemorySample?
     var warns = false
     @Environment(\.instrumentLook) private var look
@@ -25,111 +25,113 @@ struct MemoryMeter: NSViewRepresentable {
     }
 }
 
-/// The sign beside a kind's name in the key, drawn as its cells are.
+/// The sign beside a kind's name in the key, formed as its stretch of the bar is.
 struct MemoryKeyMark: View {
-    var kind: MemoryCells.Kind
+    var kind: MemoryBar.Kind
     @Environment(\.instrumentLook) private var look
-    @Environment(\.displayScale) private var scale
 
     var body: some View {
-        MemoryCellShape(kind: kind, scale: scale)
-            .fill(MemoryCellShape.ink(kind, look.ink).color, style: FillStyle(eoFill: true))
+        let form = MemoryForm(kind, look.ink), shape = RoundedRectangle(cornerRadius: 2)
+        shape.fill(form.fill.color.opacity(form.opacity))
+            .overlay { if form.isOutlined { shape.strokeBorder(form.fill.color, lineWidth: MemoryForm.outline) } }
+            .overlay { if form.isWired { look.ink.glass.color.opacity(MemoryForm.wireOpacity).frame(height: MemoryForm.wire) } }
             .frame(width: 8, height: 12)
             .accessibilityHidden(true)
     }
 }
 
-/// One cell's form. Every part is a rectangle on whole pixels, filled by the
-/// even-odd rule, so an outline is as sharp as a solid.
-struct MemoryCellShape: Shape {
-    var kind: MemoryCells.Kind
-    var scale: CGFloat
+/// How a kind is drawn.
+struct MemoryForm {
+    static let outline: CGFloat = 1.5
+    /// The line of glass along wired memory.
+    static let wire: CGFloat = 2
+    /// Faint, so the bar isn't cut in two.
+    static let wireOpacity = 0.45
 
-    static func ink(_ kind: MemoryCells.Kind, _ ink: InstrumentInk) -> ColorContrast.RGB {
+    let fill: ColorContrast.RGB
+    var opacity = 1.0
+    var isOutlined = false
+    var isWired = false
+
+    init(_ kind: MemoryBar.Kind, _ ink: InstrumentInk) {
         switch kind {
-        case .app: ink.lit
-        case .wired: ink.second.mid
-        case .compressed: ink.third.lit
-        case .remaining: ink.off
+        case .app: fill = ink.lit
+        case .wired: (fill, isWired) = (ink.second.mid, true)
+        case .compressed: (fill, opacity, isOutlined) = (ink.third.lit, 0.2, true)
+        case .remaining: fill = ink.off
         }
-    }
-
-    func path(in rect: CGRect) -> Path { Path(Self.path(kind, in: rect, scale: scale, isFlipped: true)) }
-
-    static func path(_ kind: MemoryCells.Kind, in rect: CGRect, scale: CGFloat, isFlipped: Bool) -> CGPath {
-        let path = CGMutablePath()
-        func pixels(_ value: CGFloat) -> CGFloat { max((value * scale).rounded(), 1) / scale }
-        switch kind {
-        case .app, .remaining:
-            path.addRect(rect)
-        case .wired:
-            // Stripes from the top down, a gap a little thinner than each.
-            let stripe = pixels(2.4)
-            for offset in stride(from: 0, to: rect.height, by: 4) {
-                path.addRect(CGRect(x: rect.minX, y: isFlipped ? rect.minY + offset : rect.maxY - offset - stripe,
-                                    width: rect.width, height: stripe))
-            }
-        case .compressed:
-            path.addRect(rect)
-            path.addRect(rect.insetBy(dx: pixels(1.3), dy: pixels(1.3)))
-        }
-        return path
     }
 }
 
 final class MemoryMeterView: InstrumentLayerView {
-    private static let cellHeight: CGFloat = 24
-    /// How much of a remaining cell the attention ink fills when memory is tight: a form no kind has.
-    private static let footHeight: CGFloat = 8
+    private static let barHeight: CGFloat = 24
+    private static let radius: CGFloat = 4
+    /// How much of what remains the attention ink fills when memory is tight: a form no kind has.
+    private static let footHeight: CGFloat = 7
 
     private var memory: MemorySample?
-    private var cells: MemoryCells?
+    private var bar: MemoryBar?
     private var warns = false
-    private let kinds = MemoryCells.Kind.allCases.map { _ in StillLayer.shape() }
-    private let feet = StillLayer.shape()
+    /// The whole bar, which rounds its ends.
+    private let whole = StillLayer.plain()
+    private let kinds = MemoryBar.Kind.allCases.map { _ in StillLayer.plain() }
+    private let wire = StillLayer.plain()
+    private let foot = StillLayer.plain()
     private let ticks = StillLayer.shape()
     private var marks: [InstrumentLabel] = []
+    /// A reading has come, and nothing else has changed.
+    private var isNewReading = false
 
-    override var parts: [CALayer] { kinds + [feet, ticks] }
+    override var parts: [CALayer] {
+        whole.cornerRadius = Self.radius
+        whole.masksToBounds = true
+        for layer in kinds + [wire, foot] { whole.addSublayer(layer) }
+        return [whole, ticks]
+    }
 
     func update(_ memory: MemorySample?, warns: Bool, look: InstrumentLook) {
         self.memory = memory
-        let changed = warns != self.warns || cells(of: memory) != cells
+        let changed = warns != self.warns || bar(of: memory) != bar
         self.warns = warns
+        isNewReading = look == self.look && bar != nil
         updateLayers(look: look, changed: changed)
+        isNewReading = false
     }
 
-    /// The cells a reading lights. Most readings move none, and those redraw nothing.
-    private func cells(of memory: MemorySample?) -> MemoryCells? {
+    /// The bar a reading makes. Most readings move nothing by a pixel, and those redraw nothing.
+    private func bar(of memory: MemorySample?) -> MemoryBar? {
         guard bounds.width > 0 else { return nil }
-        return memory.map { MemoryCells($0, width: bounds.width, scale: scale) }
+        return memory.map { MemoryBar($0, width: bounds.width, scale: scale) }
     }
 
     override func rebuild() {
-        let new = cells(of: memory)
-        cells = new
-        let paths = kinds.map { _ in CGMutablePath() }, feet = CGMutablePath()
-        for cell in 0..<(new?.count ?? 0) {
-            guard let new, let index = MemoryCells.Kind.allCases.firstIndex(of: new.kind(of: cell)) else { continue }
-            let x = new.position(of: cell), kind = MemoryCells.Kind.allCases[index]
-            if kind == .remaining && warns {
-                feet.addRect(box(x, Self.cellHeight - Self.footHeight, new.cellWidth, Self.footHeight))
-            }
-            let frame = box(x, 0, new.cellWidth, Self.cellHeight)
-            paths[index].addPath(MemoryCellShape.path(kind, in: frame, scale: scale, isFlipped: false))
+        let new = bar(of: memory), room = box(0, 0, bounds.width, Self.barHeight), eased = isNewReading
+        bar = new
+        if whole.frame != room { whole.frame = room }
+        // Until there's a reading the glass's ghost of a bar stands there.
+        whole.backgroundColor = new == nil ? look.ink.off.cgColor : nil
+        for (layer, kind) in zip(kinds, MemoryBar.Kind.allCases) {
+            let form = MemoryForm(kind, look.ink)
+            layer.backgroundColor = form.fill.cgColor.copy(alpha: form.opacity)
+            (layer.borderColor, layer.borderWidth) = (form.fill.cgColor, form.isOutlined ? hairline(MemoryForm.outline) : 0)
+            show(layer, new?[kind], height: Self.barHeight, eased: eased)
         }
-        for (index, kind) in MemoryCells.Kind.allCases.enumerated() {
-            kinds[index].fillRule = .evenOdd
-            kinds[index].fillColor = MemoryCellShape.ink(kind, look.ink).cgColor
-            kinds[index].path = paths[index]
-        }
-        self.feet.path = feet
-        self.feet.fillColor = look.ink.warn.cgColor
+        wire.backgroundColor = look.ink.glass.cgColor.copy(alpha: MemoryForm.wireOpacity)
+        show(wire, new?[.wired], y: (Self.barHeight - MemoryForm.wire) / 2, height: MemoryForm.wire, eased: eased)
+        foot.backgroundColor = look.ink.warn.cgColor
+        show(foot, warns ? new?[.remaining] : nil, height: Self.footHeight, eased: eased)
         placeTicks(new)
     }
 
-    private func placeTicks(_ cells: MemoryCells?) {
-        let values = cells?.ticks ?? []
+    private func show(_ layer: CALayer, _ stretch: MemoryBar.Stretch?, y: CGFloat = 0, height: CGFloat, eased: Bool) {
+        let wasHidden = layer.isHidden
+        layer.isHidden = stretch == nil
+        guard let stretch else { return }
+        InstrumentEase.move(layer, to: CGRect(x: stretch.start, y: y, width: stretch.width, height: height), eased: eased && !wasHidden)
+    }
+
+    private func placeTicks(_ bar: MemoryBar?) {
+        let values = bar?.ticks ?? []
         while marks.count < values.count {
             let mark = InstrumentLabel()
             layer?.addSublayer(mark.layer)
@@ -138,12 +140,11 @@ final class MemoryMeterView: InstrumentLayerView {
         while marks.count > values.count { marks.removeLast().layer.removeFromSuperlayer() }
         let path = CGMutablePath(), width = hairline(1)
         for (index, value) in values.enumerated() {
-            guard let cells else { break }
-            let x = cells.position(ofTick: value), isLast = index == values.count - 1
-            path.addRect(box(min(x, bounds.width - width), Self.cellHeight + 4, width, 4))
-            marks[index].show(InstrumentCaption(cells.label(ofTick: value), ink: look.ink.ink2), scale: scale)
-            marks[index].place(x: isLast ? cells.position(ofTick: value) : x, centre: 42,
-                               anchor: index == 0 ? .leading : isLast ? .trailing : .centre, in: self)
+            guard let bar else { break }
+            let x = bar.position(ofTick: value), isLast = index == values.count - 1
+            path.addRect(box(min(x, bounds.width - width), Self.barHeight + 4, width, 4))
+            marks[index].show(InstrumentCaption(bar.label(ofTick: value), ink: look.ink.ink2), scale: scale)
+            marks[index].place(x: x, centre: 42, anchor: index == 0 ? .leading : isLast ? .trailing : .centre, in: self)
         }
         ticks.path = path
         ticks.fillColor = look.ink.ink2.cgColor

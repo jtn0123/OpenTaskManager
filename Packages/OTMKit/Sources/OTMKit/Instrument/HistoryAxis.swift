@@ -2,7 +2,7 @@ import Foundation
 
 /// The labels round the CPU history: its scale at the right, the two live
 /// figures among them, and the time under it.
-public enum LatticeAxis {
+public enum HistoryAxis {
     /// The scale's middle label: the round step nearest half of `top`, so
     /// 75% is marked at 50% rather than at 37.5%, and half itself where no
     /// step is under the top.
@@ -26,19 +26,19 @@ public enum LatticeAxis {
 /// Where the labels at the history's right edge stand, so that none overlaps
 /// another. The scale's own stay put; the live ones ("28% in all" and
 /// "14% Xcode", always in that order) stand as near their level as there's
-/// room for. Heights are points down from the lattice's top, of centres.
+/// room for. Heights are points down from the history's top, of centres.
 public struct EndLabels: Equatable, Sendable {
     public let top: Double
     /// Nil when the live labels need its room.
     public let middle: Double?
     public let bottom: Double
     public let total: Double?
-    /// Nil without a leader, or when the lattice is too short for both.
+    /// Nil without a leader, or when the history is too short for both.
     public let leader: Double?
     /// Which gap of the scale each live label is in, to keep it there.
     private let gaps: [Int]
 
-    /// `height` is the lattice's, `line` the least two centres may be apart.
+    /// `height` is the history's, `line` the least two centres may be apart.
     /// The levels are where each label would stand by its value, down from
     /// the top. `previous` is the last sample's answer: a load hovering at a
     /// scale label stays on the side of it that it was on until the other is
@@ -64,6 +64,12 @@ public struct EndLabels: Equatable, Sendable {
             total = Self.place(Array(wanted.prefix(1)), among: ends, line: line, previous: nil)?.centres.first
             leader = nil
         }
+    }
+
+    /// Whether each live label stands between the same two of the scale's as in `other`,
+    /// so one can move to its new place without crossing any.
+    public func sharesGaps(with other: EndLabels) -> Bool {
+        gaps == other.gaps && (middle == nil) == (other.middle == nil)
     }
 
     private typealias Places = (centres: [Double], gaps: [Int])

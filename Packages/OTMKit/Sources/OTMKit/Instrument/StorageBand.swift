@@ -41,7 +41,7 @@ public struct StorageBand: Equatable, Sendable {
                 count += 1
                 used += volume.usedBytes
                 total += volume.totalBytes
-                if StorageGauge(volume, width: 0).isLow { low += 1 }
+                if StorageGauge(volume).isLow { low += 1 }
             }
             guard count > 0 else { return nil }
             name = "\(count) more \(count == 1 ? "volume" : "volumes")"

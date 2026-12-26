@@ -21,8 +21,8 @@ public struct InstrumentInk: Sendable, Hashable {
     /// Type on the glass: figures and names, then captions.
     public var ink: RGB
     public var ink2: RGB
-    /// Lit cells, the dimmer ones beside them, a deep shade, and the ghosts
-    /// of cells that aren't lit.
+    /// What's lit, the dimmer parts beside it, a deep shade, and the ghost
+    /// of what isn't lit.
     public var lit: RGB
     public var mid: RGB
     public var low: RGB
@@ -54,7 +54,7 @@ public struct InstrumentInk: Sendable, Hashable {
     public var key: RGB
     public var keyTop: RGB
 
-    /// A colour's lit cells and the dimmer ones beside them.
+    /// A colour lit, and dimmer beside that.
     public struct Light: Sendable, Hashable {
         public var lit: RGB
         public var mid: RGB
@@ -63,9 +63,25 @@ public struct InstrumentInk: Sendable, Hashable {
     /// The region's first light, as a pair.
     public var first: Light { Light(lit: lit, mid: mid) }
 
+    /// How strong the wash under a curve is, at the chart's top and at its foot.
+    public struct Wash: Sendable, Hashable {
+        public var top: Double
+        public var foot: Double
+        public static let none = Wash(top: 0, foot: 0)
+
+        public init(top: Double, foot: Double) {
+            self.top = top
+            self.foot = foot
+        }
+    }
+
     /// The wash under a trace's line, in `lit`, and the fuller one of the series below it, in `second`.
-    public var traceFillOpacity: Double { isDark ? 0.11 : 0.12 }
-    public var secondFillOpacity: Double { isDark ? 0.38 : 0.42 }
+    public var traceWash: Wash { isDark ? Wash(top: 0.34, foot: 0.05) : Wash(top: 0.30, foot: 0.07) }
+    public var secondWash: Wash { Wash(top: 0.42, foot: 0.42) }
+    /// The CPU's: all of the load, and over it the top app's part, much the fuller, so the
+    /// two stay apart without colour.
+    public var loadWash: Wash { isDark ? Wash(top: 0.42, foot: 0.12) : Wash(top: 0.34, foot: 0.12) }
+    public var leaderWash: Wash { isDark ? Wash(top: 0.72, foot: 0.34) : Wash(top: 0.70, foot: 0.36) }
 
     public static let night = InstrumentInk(
         isDark: true,
@@ -92,13 +108,13 @@ public struct InstrumentInk: Sendable, Hashable {
     )
 
     /// The inks for an appearance under a retro tint. `.color` is the
-    /// panel's own; one colour re-lights the cells in that colour alone,
+    /// panel's own; one colour re-lights the readings in that colour alone,
     /// with type, glass and plate as they were, and `warn` too unless it's
     /// close to that colour.
     public static func inks(dark: Bool, tint: RetroDisplay.Tint = .color) -> InstrumentInk {
         let base = dark ? night : day
         guard !tint.isMulticolor else { return base }
-        // By night the lit cells are the tone itself; by day they are an ink of its hue, dark enough for the pale glass.
+        // By night the lit parts are the tone itself; by day they are an ink of its hue, dark enough for the pale glass.
         let tone = tint.tone
         var inks = base.lit(in: dark ? tone : tone.atLightness(Self.dayInkLightness)) { tone.atLightness($0) }
         inks.lamp = inks.lit
@@ -117,7 +133,7 @@ public struct InstrumentInk: Sendable, Hashable {
         inks(dark: dark, tint: display.isOn ? display.tint : .color)
     }
 
-    /// Cells lit in `ink`, each step taking the share of the contrast
+    /// Inks lit in `ink`, each step taking the share of the contrast
     /// between lit and glass that the panel's own does: equal steps of
     /// lightness ran together at the glass end in red and green. `shade`
     /// gives the ink at a lightness, darker or paler in its own hue.
@@ -133,11 +149,11 @@ public struct InstrumentInk: Sendable, Hashable {
         return inks
     }
 
-    /// `ink` as far toward the glass as `own` stands from the panel's own lit cells.
+    /// `ink` as far toward the glass as `own` stands from the panel's own lit ink.
     private func step(of ink: RGB, like own: RGB, shade: (Double) -> RGB) -> RGB {
         let share = log(ColorContrast.ratio(own, glass)) / log(ColorContrast.ratio(lit, glass))
         let target = pow(ColorContrast.ratio(ink, glass), share)
-        // Contrast grows steadily from the glass's lightness to the lit cells', so bisect for it.
+        // Contrast grows steadily from the glass's lightness to the lit ink's, so bisect for it.
         var (near, far) = (glass.lightness, ink.lightness)
         for _ in 0..<20 {
             let middle = (near + far) / 2
@@ -149,23 +165,15 @@ public struct InstrumentInk: Sendable, Hashable {
     /// OKLab lightness of a tint's ink on the day glass: as deep as keeps
     /// its hue plain to see.
     static let dayInkLightness = 0.32
-    /// How much of `lit` shows in an unlit cell.
+    /// How much of `lit` shows in an unlit part.
     static let ghostOpacity = 0.075
 }
 
-/// How big the panel's dots are, as shares of their pitch. The leader's dots
-/// and the rest of the load differ by size as well as by tone, so they stay
-/// apart without colour.
+/// The dots of the panel's figures, as shares of their pitch. They all but
+/// touch, and those that aren't lit aren't drawn, so a figure reads as
+/// strokes first and as dots second.
 public enum InstrumentDots {
-    public static let lit = 0.84
-    public static let mid = 0.68
-    public static let off = 0.7
+    public static let lit = 0.92
     /// Where a lit dot's shade falls by day, right and down.
     public static let shadeOffset = (x: 0.17, y: 0.2)
-
-    /// A five-by-seven figure's dots. Fuller at a small pitch, where the gaps
-    /// would thin the strokes, over fainter ghosts.
-    public static func readout(pitch: Double) -> (lit: Double, off: Double) {
-        pitch < 4.5 ? (0.92, 0.63) : (0.84, 0.756)
-    }
 }

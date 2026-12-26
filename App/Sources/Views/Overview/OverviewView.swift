@@ -83,7 +83,7 @@ struct OverviewView: View {
     }
 
     private func rows(_ layout: InstrumentPageLayout, in size: CGSize) -> Int {
-        layout.latticeRows(spare: size.height - height(layout, rows: LatticeColumns.standardRows))
+        layout.historyRows(spare: size.height - height(layout, rows: InstrumentPageLayout.standardRows))
     }
 
     private func height(_ layout: InstrumentPageLayout, rows: Int) -> Double {

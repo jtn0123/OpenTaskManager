@@ -1,6 +1,5 @@
 /// The panel's headline figure: digits fourteen dots wide and twenty high in
-/// three-dot strokes, on the same pitch as the history beside them, so the
-/// two read as one lattice. `ReadoutGlyphs` has the five-by-seven set the
+/// three-dot strokes. `ReadoutGlyphs` has the five-by-seven set the
 /// smaller figures and the verdict's capitals use.
 public enum HeroGlyphs {
     public static let rows = 20
