@@ -50,8 +50,7 @@ struct HistoryProcessCharts: View {
         if track.lifetime.isRestricted, !track.match.summary.isIdle {
             NoticeStrip(title: "Disk", symbol: "internaldrive", color: Theme.disk,
                         text: "Not given for other users' and system processes",
-                        help: "macOS gives another user's or a system process's CPU and memory, not its disk use, so none was recorded.",
-                        compact: true)
+                        help: "macOS gives another user's or a system process's CPU and memory, not its disk use, so none was recorded.")
         }
     }
 

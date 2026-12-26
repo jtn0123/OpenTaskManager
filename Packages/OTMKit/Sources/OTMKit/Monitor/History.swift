@@ -39,6 +39,13 @@ public struct History<Element: Sendable>: Sendable {
         return storage[(head + storage.count - 1) % storage.count]
     }
 
+    /// The value `ago` samples before the newest (0), nil past the oldest,
+    /// without building `values`.
+    public func value(ago: Int) -> Element? {
+        guard ago >= 0, ago < storage.count else { return nil }
+        return storage[(head + storage.count - 1 - ago) % storage.count]
+    }
+
     /// Adds each value, through `figure`, to `sums`, aligned on the newest,
     /// which goes into the last element; values older than `sums` has room
     /// for are left out. Sums many histories without building each one's

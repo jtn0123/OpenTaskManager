@@ -19,8 +19,8 @@ final class NetworkActivityStore {
     /// Readings across the graphs: the same minutes as the main sampler's
     /// graphs at `interval` seconds per sample (100 readings, five minutes,
     /// at the normal speed), so the by-app graph lines up with the
-    /// throughput graph above it; or, for a page whose graphs are fitted to
-    /// what's been collected, the same minutes as its window of `samples`.
+    /// throughput graph above it; or, while the page's graphs are fitted to
+    /// what's been collected, the same minutes as their window of `samples`.
     static func graphSpan(interval: TimeInterval, samples: Int = AppModel.graphSpan) -> Int {
         max(Int((Double(samples) * interval / refreshSeconds).rounded()), 2)
     }
@@ -66,7 +66,7 @@ final class NetworkActivityStore {
     }
 
     private func start(_ model: AppModel) {
-        guard sampling == nil else { return }
+        guard sampling == nil, !AppModel.usesOverviewFixture else { return }
         if let lastReading, ContinuousClock.now - lastReading > Self.staleAfter { reset() }
         sampling = Task { [weak self, weak model] in
             var baseline: (traffic: [Int32: ProcessTraffic], time: ContinuousClock.Instant)?
@@ -132,7 +132,7 @@ final class NetworkActivityStore {
         hasMeasured = false
     }
 
-    private func ingest(_ rates: [ProcessNetworkRate], model: AppModel) {
+    func ingest(_ rates: [ProcessNetworkRate], model: AppModel) {
         // Group the way the process list does, and take names and icons from
         // the main sampler's latest snapshot, so an app reads "Safari" rather
         // than nettop's short executable name.

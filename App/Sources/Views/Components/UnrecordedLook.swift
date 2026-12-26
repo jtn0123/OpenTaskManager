@@ -1,7 +1,7 @@
 import AppKit
 
 /// How a graph shows a stretch with nothing recorded, in one place for the
-/// live graphs (`StreamGraphView`: Performance, Overview, the process
+/// live graphs (`StreamGraphView`: Performance, the process
 /// inspector) and the History page's gaps (`HistoryGapStyle`): a light
 /// neutral wash over the plot's tint and a faint diagonal hatch, enough to
 /// tell it from a recorded quiet stretch (never drawn as zero) without

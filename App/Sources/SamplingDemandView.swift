@@ -67,7 +67,8 @@ private final class DemandView: NSView {
 
     func updateDemand() {
         apply(lease.update(
-            enabled: enabled, windowVisible: window?.occlusionState.contains(.visible) == true,
+            enabled: enabled,
+            windowVisible: window.map { store.countsWindow(unoccluded: $0.occlusionState.contains(.visible)) } ?? false,
             miniaturized: window?.isMiniaturized == true, hidden: isHiddenOrHasHiddenAncestor,
             hasVisibleRoom: !visibleRect.isEmpty
         ))

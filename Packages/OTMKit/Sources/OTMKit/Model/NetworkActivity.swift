@@ -90,13 +90,6 @@ public struct NetworkActivityHistory<Key: Hashable & Comparable & Sendable>: Sen
     /// Whether anything moved at all in the window.
     public var isQuiet: Bool { totals.isEmpty }
 
-    /// Whether anything moved in the newest `readings` readings. A ranking
-    /// that keeps its room for a few quiet readings doesn't come and go
-    /// with every pause in the traffic.
-    public func hasMoved(inLast readings: Int) -> Bool {
-        totals.values.contains { $0.suffix(max(readings, 0)).contains { $0 > 0 } }
-    }
-
     public mutating func append(_ usage: [Key: NetworkUsage]) {
         length = min(length + 1, capacity)
         var next: [Key: [Double]] = [:]
@@ -146,9 +139,8 @@ public struct NetworkActivityHistory<Key: Hashable & Comparable & Sendable>: Sen
     /// The keys to draw as bands of their own (at most `bands`, the busiest
     /// over the whole window) and the keys to list (at most `rows`: whatever
     /// is moving data now, busiest first, then bands that have gone quiet, so
-    /// each band keeps its row, and keys that moved in the newest `holding`
-    /// readings, so a list shown while `hasMoved(inLast: holding)` is never empty).
-    public func ranking(bands: Int, rows: Int, holding readings: Int = 0) -> (bands: [Key], rows: [Key]) {
+    /// each band keeps its row).
+    public func ranking(bands: Int, rows: Int) -> (bands: [Key], rows: [Key]) {
         var volumes: [Key: Double] = [:]
         for key in totals.keys { volumes[key] = volume(key) }
         func busier(_ lhs: Key, _ rhs: Key) -> Bool {
@@ -156,8 +148,7 @@ public struct NetworkActivityHistory<Key: Hashable & Comparable & Sendable>: Sen
             return left == right ? lhs < rhs : left > right
         }
         let banded = Array(volumes.keys.sorted(by: busier).prefix(max(bands, 0)))
-        let held = totals.compactMap { key, values in values.suffix(max(readings, 0)).contains { $0 > 0 } ? key : nil }
-        let listed = Set(latest.keys).union(banded).union(held).sorted { lhs, rhs in
+        let listed = Set(latest.keys).union(banded).sorted { lhs, rhs in
             let left = latest[lhs]?.total ?? 0, right = latest[rhs]?.total ?? 0
             return left == right ? busier(lhs, rhs) : left > right
         }

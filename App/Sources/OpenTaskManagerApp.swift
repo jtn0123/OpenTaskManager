@@ -166,18 +166,16 @@ struct ContentView: View {
             // The toolbar's sidebar button and View > Hide Sidebar.
             set: { sidebar.columnVisibility = $0 }
         )) {
-            List(Page.allCases, selection: Binding(get: { page }, set: { if let new = $0 { page = new } })) { page in
-                Label(page.rawValue, systemImage: page.symbol).tag(page)
-            }
-            // As narrow as the longest name ("Connections") allows, and no
-            // narrower: an icon-only sidebar had no room for the system's
+            Sidebar(page: $page)
+            // Wide enough for the Mac's facts at its foot, and never down to
+            // icons alone: such a sidebar had no room for the system's
             // toggle, which then went to the toolbar's overflow menu. A
             // narrow window hides the whole column instead.
-            .navigationSplitViewColumnWidth(min: 150, ideal: 160, max: 240)
+            .navigationSplitViewColumnWidth(min: 150, ideal: 172, max: 240)
         } detail: {
             Group {
                 switch page {
-                case .overview: OverviewView()
+                case .overview: OverviewView(sidebarShown: sidebar.isShown)
                 case .processes: ProcessesView()
                 case .performance: PerformanceView()
                 case .history: HistoryView()
@@ -205,6 +203,8 @@ struct ContentView: View {
             .background(GraphColors.shared.retroWash)
             .environment(\.compactToolbar, sidebar.isNarrow == true)
         }
+        .modifier(PlateToolbar())
+        .instrumentLook()
         // Only crossing the breakpoint matters, not every step of a resize.
         .onGeometryChange(for: Bool.self) { SidebarVisibility.isNarrow(width: $0.size.width) } action: { narrow in
             sidebar.window(isNarrow: narrow)
@@ -218,7 +218,7 @@ struct ContentView: View {
         // With the sidebar hidden, the title still names the page, and the
         // page menu just before it (`PageSwitcher`) and the View menu (⌘1
         // to ⌘9, `PageCommands`) change it.
-        .navigationTitle(page.rawValue)
+        .navigationTitle(AppModel.usesOverviewFixture ? "\(page.rawValue) (made-up readings)" : page.rawValue)
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Button {
@@ -237,7 +237,8 @@ struct ContentView: View {
                 .accessibilityLabel(UpdateControlLabels.liveAccessibility(paused: model.isPaused))
             }
             ToolbarItem(placement: .navigation) {
-                LiveBadge()
+                // Toolbar items don't get the window's environment values.
+                LiveBadge().instrumentLook()
             }
             ToolbarItem(placement: .navigation) {
                 DataSourceHealthButton()
@@ -374,21 +375,21 @@ private extension View {
 /// banner, which leaves the page's toolbar items room at 820 points.
 private struct LiveBadge: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.instrumentLook) private var look
     @State private var isChoosing = false
 
     var body: some View {
         let isPaused = model.isPaused
         let replay = HistoryRecordingStore.shared.replay
         let replaying = replay != nil
-        let tint = !isPaused ? Color.green : replaying ? Color.secondary : Color.orange
+        let tint = !isPaused ? look.ink.lamp.color : replaying ? Color.secondary : Color.orange
         HStack(spacing: 6) {
             Button {
                 isChoosing.toggle()
             } label: {
                 HStack(spacing: 5) {
-                    Circle()
-                        .fill(tint)
-                        .frame(width: 7, height: 7)
+                    // The lamp the sidebar's selection has.
+                    tint.frame(width: 4, height: 11)
                     Text(replaying ? (isPaused ? "Collecting paused" : "Collecting") : isPaused ? "Metrics paused" : "Live metrics")
                         .fontWeight(.semibold)
                         .foregroundStyle(isPaused && !replaying ? Color.orange : Color.primary)
@@ -404,7 +405,7 @@ private struct LiveBadge: View {
                 .font(.callout)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4)
-                .background(tint.opacity(0.13), in: Capsule())
+                .background(isPaused ? tint.opacity(0.13) : Color.primary.opacity(0.07), in: Capsule())
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -526,7 +527,7 @@ struct MenuBarView: View {
                 }
 
                 Divider()
-                SystemPressureSummary(compact: true)
+                SystemPressureSummary()
                 Divider()
                 Text("Top processes").font(.subheadline).foregroundStyle(.secondary)
                 ForEach(snapshot.processes.sorted { $0.cpuPercent > $1.cpuPercent }.prefix(5), id: \.pid) { process in

@@ -160,7 +160,7 @@ struct SystemInfoView: View {
             interfaces: Set(info.network.filter { $0.isUp && !$0.addresses.isEmpty && graphed.contains($0.kind) }.map(\.name)),
             lastTests: tests
         ) { interface in
-            model.requestedNetworkInterface = interface
+            model.requestedResource = .network(interface)
             page = .performance
         }
     }

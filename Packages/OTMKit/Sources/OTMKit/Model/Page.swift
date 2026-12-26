@@ -14,6 +14,12 @@ public enum Page: String, CaseIterable, Identifiable, Sendable {
 
     public var id: String { rawValue }
 
+    /// The pages as the sidebar divides them, in the same order: what the Mac
+    /// is doing, what runs and talks on it, and the Mac itself.
+    public static let groups: [[Page]] = [
+        [.overview, .processes, .performance, .history], [.connections, .startup, .apps, .users], [.system, .drivers, .storage],
+    ]
+
     /// An invalid explicit name opens Overview rather than falling through to a saved page.
     public static func starting(openPage: String?, savedPage: String?) -> Self {
         (openPage ?? savedPage).flatMap(Self.init(rawValue:)) ?? .overview

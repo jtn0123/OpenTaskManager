@@ -87,15 +87,17 @@ struct PerformanceView: View {
         width > 0 && width - listWidth - 1 < Self.minimumDetailWidth
     }
 
-    /// Opens the interface another page asked for ("Show traffic" on the
-    /// System page). Otherwise `--args -openResource memory` (cpu, memory,
+    /// Opens what another page asked for (a click on the Overview, "Show
+    /// traffic" on the System page), or Thermals for the power of a Mac that
+    /// doesn't measure it. Otherwise `--args -openResource memory` (cpu, memory,
     /// gpu, disk, network, power, sensors, benchmarks) picks the first matching resource
     /// once, for screenshots. With `-openScroll bottom` the detail starts
     /// scrolled to the end.
     private func openRequestedResource(_ snapshot: SystemSnapshot) {
-        if let interface = model.requestedNetworkInterface {
-            model.requestedNetworkInterface = nil
-            if resources(snapshot).contains(.network(interface)) { selected = .network(interface) }
+        if let requested = model.requestedResource {
+            model.requestedResource = nil
+            let listed = resources(snapshot)
+            if listed.contains(requested) { selected = requested } else if requested == .power { selected = .sensors }
             return
         }
         guard !opened, let name = LaunchArgument.string("openBenchmarkGuided").map({ _ in "benchmarks" })

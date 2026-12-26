@@ -76,7 +76,7 @@ struct MiniMonitorView: View {
         }
     }
 
-    /// As the Overview's throughput cards draw them: the first filled, the second dashed.
+    /// As Performance's throughput graphs draw them: the first filled, the second dashed.
     private func pair(_ first: [Double], _ second: [Double], _ color: Color, _ secondColor: Color) -> [GraphSeries] {
         [GraphSeries(values: first, color: color), GraphSeries(values: second, color: secondColor, fill: false, dashed: true)]
     }

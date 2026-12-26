@@ -34,11 +34,32 @@ public struct SamplingVisibility: Sendable {
     public var applicationHidden = false
     public var displayAsleep = false
     public var screenLocked = false
+    /// `-assumeVisible YES`: window demand counts whatever the display is
+    /// doing, so captures and CPU measurements work on a locked Mac.
+    public var assumesVisible = false
 
     public init() {}
 
     public func isVisible(windowDemand: Bool) -> Bool {
-        windowDemand && !applicationHidden && !displayAsleep && !screenLocked
+        windowDemand && (assumesVisible || !applicationHidden && !displayAsleep && !screenLocked)
+    }
+
+    /// Whether something drawn could be seen on the display.
+    public var displayIsAwake: Bool {
+        assumesVisible || !displayAsleep && !screenLocked
+    }
+
+    /// Whether a window counts as on screen: a locked screen reports every
+    /// window as covered, so its views would let their demand go.
+    public func countsWindow(unoccluded: Bool) -> Bool {
+        unoccluded || assumesVisible
+    }
+
+    /// Whether this run assumes it's visible: only when asked in so many
+    /// words, and only in a debug build, so a released app never samples
+    /// for a screen nobody sees.
+    public static func assumesVisible(argument: String?, isDebugBuild: Bool) -> Bool {
+        isDebugBuild && argument == "YES"
     }
 }
 

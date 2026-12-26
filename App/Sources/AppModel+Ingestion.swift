@@ -53,7 +53,7 @@ extension AppModel {
             powerDetail.integral = backgroundSampling.power
             if backgroundSampling.peakWatts > peakSystemWatts {
                 peakSystemWatts = backgroundSampling.peakWatts
-                Settings.peakSystemWatts.set(peakSystemWatts)
+                save(peakSystemWatts, for: Settings.peakSystemWatts)
             }
         } else {
             backgroundSampling.keep(snapshot, sensors: held)
@@ -62,7 +62,7 @@ extension AppModel {
         recordOlderTime(snapshot, sensors: held)
     }
 
-    private func publish(_ snapshot: SystemSnapshot, sensors: SensorSample?, processes: Bool = true) {
+    func publish(_ snapshot: SystemSnapshot, sensors: SensorSample?, processes: Bool = true) {
         // The first sample has no baseline, so its rates are all zero; keep it
         // for the process list but leave it out of the graphs.
         defer { self.snapshot = snapshot }
@@ -88,7 +88,7 @@ extension AppModel {
         powerDetail.append(snapshot.power, interval: snapshot.interval, keepingEnergy: false)
         if let watts = snapshot.power.systemWatts, watts > peakSystemWatts {
             peakSystemWatts = watts
-            Settings.peakSystemWatts.set(watts)
+            save(watts, for: Settings.peakSystemWatts)
         }
         for gpu in snapshot.gpus {
             // An unreported load stays out of the history, so no graph draws it as 0%.
@@ -108,7 +108,11 @@ extension AppModel {
         }
         expireDepartedDeviceHistories(snapshot)
 
-        guard processes else { return }
+        guard processes else {
+            // A tick kept while the window was hidden has no app groups to rank, but still takes its place.
+            cpuLeaders.append(nil)
+            return
+        }
         _ = appendProcessHistories(snapshot.processes)
         appendProcessFigures(snapshot)
     }
@@ -166,8 +170,11 @@ extension AppModel {
         histories.reserveCapacity(appGroups.count)
         var totals: [ProcessIdentity: ProcessTotal] = [:]
         totals.reserveCapacity(appGroups.count)
+        var busiest: (process: ProcessSample, cpuPercent: Double)?
         for group in appGroups {
-            guard let identity = group.process?.identity else { continue }
+            guard let process = group.process else { continue }
+            let identity = process.identity
+            if group.totals.cpuPercent > busiest?.cpuPercent ?? 0 { busiest = (process, group.totals.cpuPercent) }
             var history = previous.removeValue(forKey: identity) ?? History(capacity: Self.processHistoryCapacity)
             var total = previousTotals.removeValue(forKey: identity) ?? ProcessTotal()
             let point = ProcessPoint(cpuPercent: group.totals.cpuPercent, memory: group.totals.memory,
@@ -179,6 +186,18 @@ extension AppModel {
         }
         groupHistory = histories
         groupTotals = totals
+        appendLeader(busiest?.process, cpuPercent: busiest?.cpuPercent ?? 0)
+    }
+
+    /// Notes who used the most CPU this tick, beside the total it's part of.
+    private func appendLeader(_ process: ProcessSample?, cpuPercent: Double) {
+        guard let process, topology.logicalCores > 0 else {
+            cpuLeaders.append(nil)
+            return
+        }
+        // An app's name can wait on LaunchServices, so it's asked for only as another takes the lead.
+        if leaderName?.app != process.identity { leaderName = (process.identity, displayName(for: process)) }
+        cpuLeaders.append(LoadLeader(name: leaderName?.name ?? process.name, share: cpuPercent / 100 / Double(topology.logicalCores)))
     }
 
     /// Adds each process's sample to its history and running total. A process
@@ -228,6 +247,11 @@ extension AppModel {
         return (appeared, gone)
     }
 
+    /// Keeps a figure for the next launch, unless it's made up.
+    private func save<Value, Stored>(_ value: Value, for key: SettingKey<Value, Stored>) {
+        if !Self.usesOverviewFixture { key.set(value) }
+    }
+
     /// Whether this Mac measures energy, GPU time and Neural Engine memory per
     /// process, from the tick's walk over the processes (any reading at all),
     /// saved when it changes.
@@ -236,17 +260,17 @@ extension AppModel {
         // The rule in `ProcessSample.measuresEnergy`, without a second walk.
         if snapshot.interval > 0, anyPower != measuresProcessEnergy {
             measuresProcessEnergy = anyPower
-            Settings.measuresProcessEnergy.set(anyPower)
+            save(anyPower, for: Settings.measuresProcessEnergy)
         }
         gpuReporting.record(anyProcess: anyGPU)
         if let reported = gpuReporting.isReported, reported != reportsProcessGPU {
             reportsProcessGPU = reported
-            Settings.reportsProcessGPU.set(reported)
+            save(reported, for: Settings.reportsProcessGPU)
         }
         neuralMemoryReporting.record(anyProcess: anyNeural)
         if let reported = neuralMemoryReporting.isReported, reported != reportsProcessNeuralMemory {
             reportsProcessNeuralMemory = reported
-            Settings.reportsProcessNeuralMemory.set(reported)
+            save(reported, for: Settings.reportsProcessNeuralMemory)
         }
     }
 
@@ -317,7 +341,7 @@ extension AppModel {
             miniMonitor.add(MiniMonitorFigures(snapshot), interval: snapshot.interval, step: updateSpeed.rawValue,
                             publishes: samplingDemand.contains(.miniMonitor) && samplingDemand.displayIsAwake)
         }
-        guard !showsSensorFixture, !Self.usesIncidentFixture else { return }
+        guard !showsSensorFixture, !Self.recordsNothing else { return }
         let values = HistoryValues(snapshot, chipCelsius: sensors?.hottest(.chip))
         SpikeCaptureStore.shared.add(values, snapshot: snapshot, history: recorder)
         guard let recorder else { return }
@@ -370,6 +394,7 @@ extension AppModel {
 
     private func resetViewHistories() {
         cpuHistory.removeAll()
+        cpuLeaders.removeAll()
         cpuSystemHistory.removeAll()
         coreHistory = coreHistory.map { History(capacity: $0.capacity) }
         coreSystemHistory = coreSystemHistory.map { History(capacity: $0.capacity) }

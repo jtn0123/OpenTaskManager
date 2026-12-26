@@ -75,9 +75,7 @@ Manager OG or any other proprietary task manager.
   your Library for its Move to Trash review (tests use a fake home, never
   yours; items go through `NSWorkspace.recycle`, never rm); Layout/ holds the width maths for the details
   pane, `SplitMath`, the process table's columns, `ColumnFit`, and the
-  Overview's per-core graphs, `CoreGrid` (core types side by side when they
-  fit one line, otherwise rows of shared columns, a short last row balanced),
-  the CPU page's, `CoreAreaGrid` (near-square tiles), with `CoreGraphLayout`
+  CPU page's per-core graphs, `CoreAreaGrid` (near-square tiles), with `CoreGraphLayout`
   capping their height by default to leave room for the summary figures, and
   Performance's main graphs' heights and figures, `HeroLayout`;
   System/NetworkQuality (parses `networkQuality -c`) and System/DiskSpeedTest (one
@@ -539,7 +537,7 @@ The incident sheet queries only on a window change, never on a timer or tick.
   keeps each view's count balanced across repeated visibility notices. A demand
   view releases
   its count when removed, scrolled out, minimized or occluded. The Overview's
-  CPU and Power cards, Performance's Thermals rail row or chip, and the Thermals
+  Power region, Performance's Thermals rail row or chip, and the Thermals
   detail need sensors each tick; otherwise `SensorMonitor` reads every 5 s.
   Processes, its inspector and Users need `ps`'s CPU and memory walk each
   tick; otherwise it runs every 5 s after two initial reads establish CPU
@@ -701,20 +699,17 @@ The incident sheet queries only on a window change, never on a timer or tick.
   now"): `AppModel.graphSpan` on Performance, by-app graphs too (each process's
   history, and each app group's as it stood each tick, is as long, `Float`,
   appended in place, ranked by running totals, `ProcessTotal` of OTMKit's
-  `RunningSum`, never re-summed; a graph reads one ring per app), `AppModel.shortGraphSpan` on Overview,
-  which always fits its window to what's been collected until it fills, in steps
-  of 10, 20, 30 and 45 s, then 1, 1.5 and 2 min (`GraphCoverage.shortFittedCapacity`),
-  so readings fill most of each graph from the start. The Overview's cards are
-  mostly their graphs (`OverviewGraphCard`: a headline, a key whose marks draw
-  each line as it's stroked, the graph across the card) and its Cores card a
-  small graph per logical CPU (`CoreGraphsCard`). Top lists (`TopAppsCard`) skip figures that read as zero and hold
+  `RunningSum`, never re-summed; a graph reads one ring per app), `AppModel.shortGraphSpan` for the
+  Connections page's traffic card. The Overview always covers its last 120 samples
+  (`LatticeColumns.samples`), unlit where there's nothing yet. Performance's top
+  lists (`TopAppsCard`) skip figures that read as zero and hold
   their room for 30 s (`TopListRoom` in OTMKit), so the page doesn't jump;
   the idle line under the rows is a footer shorter than a row
   (`TopListRoom.height`), so a sparse list alone in its row stays compact,
   and the room grows only for rows two samples in a row list, so an app busy
   for one sample gets neither a row nor 30 s of empty room. The card tells
   samples apart by `AppModel.appGroupsUptime`, which isn't observed: reading
-  `snapshot` there too drew the Overview's cards about twice a tick.
+  `snapshot` there too drew such a card about twice a tick.
   Performance's Fit collected data toggle (`GraphFit`, on by default, in the
   main graph's time axis until the window is nearly full) narrows that one window, through
   the `graphWindow` environment value, in steps (`GraphCoverage.fittedCapacity`),
@@ -734,7 +729,7 @@ The incident sheet queries only on a window change, never on a timer or tick.
   (about every 10 s), never per frame. In a debug build `-olderTimeFixture YES`
   fills it with a made-up hour, ten minutes asleep, for screenshots. A reading a Mac never gives
   (a VM GPU's load) takes `Unavailable.symbol` and a short label, never the
-  unrecorded hatch. The Overview keeps one card order at every width.
+  unrecorded hatch.
 - Rows of cards go through `FillGrid`, not an adaptive `LazyVGrid`: it fills
   every row edge to edge and evens out card heights, so a card that isn't
   available on this Mac (no GPU, no power sensors) never leaves a hole.
@@ -785,6 +780,42 @@ The incident sheet queries only on a window change, never on a timer or tick.
   properties per tick either: even `processIdentifier` can wait on a
   LaunchServices round trip; `AppModel` rebuilds its app list when NSWorkspace
   reports a launch or quit.
+
+- The instrument components (Views/Instrument: `CPUHistoryLattice`,
+  `InstrumentFigure`, `InstrumentWordsView`, `CoreMeters`, `MemoryMeter`,
+  `MemoryKeyMark`, `StorageCells`, `InstrumentTrace`) are AppKit views on
+  `InstrumentLayerView`. Dots and cells are bitmaps drawn once per size, ink and
+  scale; a sample moves only the shape layers that mask them, with actions
+  off. Their representables' updates do nothing without a new sample or a changed
+  `InstrumentLook`, which `ContentView` sets once at its root with `.instrumentLook()`
+  (and on the live badge: toolbar items don't inherit it).
+  Figures and words share `GlyphCache` with `AnimatedNumber` (a panel figure is
+  `PanelFigure`). None is an accessibility element: the page speaks for each region.
+  Their maths and inks are OTMKit's Instrument/.
+- `AppModel.cpuLeaders` holds the busiest app of each tick beside `cpuTotal`, one
+  entry per tick, nil where processes weren't read (hidden ticks replayed on
+  resume), and is cleared wherever the system graphs restart. It isn't observed.
+- The Overview (`OverviewView`) is one sheet of glass in the window's plate:
+  `VerdictBanner`, `CPURegion`, `CoresRegion` beside `MemoryRegion`,
+  `ResourceRegions` (four `ResourcePanel`s) and `StorageRegion`, in that order at
+  every width; under about 900 points `InstrumentPageLayout` stacks cores over
+  memory and sets the four resources two by two. Everything is placed in points
+  (`View.place` in `GlassParts`), so a reading changes no size: names give way
+  (`GlassLeader`), figures don't, and spare height becomes rows of the CPU's
+  lattice. The page body reads no sample; each panel reads the model itself, and
+  `OverviewReadings` works out who leads each resource once per sample
+  (`UsageLeaders` holds places steady). Names go by averages, figures are the
+  latest; one shown at its average during a lull says "lately". Each region is one button and one
+  accessibility element (`GlassRegion`): the verdict opens System pressure
+  (`-openPressureDetails YES`), a resource its Performance page through
+  `AppModel.requestedResource`, storage the Storage page. Several disks or links
+  are added up and the caption says so; a missing reading is "—" with a short
+  line, its place kept. Orange (`InstrumentInk.warn`) is for attention alone.
+- The sidebar (`Sidebar`) and toolbar (`PlateToolbar`) share the plate. The
+  sidebar is still a native `List`, so keys, type-select and VoiceOver work;
+  only the drawing of its selection is replaced (`SidebarTable` turns the table's
+  own off). The Mac's facts at its foot give way under 528 points.
+  `Page.groups` sets where its rules go.
 
 - CPU benchmark inputs are immutable Sendable values. Each worker and its
   borrowed pointers stay on one thread inside `BenchmarkKernel.withWorker`;
@@ -904,10 +935,22 @@ shows the mini monitor for that run, but launch arguments pin those settings:
 test its menu, its drag-to-corner and Settings with `defaults write` instead.
 `-openWindowFrame "x y width height"` (screen points, origin bottom left) places
 the window for that run and saves nothing, so a narrow capture never sets the
-size the user's next window opens at. `-NSWindow Frame main` no longer places
+size the user's next window opens at. `-openSidebar YES` shows the sidebar in a
+window under 900 points, for that run only. `-NSWindow Frame main` no longer places
 it. Get the
 window ID from `CGWindowListCopyWindowInfo`. Capture fails while the screen is
 locked or the window is on another Space.
+
+In debug builds `-overviewFixture easy|tight|busy|bare` fills the graphs with two
+minutes of made-up readings (`OverviewFixture` in OTMKit: a quiet Mac, memory
+pressure, a busy CPU with long names, and a Mac with no sensors, GPU, battery or
+network) and never starts sampling. It saves nothing: no History, captures,
+connections, schedules or figures in Settings, and no mini monitor, Dock graph or
+status feed. Only the window title says the readings are made up. The readings are
+there at launch even with the screen locked, though `screencapture` can still fail then. `-assumeVisible YES` (debug builds
+too) counts windows as visible while the screen is locked or the display asleep, so
+page costs can be measured then; `WindowAnimationClock` still follows the real screen, so
+counting numbers and scrolling graphs are left out of such a measurement.
 
 A Mac or VM with no sensors can still show a full Thermals page: in a debug
 build, `-sensorFixture <file>` loads a recording from
@@ -1177,7 +1220,7 @@ Comparison refusals and figure-specific timing warnings remain explicit beside t
   and Drivers say when their lists were read beside their Refresh
   (`InventoryRefresh`).
 - The CPU graphs (Performance's, per core type, per core, by app, the Overview's
-  CPU and Cores, and History's CPU chart) share one Auto / 100% setting, `CPUGraphScale` (`cpuGraphScale`).
+  CPU history, and History's CPU chart) share one Auto / 100% setting, `CPUGraphScale` (`cpuGraphScale`).
   Auto bounds are `AutoScale` in OTMKit's Graphing/: round steps from 10%, grown
   at once, shrunk only after the data stays low; `AutoScaleBounds` keeps each
   live graph's between samples, and the top label says "auto scale". Keep
@@ -1202,9 +1245,8 @@ Comparison refusals and figure-specific timing warnings remain explicit beside t
   by default, up to 180 when there is spare height, reserving another 100 points
   for the remaining summary rows and the toggle. "Larger graphs"
   (`cpuLargerGraphs` in Settings, off by default) fills the original area
-  with the same graph views and no new per-frame work; the CPU and Overview's
-  tiles are both drawn in
-  `CoreTileLook`, so they read as one family). A GPU that doesn't report utilization graphs its
+  with the same graph views and no new per-frame work; the tiles
+  are drawn in `CoreTileLook`). A GPU that doesn't report utilization graphs its
   memory in use there (`GPUHero`), its bar dim. The resource list's rows give a
   live graph in the device's colour and two lines of figures (`ResourceText`).
 - History's chart legends draw a sample of each line as it's stroked
@@ -1241,9 +1283,7 @@ Comparison refusals and figure-specific timing warnings remain explicit beside t
   `RetroDisplay.instrument`, in force as `isInstrument`) floods each panel
   with its colour instead (`instrumentGlass`, `instrumentFlood`), ruled in
   that colour, with a brighter bloom, deep fills (`GraphEmphasis.instrument`),
-  cards flooded too (`CardSurfaceView.Wash.flooded`), Overview's graphs on a
-  16-row fine grid and headed by `InstrumentStrip`, a dot-matrix strip
-  spelling the title (`ReadoutGlyphs.titleDots`) with the figure at its end;
+  cards flooded too (`CardSurfaceView.Wash.flooded`);
   the one-colour tints
   put their palette (`GraphPalette.retro`) in place of the preset and the
   user's colours while on. Live graphs draw as dark panels in either

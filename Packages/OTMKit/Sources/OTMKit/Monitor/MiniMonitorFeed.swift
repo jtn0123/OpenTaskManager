@@ -32,7 +32,7 @@ public struct MiniMonitorFigures: Sendable, Equatable {
         self.watts = watts
     }
 
-    /// As the Overview's cards total them: the primary links, every disk.
+    /// As the Overview totals them: the primary links, every disk.
     public init(_ snapshot: SystemSnapshot) {
         var networkIn = 0.0
         var networkOut = 0.0

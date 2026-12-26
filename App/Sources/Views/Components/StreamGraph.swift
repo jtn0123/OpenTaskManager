@@ -182,7 +182,7 @@ final class StreamGraphView: NSView {
     private static let noteFont = NSFont.systemFont(ofSize: 12, weight: .medium)
     /// An axis label's or the caption's line. The caption sits a point off
     /// the plot's padding and a point under the middle label, so the two fit
-    /// one above the other in a 72-point graph (Overview's).
+    /// one above the other in a 72-point graph.
     private static let labelHeight: CGFloat = 15
 
     private let plot = CALayer()
@@ -307,8 +307,8 @@ final class StreamGraphView: NSView {
         let retro = GraphColors.shared.retro
         if !retro.tint.isMulticolor { lead = nil }
         let light = retro.tint.isMulticolor ? light(of: configuration) : retro.tint.tone
-        // A page redrawn between samples (Performance's details and some of
-        // Overview's cards redraw a few milliseconds after each one) hands
+        // A page redrawn between samples (Performance's details redraw
+        // a few milliseconds after each one) hands
         // its graphs what they already show. Drawing them again cut short
         // the scroll under way, so they jumped a step a sample; now there's
         // nothing to draw and the scroll runs on.

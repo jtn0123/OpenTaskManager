@@ -13,8 +13,8 @@ final class AppModel {
     /// Each process's history, behind the "by app" graphs: as long as the
     /// graphs above them on a Performance page, so both cover the same minutes.
     nonisolated static let processHistoryCapacity = historyCapacity
-    /// Samples across Overview's small graphs, which share it so they cover
-    /// the same minutes.
+    /// Samples across the short graphs and peaks, two minutes at the normal
+    /// speed: Connections' traffic, and Overview's core peaks and swap change.
     nonisolated static let shortGraphSpan = 120
     /// The Users page shows a minute or so per user, so keep it short.
     nonisolated static let userHistoryCapacity = 62
@@ -73,8 +73,15 @@ final class AppModel {
     @ObservationIgnored let sensorFixture = SensorFixture.load()
     #endif
     var cpuHistory = History<Double>(capacity: historyCapacity)
+    /// Who used the most CPU at each of `cpuHistory`'s samples, for putting a
+    /// name to a spike after its app has quit: one entry a sample, nil where
+    /// every app was idle or the window was hidden. Unobserved, as it's read
+    /// beside `cpuHistory`.
+    @ObservationIgnored var cpuLeaders = History<LoadLeader?>(capacity: historyCapacity)
+    /// The latest leader's name, kept so it's looked up once.
+    @ObservationIgnored var leaderName: (app: ProcessIdentity, name: String)?
     /// The kernel's share of the whole CPU (`CPUSample.system`), for the
-    /// Overview's CPU graph under the total and the CPU page's line in its busy time.
+    /// CPU page's line in its busy time.
     var cpuSystemHistory = History<Double>(capacity: historyCapacity)
     var coreHistory: [History<Double>]
     /// Each logical CPU's kernel share, indexed as `coreHistory`.
@@ -142,9 +149,9 @@ final class AppModel {
     /// One of those items to select there, by ID (its property list's
     /// path), from the app's details. Cleared once shown.
     var requestedStartupItem: String?
-    /// A network interface ("en0") another page asked Performance to open
-    /// ("Show traffic" on the System page). Cleared once shown.
-    var requestedNetworkInterface: String?
+    /// What another page asked Performance to open: a region clicked on the
+    /// Overview, "Show traffic" on the System page. Cleared once shown.
+    var requestedResource: Resource?
     /// A filter another page asked the Connections page to show ("Show
     /// exposed sockets" on the System page's Firewall card). Cleared once applied.
     var requestedConnectionFilter: ConnectionFilter?
@@ -216,8 +223,8 @@ final class AppModel {
     var samplingInterval = 1.0
 
     init() {
-        topology = monitor.topology
-        let cores = (0..<monitor.topology.logicalCores).map { _ in History<Double>(capacity: Self.historyCapacity) }
+        topology = Self.fixtureTopology ?? monitor.topology
+        let cores = (0..<topology.logicalCores).map { _ in History<Double>(capacity: Self.historyCapacity) }
         coreHistory = cores
         coreSystemHistory = cores
         updateSpeed = Settings.updateSpeed.get()
@@ -231,6 +238,10 @@ final class AppModel {
         samplingDemand.visibilityChanged = { [weak self] in self?.visibilityChanged() }
         SpikeCaptureStore.shared.samplingChanged = { [weak self] in self?.visibilityChanged() }
         BenchmarkContextFeed.attach(self)
+        guard !Self.usesOverviewFixture else {
+            showOverviewFixture()
+            return
+        }
         start()
         // After launch, so a panel shown from the start has an application to open in.
         Task { @MainActor [weak self] in
@@ -249,6 +260,7 @@ final class AppModel {
     }
 
     func refreshNow() {
+        guard !Self.usesOverviewFixture else { return }
         Task {
             ingest(await monitor.sample(), sensors: nil)
         }

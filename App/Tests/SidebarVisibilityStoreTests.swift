@@ -15,6 +15,17 @@ struct SidebarVisibilityStoreTests {
         }
     }
 
+    @Test func openingShownInANarrowWindowSavesNothing() throws {
+        try withIsolatedDefaults { defaults, suite in
+            defaults.set(true, forKey: "sidebarHidden")
+            let sidebar = SidebarVisibilityStore(defaults: defaults, openingWidth: 820, opensShown: true)
+            #expect(sidebar.isShown)
+            sidebar.window(isNarrow: true)
+            #expect(sidebar.isShown)
+            #expect(defaults.persistentDomain(forName: suite)?["sidebarHidden"] as? Bool == true)
+        }
+    }
+
     @Test func splitViewHideInAWideWindowSurvivesResizeAndRelaunch() throws {
         try withIsolatedDefaults { defaults, _ in
             let sidebar = SidebarVisibilityStore(defaults: defaults, openingWidth: 1180)

@@ -30,15 +30,14 @@ struct RetroDisplaySettings: View {
                 colors.retro.instrument && colors.retro.tint.isMulticolor
             } set: { binding(\.instrument).wrappedValue = $0 })
                 .disabled(!retro.tint.isMulticolor)
-                .help(retro.tint.isMulticolor ? "Floods each graph and card with its color, and heads Overview's graphs with lit titles"
+                .help(retro.tint.isMulticolor ? "Floods each graph and card with its color. Overview keeps its one panel."
                     : "Instrument panels are drawn in Color only")
             VStack(alignment: .leading, spacing: 10) {
                 Text(retro.isOn
                     ? "Live graphs are display panels, dark in either appearance, and figures are lit "
                         + (retro.style == .dotMatrix ? "dots. " : "bars. ")
                         + (retro.tint.isMulticolor ? "Each resource keeps its color from the palette above, made as vivid as it goes."
-                            + (retro.instrument ? " Instrument panels flood each graph and card with its color, rule it finely, "
-                                + "and head Overview's graphs with lit dot-matrix titles." : "")
+                            + (retro.instrument ? " Instrument panels flood each graph and card with its color, and rule it finely." : "")
                             : "Graphs use the display's color in place of the palette; your own colors come back when it's off.")
                     : "Draws live graphs on dark display panels, each resource in its own vivid color or all in one, "
                         + "and figures as lit dots or bars. "

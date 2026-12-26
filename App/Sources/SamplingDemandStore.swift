@@ -14,9 +14,18 @@ final class SamplingDemandStore {
 
     var hasVisibleWindow: Bool { visibility.isVisible(windowDemand: demand.contains(.window)) }
     var hasLiveConsumer: Bool { hasVisibleWindow || demand.contains(.companion) }
-    var displayIsAwake: Bool { !visibility.displayAsleep && !visibility.screenLocked }
+    var displayIsAwake: Bool { visibility.displayIsAwake }
 
-    init() {
+    /// `arguments` are the launch's, for `-assumeVisible YES`.
+    init(arguments: [String: Any] = LaunchArgument.domain) {
+        #if DEBUG
+        let isDebugBuild = true
+        #else
+        let isDebugBuild = false
+        #endif
+        visibility.assumesVisible = SamplingVisibility.assumesVisible(
+            argument: LaunchArgument.string("assumeVisible", in: arguments), isDebugBuild: isDebugBuild
+        )
         // No application object in the hostless tests.
         visibility.applicationHidden = NSApp?.isHidden ?? false
         let displays = NSScreen.screens.compactMap { screen in
@@ -48,6 +57,8 @@ final class SamplingDemandStore {
     }
 
     func contains(_ source: SamplingDemand.Source) -> Bool { demand.contains(source) }
+    /// Whether a window's views count as on screen, given whether macOS says any of it is uncovered.
+    func countsWindow(unoccluded: Bool) -> Bool { visibility.countsWindow(unoccluded: unoccluded) }
     func add(_ source: SamplingDemand.Source) {
         let previousVisible = hasVisibleWindow
         let previousLive = hasLiveConsumer

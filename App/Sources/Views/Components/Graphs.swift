@@ -387,37 +387,6 @@ struct FactRow: View {
     }
 }
 
-/// Horizontal stacked bar (memory composition, disk capacity).
-struct StackedBar: View {
-    struct Segment: Identifiable {
-        var id: String { label }
-        let label: String
-        let value: Double
-        let color: Color
-    }
-
-    var segments: [Segment]
-    var total: Double
-    var height: CGFloat = 22
-
-    var body: some View {
-        GeometryReader { proxy in
-            HStack(spacing: 1) {
-                ForEach(segments) { segment in
-                    Rectangle()
-                        .fill(segment.color.gradient)
-                        .frame(width: max(proxy.size.width * CGFloat(segment.value / max(total, 1)), 0))
-                        .help("\(segment.label)")
-                }
-                Spacer(minLength: 0)
-            }
-        }
-        .frame(height: height)
-        .background(.quaternary)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
-    }
-}
-
 /// Rounded panel that groups related readings, washed with a colour and
 /// glowing in proportion to `glow` (for example, the load it shows).
 struct Card<Content: View>: View {

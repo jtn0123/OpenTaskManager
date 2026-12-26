@@ -110,8 +110,7 @@ public struct RetroDisplay: Sendable, Hashable {
     public var tint: Tint
     public var glow: Glow
     /// Instrument panels, in Color: each panel and card flooded with its
-    /// colour and finely ruled in it, and Overview's graphs headed by lit
-    /// dot-matrix strips. One colour's panels keep their look.
+    /// colour and finely ruled in it. One colour's panels keep their look.
     public var instrument: Bool
 
     public init(style: Style, tint: Tint, glow: Glow, instrument: Bool = false) {

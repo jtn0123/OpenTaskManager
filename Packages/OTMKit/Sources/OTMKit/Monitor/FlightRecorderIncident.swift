@@ -74,7 +74,7 @@ extension FlightRecorder {
                 title: "Memory pressure: \(pressure) (was \(oldPressure ?? "not recorded"))",
                 detail: "Recorded unavailable-memory share; not a categorical warning level"))
         }
-        // The five busiest that read above zero, as the Overview's top lists keep.
+        // The five busiest that read above zero, as Performance's top lists keep.
         let top = try topCPU(from: window.start, to: window.end, count: min(limit, 5)).filter { $0.value >= 0.05 }
         rows += top.enumerated().map { index, app in
             IncidentRow(id: "busy/\(index)", time: window.end, title: app.name,

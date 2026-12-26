@@ -180,8 +180,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         updateHotKey()
-        Task { await UpdateCheckStore.shared.check(automatic: true) }
-        if !AppModel.usesIncidentFixture { StorageScheduler.shared.start() }
+        checkForUpdate()
+        if !AppModel.recordsNothing { StorageScheduler.shared.start() }
         HistoryRecordingStore.shared.handleLaunchArguments()
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateHotKey() }
@@ -189,6 +189,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
+        checkForUpdate()
+    }
+
+    /// The check saves when it last ran, which a run on made-up readings leaves alone.
+    private func checkForUpdate() {
+        guard !AppModel.usesOverviewFixture else { return }
         Task { await UpdateCheckStore.shared.check(automatic: true) }
     }
 

@@ -646,7 +646,7 @@ private struct SummaryCards: View {
             }
             // Reads the model every tick in a view of its own, so the counts and table aren't rebuilt.
             ListenerReviewEntry(compact: false, open: reviewListeners)
-            NetworkTrafficCard(title: "Network traffic", compact: true)
+            NetworkTrafficCard()
         }
     }
 }

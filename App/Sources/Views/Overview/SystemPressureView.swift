@@ -1,11 +1,10 @@
 import OTMKit
 import SwiftUI
 
-/// The same observation summary on Overview and in the menu bar popup.
+/// What the Overview's verdict says in dots, as a line of the menu bar's popup.
 struct SystemPressureSummary: View {
     @Environment(AppModel.self) private var model
-    var compact = false
-    @State private var showsDetails = LaunchArgument.string("openPressureDetails") == "YES"
+    @State private var showsDetails = false
 
     var body: some View {
         if let snapshot = model.snapshot {
@@ -15,29 +14,24 @@ struct SystemPressureSummary: View {
                     Image(systemName: report.findings.isEmpty ? "info.circle" : "waveform.path.ecg")
                         .foregroundStyle(report.findings.isEmpty ? Color.secondary : Color.orange)
                     VStack(alignment: .leading, spacing: 3) {
-                        if !compact { Text("Why is my Mac slow?").fontWeight(.medium) }
                         Text(report.summary)
-                            .font(compact ? .callout : .explanation)
+                            .font(.callout)
                             .foregroundStyle(.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                         if model.isPaused { Text("Paused readings").font(.explanation).foregroundStyle(.secondaryText) }
                     }
                     Spacer(minLength: 0)
-                    if !compact { Text("Details…").font(.callout) } else { Image(systemName: "chevron.right").font(.caption) }
+                    Image(systemName: "chevron.right").font(.caption)
                 }
                 .contentShape(Rectangle())
-                .padding(compact ? 0 : 12)
-                .background {
-                    if !compact {
-                        RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.035))
-                    }
-                }
             }
             .buttonStyle(.plain)
-            .help("See current resource pressure, readings and the processes using those resources.")
+            .help(Self.help)
             .sheet(isPresented: $showsDetails) { SystemPressureDetails().samplingDemand(.window) }
         }
     }
+
+    static let help = "See current resource pressure, readings and the processes using those resources."
 }
 
 struct SystemPressureDetails: View {

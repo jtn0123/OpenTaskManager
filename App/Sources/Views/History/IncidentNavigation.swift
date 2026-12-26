@@ -20,8 +20,12 @@ extension AppModel {
         #endif
     }()
 
+    /// Whether a debug build's fixture stands in for this Mac's readings, so
+    /// the run leaves nothing behind: no history, captures or schedules.
+    static var recordsNothing: Bool { usesIncidentFixture || usesOverviewFixture }
+
     static func makeIncidentRecorder() -> FlightRecorder? {
-        guard !usesIncidentFixture else { return nil }
+        guard !recordsNothing else { return nil }
         return try? FlightRecorder(url: FlightRecorder.defaultURL)
     }
 }

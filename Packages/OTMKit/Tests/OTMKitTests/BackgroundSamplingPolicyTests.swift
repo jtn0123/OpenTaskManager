@@ -57,6 +57,36 @@ struct BackgroundSamplingPolicyTests {
         #expect(visibility.isVisible(windowDemand: true))
     }
 
+    @Test func assumingVisibleIgnoresTheDisplayButNotTheDemand() {
+        var visibility = SamplingVisibility()
+        #expect(visibility.countsWindow(unoccluded: true) && !visibility.countsWindow(unoccluded: false))
+        (visibility.applicationHidden, visibility.displayAsleep, visibility.screenLocked) = (true, true, true)
+        #expect(!visibility.isVisible(windowDemand: true) && !visibility.displayIsAwake)
+        visibility.assumesVisible = true
+        #expect(visibility.isVisible(windowDemand: true) && visibility.displayIsAwake)
+        #expect(visibility.countsWindow(unoccluded: false))
+        #expect(!visibility.isVisible(windowDemand: false), "a window still has to ask")
+    }
+
+    @Test func onlyADebugBuildAssumesItsVisibleAndOnlyWhenAsked() {
+        #expect(SamplingVisibility.assumesVisible(argument: "YES", isDebugBuild: true))
+        #expect(!SamplingVisibility.assumesVisible(argument: "YES", isDebugBuild: false))
+        for argument in [nil, "NO", "", "1"] {
+            #expect(!SamplingVisibility.assumesVisible(argument: argument, isDebugBuild: true))
+        }
+        #expect(!SamplingVisibility().assumesVisible)
+    }
+
+    @Test func aLockedOrSleepingDisplayIsNotAwake() {
+        var visibility = SamplingVisibility()
+        visibility.applicationHidden = true
+        #expect(visibility.displayIsAwake, "hiding the app leaves the display on")
+        visibility.screenLocked = true
+        #expect(!visibility.displayIsAwake)
+        (visibility.screenLocked, visibility.displayAsleep) = (false, true)
+        #expect(!visibility.displayIsAwake)
+    }
+
     @Test func theMenuIconDoesNotCountAsAVisibleWindow() {
         var demand = SamplingDemand()
         demand.add(.menuBarIcon)

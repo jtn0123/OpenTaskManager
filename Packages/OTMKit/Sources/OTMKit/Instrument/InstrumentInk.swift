@@ -1,0 +1,138 @@
+import Foundation
+
+/// The inks of the instrument Overview and of the plate round it (sidebar
+/// and toolbar): a fluorescent tube behind smoked glass by night, a
+/// reflective LCD by day. Data and maths only; the app draws with it.
+///
+/// Orange (`warn`) means attention and nothing else, in every tint.
+public struct InstrumentInk: Sendable, Hashable {
+    public typealias RGB = ColorContrast.RGB
+
+    public var isDark: Bool
+
+    /// The panel, its hairline rules, and its edge: the thin line round it
+    /// and the lighter one that catches the light under it.
+    public var glass: RGB
+    public var rule: RGB
+    public var edge: RGB
+    public var edgeLight: RGB
+    /// Type on the glass: figures and names, then captions.
+    public var ink: RGB
+    public var ink2: RGB
+    /// Lit cells, the dimmer ones beside them, a deep shade, and the ghosts
+    /// of cells that aren't lit.
+    public var lit: RGB
+    public var mid: RGB
+    public var low: RGB
+    public var off: RGB
+    /// Attention only.
+    public var warn: RGB
+    /// What a lit dot drops on the reflector behind it, offset and never
+    /// blurred. Nil by night: a tube lights itself.
+    public var shade: RGB?
+
+    /// The faceplate, a recessed shade of it, and the light and dark sides
+    /// of its cuts.
+    public var plate: RGB
+    public var plate2: RGB
+    public var plateEdge: RGB
+    public var plateCut: RGB
+    /// Type on the plate.
+    public var print: RGB
+    public var print2: RGB
+    /// The recess the selected sidebar row sits in, and its lamp.
+    public var selection: RGB
+    public var lamp: RGB
+    /// A key on the plate and its lit top edge.
+    public var key: RGB
+    public var keyTop: RGB
+
+    /// How strongly memory's remaining cells take `warn` when it's tight.
+    public var warnCellOpacity: Double { isDark ? 0.5 : 0.45 }
+    /// The wash under a trace's line, in `lit`.
+    public var traceFillOpacity: Double { isDark ? 0.11 : 0.12 }
+
+    public static let night = InstrumentInk(
+        isDark: true,
+        glass: RGB(0x0A0E0D), rule: RGB(0x24302C), edge: RGB(0x000000), edgeLight: RGB(0x41423E),
+        ink: RGB(0xD3DAD5), ink2: RGB(0x93A09A),
+        lit: RGB(0x9CEFD8), mid: RGB(0x438C7D), low: RGB(0x26564C), off: RGB(0x151F1C), warn: RGB(0xFF8A3D), shade: nil,
+        plate: RGB(0x262725), plate2: RGB(0x212220), plateEdge: RGB(0x3A3B38), plateCut: RGB(0x151614),
+        print: RGB(0xD9D7CD), print2: RGB(0xA5A399),
+        selection: RGB(0x151614), lamp: RGB(0x9CEFD8), key: RGB(0x30312E), keyTop: RGB(0x454641)
+    )
+
+    public static let day = InstrumentInk(
+        isDark: false,
+        glass: RGB(0xE0DCCD), rule: RGB(0xBDB9A9), edge: RGB(0x9A9685), edgeLight: RGB(0xFBFAF6),
+        ink: RGB(0x23221B), ink2: RGB(0x514E42),
+        lit: RGB(0x1A1B16), mid: RGB(0x6D6A5A), low: RGB(0xA5A18F), off: RGB(0xD2CEBF), warn: RGB(0xA23205), shade: RGB(0xC2BEAE),
+        plate: RGB(0xE4E1D8), plate2: RGB(0xDAD7CC), plateEdge: RGB(0xF7F5EF), plateCut: RGB(0xBAB6A9),
+        print: RGB(0x282620), print2: RGB(0x5C594E),
+        selection: RGB(0xCFCBBE), lamp: RGB(0x1A1B16), key: RGB(0xF2F0E9), keyTop: RGB(0xFFFFFF)
+    )
+
+    /// The inks for an appearance under a retro tint. `.color` is the
+    /// panel's own; one colour re-lights the cells in that colour alone,
+    /// with type, glass, plate and `warn` as they were.
+    public static func inks(dark: Bool, tint: RetroDisplay.Tint = .color) -> InstrumentInk {
+        let base = dark ? night : day
+        return tint.isMulticolor ? base : base.lit(in: tint.tone)
+    }
+
+    /// The inks for the Settings the retro display has. A tint is part of
+    /// that look, so with it off the panel keeps its own colour.
+    public static func inks(dark: Bool, display: RetroDisplay) -> InstrumentInk {
+        inks(dark: dark, tint: display.isOn ? display.tint : .color)
+    }
+
+    /// Cells lit in `tone`, each step taking the share of the contrast
+    /// between lit and glass that the panel's own does: equal steps of
+    /// lightness ran together at the glass end in red and green. By night
+    /// the lit cells are the tone itself; by day they are an ink of its hue,
+    /// dark enough for the pale glass.
+    private func lit(in tone: RGB) -> InstrumentInk {
+        var inks = self
+        inks.lit = isDark ? tone : tone.atLightness(Self.dayInkLightness)
+        func step(like shade: RGB) -> RGB {
+            let share = log(ColorContrast.ratio(shade, glass)) / log(ColorContrast.ratio(lit, glass))
+            let target = pow(ColorContrast.ratio(inks.lit, glass), share)
+            // Contrast grows steadily from the glass's lightness to the lit cells', so bisect for it.
+            var (near, far) = (glass.lightness, inks.lit.lightness)
+            for _ in 0..<20 {
+                let middle = (near + far) / 2
+                if ColorContrast.ratio(tone.atLightness(middle), glass) < target { near = middle } else { far = middle }
+            }
+            return tone.atLightness(far)
+        }
+        inks.mid = step(like: mid)
+        inks.low = step(like: low)
+        // A ghost is the glass with a trace of the light, as `off` is.
+        inks.off = ColorContrast.composite(inks.lit, opacity: Self.ghostOpacity, over: glass)
+        inks.lamp = inks.lit
+        return inks
+    }
+
+    /// OKLab lightness of a tint's ink on the day glass: as deep as keeps
+    /// its hue plain to see.
+    static let dayInkLightness = 0.32
+    /// How much of `lit` shows in an unlit cell.
+    static let ghostOpacity = 0.075
+}
+
+/// How big the panel's dots are, as shares of their pitch. The leader's dots
+/// and the rest of the load differ by size as well as by tone, so they stay
+/// apart without colour.
+public enum InstrumentDots {
+    public static let lit = 0.84
+    public static let mid = 0.68
+    public static let off = 0.7
+    /// Where a lit dot's shade falls by day, right and down.
+    public static let shadeOffset = (x: 0.17, y: 0.2)
+
+    /// A five-by-seven figure's dots. Fuller at a small pitch, where the gaps
+    /// would thin the strokes, over fainter ghosts.
+    public static func readout(pitch: Double) -> (lit: Double, off: Double) {
+        pitch < 4.5 ? (0.92, 0.63) : (0.84, 0.756)
+    }
+}

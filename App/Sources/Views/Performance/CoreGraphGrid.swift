@@ -6,10 +6,9 @@ import SwiftUI
 /// tiles laid out by `CoreGraphLayout` (18 CPUs in a wide pane are 6 by 3),
 /// Performance cores first, each with its busy time filled in its core
 /// type's colour and its kernel time as a line, on one shared scale. The
-/// tiles share the Overview's Cores tiles' look, with their height capped by
-/// default to leave room for the summary figures, in the same
-/// `CoreTileLook`: the CPU's number and load over the plot, in a wash and
-/// border that firm up with the load.
+/// tiles' height is capped by default to leave room for the summary
+/// figures. In `CoreTileLook` the CPU's number and load stand over the plot,
+/// in a wash and border that firm up with the load.
 ///
 /// One AppKit view hosting a `StreamGraphView` per CPU, so every tile
 /// scrolls, its fine grid too, as the page's other graphs do, while SwiftUI
@@ -70,9 +69,7 @@ final class CoreGraphGridView: NSView {
     private static let radius = CoreTileLook.cornerRadius
     private static let header = CoreTileLook.labelHeight
     private static let kindFont = NSFont.systemFont(ofSize: CoreTileLook.labelSize, weight: .bold)
-    /// The plot's own line, a little firmer than the Overview's small tiles'
-    /// at this size.
-    private static let lineWidth = CoreTileLook.lineWidth + 0.2
+    private static let lineWidth = CoreTileLook.lineWidth
 
     struct Tile {
         var cpu: Int

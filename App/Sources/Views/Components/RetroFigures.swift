@@ -10,19 +10,37 @@ enum RetroFigures {
     /// The sizes one font's figures are drawn at.
     struct Metrics {
         let capHeight: CGFloat
+        /// Segments: a bar's thickness, a figure's width and the room each side.
+        let bar: CGFloat
+        let figureWidth: CGFloat
+        let margin: CGFloat
+        /// The outline of a percent sign's two boxes, in bars.
+        let percentLine: CGFloat
 
         init(_ font: NSFont) {
             capHeight = max(font.capHeight, 4)
+            bar = max(capHeight * 0.15, 1)
+            figureWidth = capHeight * 0.6
+            margin = capHeight * 0.14
+            percentLine = 0.75
+        }
+
+        /// A figure that fills `room`, its lean within it, for a cell of a
+        /// set width (`PanelFigures`).
+        init(capHeight: CGFloat, room: CGFloat) {
+            self.capHeight = capHeight
+            // Slimmer in a narrow cell, whose short bars would close up.
+            bar = max(min(capHeight * 0.15, max(room * 0.22, capHeight * 0.11)), 1)
+            margin = capHeight * 0.02
+            // Thin enough to leave the boxes open.
+            percentLine = 0.45
+            figureWidth = room - Self.lean * capHeight - 2 * margin
         }
 
         /// Dot matrix: from one dot's centre to the next.
         var pitch: CGFloat { capHeight / CGFloat(ReadoutGlyphs.rows) }
         /// A dot's width, the rest of its pitch dark between dots.
         var dot: CGFloat { pitch * 0.86 }
-        /// Segments: a bar's thickness, a figure's width and the room each side.
-        var bar: CGFloat { max(capHeight * 0.15, 1) }
-        var figureWidth: CGFloat { capHeight * 0.6 }
-        var margin: CGFloat { capHeight * 0.14 }
         /// How far a segment figure leans right, per point of height.
         static let lean: CGFloat = 0.07
     }
@@ -95,7 +113,7 @@ enum RetroFigures {
             return
         }
         let shapes = ink.style == .dotMatrix ? dots(character, font: font, baseline: baseline)
-            : segments(character, font: font, baseline: baseline)
+            : segments(character, metrics: Metrics(font), baseline: baseline)
         context.saveGState()
         context.setFillColor(color.withAlphaComponent(color.alphaComponent * ink.unlit).cgColor)
         context.addPath(shapes.unlit)
@@ -128,8 +146,7 @@ enum RetroFigures {
 
     // MARK: Segments
 
-    private static func segments(_ character: Character, font: NSFont, baseline: CGFloat) -> (lit: CGPath, unlit: CGPath) {
-        let metrics = Metrics(font)
+    static func segments(_ character: Character, metrics: Metrics, baseline: CGFloat) -> (lit: CGPath, unlit: CGPath) {
         let lit = CGMutablePath(), unlit = CGMutablePath()
         let bar = metrics.bar, half = bar / 2, width = metrics.figureWidth, height = metrics.capHeight
         let left = metrics.margin + half, right = metrics.margin + width - half
@@ -167,7 +184,7 @@ enum RetroFigures {
             addBar(from: CGPoint(x: centre, y: middle + reach), to: CGPoint(x: centre, y: middle - reach), thickness: bar, to: lit)
         case .percent:
             let box = width * 0.38
-            let line = bar * 0.75
+            let line = bar * metrics.percentLine
             for origin in [CGPoint(x: metrics.margin, y: baseline + height - box), CGPoint(x: metrics.margin + width - box, y: baseline)] {
                 let rect = CGRect(origin: origin, size: CGSize(width: box, height: box)).insetBy(dx: line / 2, dy: line / 2)
                 lit.addPath(CGPath(rect: rect, transform: nil).copy(strokingWithWidth: line, lineCap: .butt, lineJoin: .miter,

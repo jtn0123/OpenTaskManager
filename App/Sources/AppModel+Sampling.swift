@@ -12,7 +12,7 @@ extension AppModel {
     }
 
     func start() {
-        guard samplingTask == nil, !isPaused else { return }
+        guard samplingTask == nil, !isPaused, !Self.usesOverviewFixture else { return }
         recentProcesses.resetBaseline()
         samplingTask = Task { [weak self, monitor, sensorMonitor] in
             let clock = ContinuousClock()

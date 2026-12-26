@@ -9,7 +9,7 @@ public enum Settings {
         "showAppsInspector", default: true, meaning: "Whether the Apps inspector is enabled."
     )
     public static let overviewShowsCores = SettingKey<Bool, Bool>(
-        "overviewShowsCores", default: false, meaning: "Whether Overview shows its per-core graphs."
+        "overviewShowsCores", default: false, meaning: "Whether the earlier Overview showed a graph per core; nothing reads it now."
     )
     public static let cpuGraphScale = SettingKey<CPUGraphScale, String>(
         "cpuGraphScale", default: .auto, meaning: "Shared scale for CPU graphs."

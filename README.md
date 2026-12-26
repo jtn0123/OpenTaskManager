@@ -7,11 +7,12 @@ layout people already know, rebuilt for Apple silicon and taken further.
 
 ## What it does today
 
-**Overview**: one screen with a glowing gauge for CPU, memory, GPU and power,
-a live map of every core grouped by type (for example 6 Super + 12 Performance
-on an M5 Pro), disk, network, power by part of the chip, storage, and the apps
-using the most CPU, memory and energy right now. Numbers count smoothly to each
-new reading.
+**Overview**: one instrument panel that says how your Mac is doing in words,
+and which app is behind it. Under that are the CPU with its last two minutes, a
+meter for every core grouped by type (for example 6 Super + 12 Performance on an
+M5 Pro), memory a gigabyte to a cell, then GPU, power, disk and network, each
+with the app using the most, and storage. Click any of them for its page. It
+stays quiet until something needs attention, which alone is orange.
 
 **Processes**
 - Apps, background processes and system processes, with helpers folded under
@@ -46,7 +47,7 @@ samples and scale their axes to round numbers.
 - Each disk and network interface.
 - Apps using the network: what each app (or process) receives and sends, stacked
   over the last three minutes and read with `nettop` every 3 s while shown. The
-  Overview's Top Network card lists the busiest.
+  Overview names the busiest.
 - Thermals: chip, SSD and battery temperatures over time, each fan's speed
   within its range, and a searchable table of every sensor, clock and power
   rail this Mac reports (die temperatures, cluster and GPU clocks and active

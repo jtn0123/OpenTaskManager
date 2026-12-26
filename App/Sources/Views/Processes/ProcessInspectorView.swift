@@ -215,7 +215,7 @@ struct ProcessInspectorView: View {
                     // Without power sensors (a VM) every reading would be "—",
                     // so one line says so instead of a graph with nothing in it.
                     NoticeStrip(title: "Power", symbol: "bolt.fill", color: Theme.power, text: "Not reported on this Mac",
-                                help: Unavailable.energy, compact: true)
+                                help: Unavailable.energy)
                     if process.gpuTime != nil { gpuGraph(process, history: history) }
                 }
             }

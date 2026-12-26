@@ -20,6 +20,10 @@ struct PageTests {
         #expect(Page.starting(openPage: nil, savedPage: name) == .overview)
     }
 
+    @Test func theSidebarsGroupsHoldEveryPageInOrder() {
+        #expect(Page.groups.flatMap { $0 } == Page.allCases)
+    }
+
     @Test func shortcutsFollowSidebarOrderAndStopAtNine() {
         #expect(Page.allCases.map(\.rawValue) == [
             "Overview", "Processes", "Performance", "History", "Connections", "Startup",

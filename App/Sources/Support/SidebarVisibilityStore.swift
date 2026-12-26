@@ -9,13 +9,16 @@ final class SidebarVisibilityStore {
     private var visibility: SidebarVisibility
 
     /// `openingWidth` is the width the window opens at (`MainWindowFrame.opening`).
-    init(defaults: UserDefaults = .standard, openingWidth: Double) {
+    /// `opensShown` shows the sidebar whatever that is, as the user would, and saves nothing.
+    init(defaults: UserDefaults = .standard, openingWidth: Double, opensShown: Bool = false) {
         self.defaults = defaults
         visibility = SidebarVisibility(hiddenByUser: Settings.sidebarHidden.get(in: defaults), windowWidth: openingWidth)
+        if opensShown { visibility.userSets(shown: true) }
     }
 
     convenience init(defaults: UserDefaults = .standard) {
-        self.init(defaults: defaults, openingWidth: MainWindowFrame.opening(defaults: defaults).width)
+        self.init(defaults: defaults, openingWidth: MainWindowFrame.opening(defaults: defaults).width,
+                  opensShown: LaunchArgument.string("openSidebar") == "YES")
     }
 
     var isShown: Bool { visibility.isShown }
