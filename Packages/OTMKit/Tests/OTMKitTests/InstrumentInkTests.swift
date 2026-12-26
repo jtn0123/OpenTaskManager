@@ -42,9 +42,11 @@ struct InstrumentInkTests {
         var inks = InstrumentInk.inks(dark: dark, tint: tint)
         #expect(inks.lit == base.lit || tint != .color)
         #expect(inks.lamp == inks.lit)
+        #expect(inks.second == inks.first && inks.third == inks.first)
         #expect(inks.warn == base.warn || tint == .amber || tint == .red)
         inks.warn = base.warn
         (inks.lit, inks.mid, inks.low, inks.off, inks.lamp) = (base.lit, base.mid, base.low, base.off, base.lamp)
+        (inks.second, inks.third) = (base.second, base.third)
         #expect(inks == base)
     }
 

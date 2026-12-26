@@ -14,7 +14,7 @@ struct PlateToolbar: ViewModifier {
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
-        let ink = InstrumentLook(dark: scheme == .dark, display: GraphColors.shared.retro).ink
+        let ink = InstrumentInk.inks(dark: scheme == .dark, display: GraphColors.shared.retro)
         content.toolbarBackground(ink.plate.color, for: .windowToolbar).toolbarBackground(.visible, for: .windowToolbar)
     }
 }

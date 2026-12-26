@@ -3,8 +3,8 @@ import OTMKit
 import SwiftUI
 
 /// Memory as a row of cells, a gigabyte each where they fit: an app's solid,
-/// wired hatched, compressed outlined, and what remains unlit, or orange when
-/// memory is tight. The kinds differ by form, not by colour alone. Its marks
+/// wired hatched, compressed outlined, and what remains unlit, on a foot in the attention
+/// ink when memory is tight. The kinds differ by form, not by colour alone. Its marks
 /// in gigabytes stand under it.
 struct MemoryMeter: NSViewRepresentable {
     static let height: CGFloat = 50
@@ -47,8 +47,9 @@ struct MemoryCellShape: Shape {
 
     static func ink(_ kind: MemoryCells.Kind, _ ink: InstrumentInk) -> ColorContrast.RGB {
         switch kind {
-        case .app, .compressed: ink.lit
-        case .wired: ink.mid
+        case .app: ink.lit
+        case .wired: ink.second.mid
+        case .compressed: ink.third.lit
         case .remaining: ink.off
         }
     }
@@ -78,15 +79,18 @@ struct MemoryCellShape: Shape {
 
 final class MemoryMeterView: InstrumentLayerView {
     private static let cellHeight: CGFloat = 24
+    /// How much of a remaining cell the attention ink fills when memory is tight: a form no kind has.
+    private static let footHeight: CGFloat = 8
 
     private var memory: MemorySample?
     private var cells: MemoryCells?
     private var warns = false
     private let kinds = MemoryCells.Kind.allCases.map { _ in StillLayer.shape() }
+    private let feet = StillLayer.shape()
     private let ticks = StillLayer.shape()
     private var marks: [InstrumentLabel] = []
 
-    override var parts: [CALayer] { kinds + [ticks] }
+    override var parts: [CALayer] { kinds + [feet, ticks] }
 
     func update(_ memory: MemorySample?, warns: Bool, look: InstrumentLook) {
         self.memory = memory
@@ -104,19 +108,23 @@ final class MemoryMeterView: InstrumentLayerView {
     override func rebuild() {
         let new = cells(of: memory)
         cells = new
-        let paths = kinds.map { _ in CGMutablePath() }
+        let paths = kinds.map { _ in CGMutablePath() }, feet = CGMutablePath()
         for cell in 0..<(new?.count ?? 0) {
             guard let new, let index = MemoryCells.Kind.allCases.firstIndex(of: new.kind(of: cell)) else { continue }
-            let frame = box(new.position(of: cell), 0, new.cellWidth, Self.cellHeight)
-            paths[index].addPath(MemoryCellShape.path(MemoryCells.Kind.allCases[index], in: frame, scale: scale, isFlipped: false))
+            let x = new.position(of: cell), kind = MemoryCells.Kind.allCases[index]
+            if kind == .remaining && warns {
+                feet.addRect(box(x, Self.cellHeight - Self.footHeight, new.cellWidth, Self.footHeight))
+            }
+            let frame = box(x, 0, new.cellWidth, Self.cellHeight)
+            paths[index].addPath(MemoryCellShape.path(kind, in: frame, scale: scale, isFlipped: false))
         }
         for (index, kind) in MemoryCells.Kind.allCases.enumerated() {
-            let ink = MemoryCellShape.ink(kind, look.ink).cgColor
-            let isTight = kind == .remaining && warns
             kinds[index].fillRule = .evenOdd
-            kinds[index].fillColor = isTight ? look.ink.warn.cgColor.copy(alpha: look.ink.warnCellOpacity) : ink
+            kinds[index].fillColor = MemoryCellShape.ink(kind, look.ink).cgColor
             kinds[index].path = paths[index]
         }
+        self.feet.path = feet
+        self.feet.fillColor = look.ink.warn.cgColor
         placeTicks(new)
     }
 

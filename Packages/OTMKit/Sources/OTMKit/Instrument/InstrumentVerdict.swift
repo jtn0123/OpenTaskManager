@@ -7,7 +7,7 @@ public struct InstrumentVerdict: Sendable, Equatable {
     public enum Tone: Sendable, Equatable {
         /// All's well, in the panel's light.
         case lit
-        /// Something is tight, in orange.
+        /// Something is tight, in the attention ink.
         case attention
         /// No verdict at the moment, dimmed.
         case quiet
@@ -60,7 +60,7 @@ public struct InstrumentVerdict: Sendable, Equatable {
 }
 
 /// The verdict as it's shown: one busy second doesn't turn the page's largest
-/// words orange and back. A busy CPU, core or GPU has to last, as does its
+/// words red and back. A busy CPU, core or GPU has to last, as does its
 /// end; memory and thermal pressure, which macOS already settles, show at once.
 ///
 /// What has to last is the change of tone, not one set of words: a load that

@@ -32,10 +32,10 @@ struct ResourceRegions: View {
 
     @ViewBuilder private func region(_ index: Int, width: Double) -> some View {
         switch index {
-        case 0: GPURegion(width: width, readings: readings, open: open)
-        case 1: PowerRegion(width: width, readings: readings, open: open)
-        case 2: DiskRegion(width: width, readings: readings, open: open)
-        default: NetworkRegion(width: width, readings: readings, open: open)
+        case 0: GPURegion(width: width, readings: readings, open: open).lit(as: .gpu)
+        case 1: PowerRegion(width: width, readings: readings, open: open).lit(as: .power)
+        case 2: DiskRegion(width: width, readings: readings, open: open).lit(as: .disk)
+        default: NetworkRegion(width: width, readings: readings, open: open).lit(as: .network)
         }
     }
 }

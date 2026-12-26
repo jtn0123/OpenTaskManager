@@ -65,13 +65,13 @@ struct PairedFigures: View {
         ZStack(alignment: .bottomLeading) {
             figure(names.0, rates?.0, pitch: pitch)
             // Four characters fit there only in a wide column.
-            figure(names.1, rates?.1, pitch: pitch, whole: width - second < 20 * pitch + Self.nameRoom).offset(x: second)
+            figure(names.1, rates?.1, pitch: pitch, isSecond: true, whole: width - second < 20 * pitch + Self.nameRoom).offset(x: second)
         }
     }
 
-    private func figure(_ name: String, _ rate: Double?, pitch: Double, whole: Bool = false) -> some View {
+    private func figure(_ name: String, _ rate: Double?, pitch: Double, isSecond: Bool = false, whole: Bool = false) -> some View {
         HStack(alignment: .bottom, spacing: 7) {
-            InstrumentFigure(value: rate, pitch: pitch) { Format.rateFigure($0, toward: rate ?? 0, whole: whole) }
+            InstrumentFigure(value: rate, pitch: pitch, isSecond: isSecond) { Format.rateFigure($0, toward: rate ?? 0, whole: whole) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).glassText(.metadata, look.ink.ink)
                 Text(rate.map { Format.rateParts($0).unit } ?? "").glassText(.metadata, look.ink.ink2)

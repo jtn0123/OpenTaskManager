@@ -22,16 +22,22 @@ private struct CoresPanel: View {
 
     var body: some View {
         let snapshot = model.snapshot
-        let usage = snapshot?.cpu.coreUsage ?? []
+        let usage = snapshot?.cpu.coreUsage ?? [], groups = CoreMeterGroup.groups(model.topology)
         ZStack(alignment: .topLeading) {
             Text("Cores").glassText(.glassHeading, look.ink.ink).place(0, 12)
             HStack(spacing: 10) {
-                look.ink.mid.color.frame(width: 14, height: 1.5)
+                // The ticks' own colours, one for each type of core.
+                HStack(spacing: 2) {
+                    look.ink.mid.color.frame(width: 14, height: 1.5)
+                    if groups.count > 1, look.ink.second != look.ink.first {
+                        look.ink.second.mid.color.frame(width: 14, height: 1.5)
+                    }
+                }
                 Text("Peak, last \(model.tracedSpan)").glassText(.metadata, look.ink.ink2)
             }
             .frame(width: width, alignment: .trailing)
             .place(0, 12)
-            CoreMeters(sample: snapshot?.uptime ?? 0, groups: CoreMeterGroup.groups(model.topology), usage: usage,
+            CoreMeters(sample: snapshot?.uptime ?? 0, groups: groups, usage: usage,
                        peaks: model.coreHistory.map { $0.peak(last: LatticeColumns.samples) })
                 .frame(width: width, height: CoreMeters.height(segments: CoreMeter.standardSegments))
                 .place(0, 43)

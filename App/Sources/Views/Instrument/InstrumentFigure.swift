@@ -9,8 +9,10 @@ struct InstrumentFigure: NSViewRepresentable {
     var value: Double?
     var cut = PanelFigure.Cut.readout
     var pitch: CGFloat
-    /// Attention only: orange instead of the lit ink.
+    /// Attention only: its ink instead of the lit ink.
     var warns = false
+    /// The region's second light, for the second figure of a pair.
+    var isSecond = false
     var format: (Double) -> String
     @Environment(\.instrumentLook) private var look
 
@@ -26,7 +28,8 @@ struct InstrumentFigure: NSViewRepresentable {
     func makeNSView(context: Context) -> AnimatedNumberView { AnimatedNumberView() }
 
     func updateNSView(_ view: AnimatedNumberView, context: Context) {
-        view.configure(format: format, font: .systemFont(ofSize: NSFont.systemFontSize), color: (warns ? look.ink.warn : look.ink.lit).nsColor,
+        let ink = warns ? look.ink.warn : isSecond ? look.ink.second.lit : look.ink.lit
+        view.configure(format: format, font: .systemFont(ofSize: NSFont.systemFontSize), color: ink.nsColor,
                        centered: false, look: GlyphCache.Look(style: look.style, glow: .off, dark: look.ink.isDark, panel: figure))
         if let value, value.isFinite { view.set(value) } else { view.setUnread() }
     }

@@ -792,7 +792,15 @@ The incident sheet queries only on a window change, never on a timer or tick.
   (and on the live badge: toolbar items don't inherit it).
   Figures and words share `GlyphCache` with `AnimatedNumber` (a panel figure is
   `PanelFigure`). None is an accessibility element: the page speaks for each region.
-  Their maths and inks are OTMKit's Instrument/.
+  Their maths and inks are OTMKit's Instrument/. `InstrumentLights` lights each Overview
+  region in its resource's colour (`.lit(as: .memory)`) from the palette in use, the user's
+  own picks included, with a region's other parts in theirs (writes, sends, wired, compressed,
+  slower cores: `second` and `third`); the verdict and the plate keep the panel's own light.
+  A one-colour tint gives every region that one. Colour is never the only sign: the parts
+  differ by form too. By day an ink is as deep as
+  its palette asks (High contrast's 7:1), and in the usual palette pale hues (yellow, lime,
+  amber) stay lighter, down to 3.3:1, for cells and figures, never type. Attention is red
+  there, or the first colour clear of every reading for someone who picked red.
 - `AppModel.cpuLeaders` holds the busiest app of each tick beside `cpuHistory`, one
   entry per tick, nil where processes weren't read (hidden ticks replayed on
   resume), and is cleared wherever the system graphs restart. It isn't observed.
@@ -813,8 +821,9 @@ The incident sheet queries only on a window change, never on a timer or tick.
   (`-openPressureDetails YES`), a resource its Performance page through
   `AppModel.requestedResource`, storage the Storage page. Several disks or links
   are added up and the caption says so; a missing reading is "—" with a short
-  line, its place kept. Orange (`InstrumentInk.warn`) is for attention alone; an amber
-  or red tint, whose readings it would pass for, has red or yellow in its place.
+  line, its place kept. `InstrumentInk.warn` is for attention alone, one colour
+  on the whole page: in Color a red measured clear of every preset's readings, since network's
+  own is orange; in one colour orange, but red under amber and yellow under red.
 - Never call `ProcessInfo.hostName` or `Host.current()`: they ask DNS for this
   Mac's own name, and at launch that held the main thread for 35 s on a network
   that didn't answer. `HostName` in OTMKit reads the Mac's configuration.

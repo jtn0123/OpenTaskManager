@@ -48,11 +48,20 @@ enum PerceptualColor {
         return RGB(red: encoded[0], green: encoded[1], blue: encoded[2])
     }
 
-    /// `color` at `lightness`, as vivid as sRGB allows there in its own hue.
-    /// A near grey comes back as it was, having no hue to saturate.
-    static func mostVivid(_ color: RGB, atLightness lightness: Double) -> RGB {
+    /// How far apart two colours look: 0.02 is barely a difference, black to white is 1.
+    static func distance(_ one: RGB, _ other: RGB) -> Double {
+        let one = lab(one), other = lab(other)
+        return hypot(hypot(one.lightness - other.lightness, one.a - other.a), one.b - other.b)
+    }
+
+    /// Too near grey to have a hue to speak of.
+    static func isGrey(_ color: RGB) -> Bool { lab(color).chroma <= 0.04 }
+
+    /// `color` at `lightness`, as vivid as sRGB allows there in its own hue,
+    /// up to `most` chroma. A near grey comes back as it was, having no hue to saturate.
+    static func mostVivid(_ color: RGB, atLightness lightness: Double, chroma most: Double = .infinity) -> RGB {
         let lab = lab(color)
-        guard lab.chroma > 0.04 else { return color }
+        guard !isGrey(color) else { return color }
         let (cosine, sine) = (lab.a / lab.chroma, lab.b / lab.chroma)
         func at(_ chroma: Double) -> RGB? {
             rgb(Lab(lightness: lightness, a: chroma * cosine, b: chroma * sine))
@@ -63,6 +72,6 @@ enum PerceptualColor {
             let chroma = (inside + outside) / 2
             if at(chroma) != nil { inside = chroma } else { outside = chroma }
         }
-        return at(inside) ?? color
+        return at(min(inside, most)) ?? color
     }
 }

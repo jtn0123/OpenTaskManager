@@ -4,8 +4,9 @@ import Foundation
 /// and toolbar): a fluorescent tube behind smoked glass by night, a
 /// reflective LCD by day. Data and maths only; the app draws with it.
 ///
-/// `warn` means attention and nothing else: orange, except where a tint lights
-/// the panel in so near a colour that orange would pass for a reading.
+/// `warn` means attention and nothing else: orange, except where the panel is
+/// lit in so near a colour that orange would pass for a reading, as it is with
+/// a colour for each resource (`InstrumentLights`).
 public struct InstrumentInk: Sendable, Hashable {
     public typealias RGB = ColorContrast.RGB
 
@@ -26,6 +27,11 @@ public struct InstrumentInk: Sendable, Hashable {
     public var mid: RGB
     public var low: RGB
     public var off: RGB
+    /// A region's second and third lights: writes under reads, wired and
+    /// compressed beside an app's memory, slower cores. The first again where
+    /// the panel has one colour, and form alone tells them apart.
+    public var second: Light
+    public var third: Light
     /// Attention only, and never near `lit`.
     public var warn: RGB
     /// What a lit dot drops on the reflector behind it, offset and never
@@ -48,16 +54,26 @@ public struct InstrumentInk: Sendable, Hashable {
     public var key: RGB
     public var keyTop: RGB
 
-    /// How strongly memory's remaining cells take `warn` when it's tight.
-    public var warnCellOpacity: Double { isDark ? 0.5 : 0.45 }
-    /// The wash under a trace's line, in `lit`.
+    /// A colour's lit cells and the dimmer ones beside them.
+    public struct Light: Sendable, Hashable {
+        public var lit: RGB
+        public var mid: RGB
+    }
+
+    /// The region's first light, as a pair.
+    public var first: Light { Light(lit: lit, mid: mid) }
+
+    /// The wash under a trace's line, in `lit`, and the fuller one of the series below it, in `second`.
     public var traceFillOpacity: Double { isDark ? 0.11 : 0.12 }
+    public var secondFillOpacity: Double { isDark ? 0.38 : 0.42 }
 
     public static let night = InstrumentInk(
         isDark: true,
         glass: RGB(0x0A0E0D), rule: RGB(0x24302C), edge: RGB(0x000000), edgeLight: RGB(0x41423E),
         ink: RGB(0xD3DAD5), ink2: RGB(0x93A09A),
-        lit: RGB(0x9CEFD8), mid: RGB(0x438C7D), low: RGB(0x26564C), off: RGB(0x151F1C), warn: RGB(0xFF8A3D), shade: nil,
+        lit: RGB(0x9CEFD8), mid: RGB(0x438C7D), low: RGB(0x26564C), off: RGB(0x151F1C),
+        second: Light(lit: RGB(0x9CEFD8), mid: RGB(0x438C7D)), third: Light(lit: RGB(0x9CEFD8), mid: RGB(0x438C7D)),
+        warn: RGB(0xFF8A3D), shade: nil,
         plate: RGB(0x262725), plate2: RGB(0x212220), plateEdge: RGB(0x3A3B38), plateCut: RGB(0x151614),
         print: RGB(0xD9D7CD), print2: RGB(0xA5A399),
         selection: RGB(0x151614), lamp: RGB(0x9CEFD8), key: RGB(0x30312E), keyTop: RGB(0x454641)
@@ -67,7 +83,9 @@ public struct InstrumentInk: Sendable, Hashable {
         isDark: false,
         glass: RGB(0xE0DCCD), rule: RGB(0xBDB9A9), edge: RGB(0x9A9685), edgeLight: RGB(0xFBFAF6),
         ink: RGB(0x23221B), ink2: RGB(0x514E42),
-        lit: RGB(0x1A1B16), mid: RGB(0x6D6A5A), low: RGB(0xA5A18F), off: RGB(0xD2CEBF), warn: RGB(0xA23205), shade: RGB(0xC2BEAE),
+        lit: RGB(0x1A1B16), mid: RGB(0x6D6A5A), low: RGB(0xA5A18F), off: RGB(0xD2CEBF),
+        second: Light(lit: RGB(0x1A1B16), mid: RGB(0x6D6A5A)), third: Light(lit: RGB(0x1A1B16), mid: RGB(0x6D6A5A)),
+        warn: RGB(0xA23205), shade: RGB(0xC2BEAE),
         plate: RGB(0xE4E1D8), plate2: RGB(0xDAD7CC), plateEdge: RGB(0xF7F5EF), plateCut: RGB(0xBAB6A9),
         print: RGB(0x282620), print2: RGB(0x5C594E),
         selection: RGB(0xCFCBBE), lamp: RGB(0x1A1B16), key: RGB(0xF2F0E9), keyTop: RGB(0xFFFFFF)
@@ -80,7 +98,10 @@ public struct InstrumentInk: Sendable, Hashable {
     public static func inks(dark: Bool, tint: RetroDisplay.Tint = .color) -> InstrumentInk {
         let base = dark ? night : day
         guard !tint.isMulticolor else { return base }
-        var inks = base.lit(in: tint.tone)
+        // By night the lit cells are the tone itself; by day they are an ink of its hue, dark enough for the pale glass.
+        let tone = tint.tone
+        var inks = base.lit(in: dark ? tone : tone.atLightness(Self.dayInkLightness)) { tone.atLightness($0) }
+        inks.lamp = inks.lit
         // Orange on amber or red is a shade of the readings. Red stands apart on the one and yellow on the other.
         switch tint {
         case .amber: inks.warn = RGB(dark ? 0xFF4B3E : 0xB0121B)
@@ -96,31 +117,33 @@ public struct InstrumentInk: Sendable, Hashable {
         inks(dark: dark, tint: display.isOn ? display.tint : .color)
     }
 
-    /// Cells lit in `tone`, each step taking the share of the contrast
+    /// Cells lit in `ink`, each step taking the share of the contrast
     /// between lit and glass that the panel's own does: equal steps of
-    /// lightness ran together at the glass end in red and green. By night
-    /// the lit cells are the tone itself; by day they are an ink of its hue,
-    /// dark enough for the pale glass.
-    private func lit(in tone: RGB) -> InstrumentInk {
+    /// lightness ran together at the glass end in red and green. `shade`
+    /// gives the ink at a lightness, darker or paler in its own hue.
+    func lit(in ink: RGB, shade: (Double) -> RGB) -> InstrumentInk {
         var inks = self
-        inks.lit = isDark ? tone : tone.atLightness(Self.dayInkLightness)
-        func step(like shade: RGB) -> RGB {
-            let share = log(ColorContrast.ratio(shade, glass)) / log(ColorContrast.ratio(lit, glass))
-            let target = pow(ColorContrast.ratio(inks.lit, glass), share)
-            // Contrast grows steadily from the glass's lightness to the lit cells', so bisect for it.
-            var (near, far) = (glass.lightness, inks.lit.lightness)
-            for _ in 0..<20 {
-                let middle = (near + far) / 2
-                if ColorContrast.ratio(tone.atLightness(middle), glass) < target { near = middle } else { far = middle }
-            }
-            return tone.atLightness(far)
-        }
-        inks.mid = step(like: mid)
-        inks.low = step(like: low)
+        inks.lit = ink
+        inks.mid = step(of: ink, like: mid, shade: shade)
+        inks.low = step(of: ink, like: low, shade: shade)
         // A ghost is the glass with a trace of the light, as `off` is.
-        inks.off = ColorContrast.composite(inks.lit, opacity: Self.ghostOpacity, over: glass)
-        inks.lamp = inks.lit
+        inks.off = ColorContrast.composite(ink, opacity: Self.ghostOpacity, over: glass)
+        inks.second = inks.first
+        inks.third = inks.first
         return inks
+    }
+
+    /// `ink` as far toward the glass as `own` stands from the panel's own lit cells.
+    private func step(of ink: RGB, like own: RGB, shade: (Double) -> RGB) -> RGB {
+        let share = log(ColorContrast.ratio(own, glass)) / log(ColorContrast.ratio(lit, glass))
+        let target = pow(ColorContrast.ratio(ink, glass), share)
+        // Contrast grows steadily from the glass's lightness to the lit cells', so bisect for it.
+        var (near, far) = (glass.lightness, ink.lightness)
+        for _ in 0..<20 {
+            let middle = (near + far) / 2
+            if ColorContrast.ratio(shade(middle), glass) < target { near = middle } else { far = middle }
+        }
+        return shade(far)
     }
 
     /// OKLab lightness of a tint's ink on the day glass: as deep as keeps

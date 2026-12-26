@@ -39,21 +39,37 @@ final class CoreMetersView: InstrumentLayerView {
         CGFloat(segments) * CoreMeter.segmentPitch - (CoreMeter.segmentPitch - segmentHeight)
     }
 
+    /// What moves with the loads, in one light: the lit segments, each meter's last, and its peak.
+    @MainActor private final class Segments {
+        let under = StillLayer.shape(), last = StillLayer.shape(), ticks = StillLayer.shape()
+        var layers: [CAShapeLayer] { [under, last, ticks] }
+
+        func fill(_ light: InstrumentInk.Light) {
+            (under.fillColor, last.fillColor, ticks.fillColor) = (light.mid.cgColor, light.lit.cgColor, light.mid.cgColor)
+        }
+    }
+
     private var content: CoreMeters?
     private var grid: CoreMeterLayout?
-    /// Each meter's CPU and left edge.
-    private var meters: [(cpu: Int, x: CGFloat)] = []
+    private struct Meter {
+        var cpu: Int
+        /// Its left edge.
+        var x: CGFloat
+        /// Of a type after the first.
+        var isSlower: Bool
+    }
+
+    private var meters: [Meter] = []
 
     private let ghosts = StillLayer.shape()
-    private let under = StillLayer.shape()
-    private let lit = StillLayer.shape()
-    private let ticks = StillLayer.shape()
+    /// The fastest type's segments, then the others', in the region's second light.
+    private let types = [Segments(), Segments()]
     private let brackets = StillLayer.shape()
     private let axis = [InstrumentLabel(), InstrumentLabel(), InstrumentLabel()]
     private var numbers: [InstrumentLabel] = []
     private var names: [InstrumentLabel] = []
 
-    override var parts: [CALayer] { [ghosts, under, lit, ticks, brackets] + axis.map(\.layer) }
+    override var parts: [CALayer] { [ghosts] + types.flatMap(\.layers) + [brackets] + axis.map(\.layer) }
 
     func update(_ new: CoreMeters, look: InstrumentLook) {
         let old = content
@@ -76,11 +92,12 @@ final class CoreMetersView: InstrumentLayerView {
         let grid = CoreMeterLayout(counts: content.groups.map(\.cpus.count), width: bounds.width, numberWidth: widest, scale: scale)
         self.grid = grid
         let groups = content.groups.filter { !$0.cpus.isEmpty }
-        meters = zip(groups, grid.positions).flatMap { group, places in zip(group.cpus, places).map { ($0, CGFloat($1)) } }
-
-        for (layer, color) in [(ghosts, ink.off), (under, ink.mid), (lit, ink.lit), (ticks, ink.mid), (brackets, ink.rule)] {
-            layer.fillColor = color.cgColor
+        meters = zip(groups, grid.positions).enumerated().flatMap { index, places in
+            zip(places.0.cpus, places.1).map { Meter(cpu: $0, x: CGFloat($1), isSlower: index > 0) }
         }
+        (ghosts.fillColor, brackets.fillColor) = (ink.off.cgColor, ink.rule.cgColor)
+        types[0].fill(ink.first)
+        types[1].fill(ink.second)
         let all = CGMutablePath()
         for meter in meters {
             for segment in 0..<content.segments { all.addRect(self.segment(segment, of: meter.x)) }
@@ -123,23 +140,26 @@ final class CoreMetersView: InstrumentLayerView {
 
     private func showLoads() {
         guard let content, let grid else { return }
-        let under = CGMutablePath(), lit = CGMutablePath(), ticks = CGMutablePath()
+        let paths = types.map { _ in (under: CGMutablePath(), last: CGMutablePath(), ticks: CGMutablePath()) }
         fill(&numbers, to: grid.showsNumbers ? meters.count : 0)
         for (index, meter) in meters.enumerated() {
             let usage = content.usage.indices.contains(meter.cpu) && content.usage[meter.cpu].isFinite ? content.usage[meter.cpu] : nil
+            let path = paths[meter.isSlower ? 1 : 0]
             let height = CoreMeter.lit(usage, segments: content.segments)
-            for segment in 0..<height { (segment == height - 1 ? lit : under).addRect(self.segment(segment, of: meter.x)) }
+            for segment in 0..<height { (segment == height - 1 ? path.last : path.under).addRect(self.segment(segment, of: meter.x)) }
             if usage != nil, content.peaks.indices.contains(meter.cpu),
                let peak = CoreMeter.peakSegment(content.peaks[meter.cpu], lit: height, segments: content.segments) {
                 let cell = segment(peak, of: meter.x), thickness = hairline(1.5)
-                ticks.addRect(CGRect(x: cell.minX, y: snap(cell.midY - thickness / 2), width: cell.width, height: thickness))
+                path.ticks.addRect(CGRect(x: cell.minX, y: snap(cell.midY - thickness / 2), width: cell.width, height: thickness))
             }
             guard grid.showsNumbers else { continue }
             let text = usage.map { Format.fixed(min(max($0, 0), 1) * 100, 0) } ?? PanelFigures.unread
             numbers[index].show(InstrumentCaption(text, ink: look.ink.ink), scale: scale)
             numbers[index].place(x: meter.x + CGFloat(grid.meterWidth) / 2, centre: footLine + 13, anchor: .centre, in: self)
         }
-        (self.under.path, self.lit.path, self.ticks.path) = (under, lit, ticks)
+        for (type, path) in zip(types, paths) {
+            (type.under.path, type.last.path, type.ticks.path) = (path.under, path.last, path.ticks)
+        }
     }
 
     /// Keeps as many labels as there's something to say with.

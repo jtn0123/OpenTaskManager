@@ -60,22 +60,23 @@ struct OverviewView: View {
         let openMemory = { open(.memory) }, openCPU = { open(.cpu) }
         return VStack(alignment: .leading, spacing: 0) {
             VerdictBanner(layout: layout, readings: readings)
-            CPURegion(layout: layout, readings: readings, rows: rows, open: openCPU).ruled(layout.contentWidth)
+            CPURegion(layout: layout, readings: readings, rows: rows, open: openCPU).lit(as: .cpu).ruled(layout.contentWidth)
             if layout.isNarrow {
-                CoresRegion(width: layout.contentWidth, open: openCPU).ruled(layout.contentWidth)
-                MemoryRegion(width: layout.contentWidth, readings: readings, open: openMemory).ruled(layout.contentWidth)
+                CoresRegion(width: layout.contentWidth, open: openCPU).lit(as: .cpu).ruled(layout.contentWidth)
+                MemoryRegion(width: layout.contentWidth, readings: readings, open: openMemory).lit(as: .memory).ruled(layout.contentWidth)
             } else {
                 let memory = layout.column(1, of: 2), leading = InstrumentPageLayout.leading
                 ZStack(alignment: .topLeading) {
-                    CoresRegion(width: layout.column(0, of: 2).width, open: openCPU)
+                    CoresRegion(width: layout.column(0, of: 2).width, open: openCPU).lit(as: .cpu)
                     GlassRule(length: 178, isVertical: true).place(layout.divider(before: 1, of: 2) - leading, 12)
-                    MemoryRegion(width: memory.width, readings: readings, open: openMemory).place(memory.start - leading, 0)
+                    MemoryRegion(width: memory.width, readings: readings, open: openMemory).lit(as: .memory).place(memory.start - leading, 0)
                 }
                 .frame(width: layout.contentWidth, alignment: .topLeading)
                 .ruled(layout.contentWidth)
             }
             ResourceRegions(layout: layout, readings: readings, open: open).ruled(layout.contentWidth)
             StorageRegion(layout: layout) { page = .storage }
+                .lit(as: .storage)
                 .ruled(layout.contentWidth)
                 .onGeometryChange(for: Double.self) { $0.size.height } action: { storageHeight = $0 }
         }

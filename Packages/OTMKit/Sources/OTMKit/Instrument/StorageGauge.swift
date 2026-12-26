@@ -1,6 +1,6 @@
 /// A volume's row of cells on the Overview.
 public struct StorageGauge: Equatable, Sendable {
-    /// Over this share used, a volume is low on space. The Overview's orange
+    /// Over this share used, a volume is low on space. The Overview's attention ink
     /// is for what needs attention now, so it waits for what the storage
     /// bars show in red.
     public static let lowSpace = 0.9

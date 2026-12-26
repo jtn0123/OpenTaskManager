@@ -12,10 +12,10 @@ struct InstrumentLook: Hashable {
     /// blurs the dots.
     var glows = false
 
-    init(dark: Bool, display: RetroDisplay) {
-        ink = .inks(dark: dark, display: display)
+    init(ink: InstrumentInk, display: RetroDisplay) {
+        self.ink = ink
         style = display.style
-        glows = dark && display.isOn && display.glow == .strong
+        glows = ink.isDark && display.isOn && display.glow == .strong
     }
 
     init() {}
@@ -23,19 +23,40 @@ struct InstrumentLook: Hashable {
 
 extension EnvironmentValues {
     @Entry var instrumentLook = InstrumentLook()
+    /// Every region's inks, worked out once per change of colours.
+    @Entry var instrumentLights: InstrumentLights?
 }
 
 extension View {
     /// Puts the look for the window's appearance and the retro display's
     /// Settings in the environment.
     func instrumentLook() -> some View { modifier(InstrumentLookModifier()) }
+
+    /// Lights what's inside in `region`'s colour, where the panel has more than one.
+    func lit(as region: InstrumentLights.Region) -> some View { modifier(RegionLight(region: region)) }
 }
 
 private struct InstrumentLookModifier: ViewModifier {
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
-        content.environment(\.instrumentLook, InstrumentLook(dark: scheme == .dark, display: GraphColors.shared.retro))
+        let colors = GraphColors.shared, display = colors.retro
+        let lights = InstrumentLights(dark: scheme == .dark, display: display, palette: colors.palette)
+        content
+            .environment(\.instrumentLook, InstrumentLook(ink: lights.panel, display: display))
+            .environment(\.instrumentLights, lights)
+    }
+}
+
+private struct RegionLight: ViewModifier {
+    var region: InstrumentLights.Region
+    @Environment(\.instrumentLook) private var look
+    @Environment(\.instrumentLights) private var lights
+
+    func body(content: Content) -> some View {
+        var look = look
+        if let lights { look.ink = lights[region] }
+        return content.environment(\.instrumentLook, look)
     }
 }
 

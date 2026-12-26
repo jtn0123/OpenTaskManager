@@ -3,7 +3,7 @@ import OTMKit
 import SwiftUI
 
 /// A thin trace of the last two minutes. One series is a line over its
-/// baseline. A second hangs under the same zero as a solid block, so the two
+/// baseline. A second hangs under the same zero over a fuller wash, so the two
 /// differ by form. It's drawn once a sample and doesn't glide; the stretch
 /// before the first sample stays empty.
 struct InstrumentTrace: NSViewRepresentable {
@@ -47,15 +47,18 @@ final class InstrumentTraceView: InstrumentLayerView {
     private let rules = StillLayer.shape()
     private let zero = StillLayer.shape()
     private let wash = StillLayer.shape()
-    private let block = StillLayer.shape()
+    private let secondWash = StillLayer.shape()
     private let line = StillLayer.shape()
+    private let secondLine = StillLayer.shape()
     private let end = StillLayer.shape()
 
     override var parts: [CALayer] {
-        line.fillColor = nil
-        line.lineJoin = .round
-        line.lineCap = .round
-        return [rules, wash, block, zero, line, end]
+        for line in [line, secondLine] {
+            line.fillColor = nil
+            line.lineJoin = .round
+            line.lineCap = .round
+        }
+        return [rules, wash, secondWash, zero, secondLine, line, end]
     }
 
     func update(_ new: InstrumentTrace, look: InstrumentLook) {
@@ -91,8 +94,14 @@ final class InstrumentTraceView: InstrumentLayerView {
         wash.fillColor = ink.lit.cgColor.copy(alpha: ink.traceFillOpacity)
         end.path = above.map { CGPath(ellipseIn: InstrumentBitmap.dot(x: $0.end.x, y: $0.end.y, diameter: Self.endDot), transform: nil) }
         end.fillColor = ink.lit.cgColor
-        block.path = content.below.flatMap { curve($0.values, from: base - gap + pixel, unit: -scale, least: 1, capacity: content.capacity) }?.area
-        block.fillColor = ink.mid.cgColor
+        let under = content.below.flatMap {
+            curve($0.values, from: base - gap + pixel, unit: -scale, least: 1, capacity: content.capacity)
+        }
+        secondLine.path = under?.line
+        secondLine.strokeColor = ink.second.lit.cgColor
+        secondLine.lineWidth = 1
+        secondWash.path = under?.area
+        secondWash.fillColor = ink.second.lit.cgColor.copy(alpha: ink.secondFillOpacity)
     }
 
     private struct Curve {

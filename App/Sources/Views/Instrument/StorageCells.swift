@@ -3,13 +3,13 @@ import OTMKit
 import SwiftUI
 
 /// A volume, or several added up, as a slim row of cells, lit as far as it's
-/// full, orange when it's low on space.
+/// full, in the attention ink when it's low on space.
 struct StorageCells: NSViewRepresentable {
     static let height: CGFloat = 10
 
     var used: UInt64
     var total: UInt64
-    /// Orange, whatever share is used.
+    /// In the attention ink, whatever share is used.
     var isLow: Bool
     @Environment(\.instrumentLook) private var look
 
