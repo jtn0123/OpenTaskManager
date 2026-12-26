@@ -25,12 +25,15 @@ final class AppModel {
     @ObservationIgnored let backgroundSampling = BackgroundSamplingState()
     let menuBarIcon = MenuBarIconStore()
     let diskLights = DiskActivityStore()
+    let companion = CompanionStore()
     @ObservationIgnored var dockIcon: DockIconController?
     let miniMonitor = MiniMonitorStore()
     /// The floating mini monitor's panel, made once the app is running.
     @ObservationIgnored var miniMonitorController: MiniMonitorController?
     /// The on-disk history behind the History page. Nil if it can't be opened.
     let recorder = AppModel.makeIncidentRecorder()
+    /// Ongoing write health and recovery status for `recorder`.
+    let recorderHealth = RecorderHealthStore(isAvailable: true)
     /// Network traffic by app, read with nettop only while a view shows it.
     let networkActivity = NetworkActivityStore()
     /// Restarts of launchd's jobs, counted from the Startup page's reads.
@@ -44,7 +47,7 @@ final class AppModel {
     @ObservationIgnored private var jobLabels: (read: Date?, labels: [ProcessIdentity: String]) = (nil, [:])
     /// Saves what happened beside the history: apps launched and quit, busy
     /// processes, network changes, sleep and wake.
-    @ObservationIgnored lazy var historyEvents = recorder.map { HistoryEventMonitor(recorder: $0) }
+    @ObservationIgnored lazy var historyEvents = recorder.map { HistoryEventMonitor(recorder: $0, health: recorderHealth) }
     let topology: CPUTopology
 
     var snapshot: SystemSnapshot?
@@ -97,6 +100,9 @@ final class AppModel {
     var diskActiveHistory: [String: History<Double>] = [:]
     var networkInHistory: [String: History<Double>] = [:]
     var networkOutHistory: [String: History<Double>] = [:]
+    @ObservationIgnored var gpuRetention = DeviceHistoryRetention()
+    @ObservationIgnored var diskRetention = DeviceHistoryRetention()
+    @ObservationIgnored var networkRetention = DeviceHistoryRetention()
     /// By PID and start time, so a PID macOS gives to a later process starts
     /// a graph of its own rather than carrying on the ended one's.
     var processHistory: [ProcessIdentity: History<ProcessPoint>] = [:]
@@ -231,6 +237,7 @@ final class AppModel {
             guard let self else { return }
             miniMonitorController = MiniMonitorController(model: self)
             dockIcon = DockIconController(paused: isPaused)
+            companion.attach(to: self)
         }
     }
 
@@ -245,6 +252,26 @@ final class AppModel {
         Task {
             ingest(await monitor.sample(), sensors: nil)
         }
+    }
+
+    func dataSourceHealthEntries() -> [DataSourceEntry] {
+        let gpus = snapshot?.gpus ?? []
+        let input = DataSourceHealthInput(
+            hasSnapshot: snapshot != nil,
+            isPaused: isPaused,
+            hasGPUUtilization: gpus.contains { $0.deviceUtilization != nil },
+            hasGPUDevice: !gpus.isEmpty,
+            measuresProcessEnergy: measuresProcessEnergy,
+            sensorCount: sensorReadings.count,
+            recorderAvailable: recorder != nil,
+            recorderFailure: recorderHealth.lastFailure,
+            recorderLastWrite: recorderHealth.lastSuccessAt,
+            companionEnabled: companion.enabled,
+            companionRunning: companion.isRunning,
+            companionPort: companion.boundPort,
+            companionError: companion.lastError
+        )
+        return DataSourceHealth.evaluate(input)
     }
 
     private func restart() {
@@ -310,10 +337,12 @@ final class AppModel {
     // MARK: - Actions
 
     func setNice(_ value: Int32, for pid: Int32) {
+        guard let identity = processIdentityByPID[pid], ProcessDetailReader.identity(of: pid) == identity else { return }
         do {
             try ProcessControl.setNice(value, for: pid)
         } catch .permissionDenied {
-            runAsAdministrator(ProcessControl.shellCommand(nice: value, pid: pid))
+            guard ProcessDetailReader.identity(of: pid) == identity else { return }
+            runAsAdministrator(ProcessControl.shellCommand(nice: value, identity: identity))
         } catch {
             lastError = error.localizedDescription
         }

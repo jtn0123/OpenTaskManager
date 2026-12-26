@@ -29,6 +29,8 @@ struct OpenTaskManagerApp: App {
                 Button("Return to Default Size") { MainWindowFrame.returnToDefault() }
             }
             CommandGroup(after: .newItem) {
+                Button("Run New Task…") { RunTaskCommand.trigger() }
+                    .keyboardShortcut("n")
                 Button("Open Recording…") { HistoryRecordingStore.shared.chooseRecording() }
                     .keyboardShortcut("o")
             }
@@ -60,7 +62,7 @@ struct OpenTaskManagerApp: App {
                 .samplingDemand(.window)
                 .environment(model)
         }
-        .defaultSize(width: 460, height: 720)
+        .defaultSize(width: 540, height: 560)
 
         MenuBarExtra(isInserted: $showMenuBarExtra) {
             MenuBarView()
@@ -156,6 +158,7 @@ struct ContentView: View {
     /// was measured, it flashed by, and its list, focused by then, passed
     /// the focus on to the toolbar's sidebar button.
     @State private var sidebar = SidebarVisibilityStore()
+    @State private var showsRunTask = false
 
     var body: some View {
         NavigationSplitView(columnVisibility: Binding(
@@ -236,6 +239,9 @@ struct ContentView: View {
             ToolbarItem(placement: .navigation) {
                 LiveBadge()
             }
+            ToolbarItem(placement: .navigation) {
+                DataSourceHealthButton()
+            }
             if !sidebar.isShown {
                 // Without a glass capsule of its own, so it sits with the
                 // title it changes rather than reading as one more control
@@ -253,8 +259,76 @@ struct ContentView: View {
         }
         .onAppear {
             WindowOpener.openMainWindow = { openWindow(id: "main") }
+            if RunTaskCommand.consumeIfPending() {
+                showsRunTask = true
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openRunNewTask)) { _ in
+            if RunTaskCommand.consumeIfPending() {
+                showsRunTask = true
+            }
+        }
+        .sheet(isPresented: $showsRunTask) {
+            RunTaskSheet()
         }
     }
+}
+
+/// Coordinates File → Run New Task… (⌘N) even when the main window is closed or hidden.
+@MainActor
+private enum RunTaskCommand {
+    private static var pending = false
+
+    static func trigger() {
+        pending = true
+        WindowOpener.showMainWindow()
+        NotificationCenter.default.post(name: .openRunNewTask, object: nil)
+    }
+
+    static func consumeIfPending() -> Bool {
+        guard pending else { return false }
+        pending = false
+        return true
+    }
+}
+
+/// Toolbar button for the centralized Data-Source Health popover. Isolated into
+/// its own view so observing `model.snapshot` does not re-evaluate `ContentView`.
+private struct DataSourceHealthButton: View {
+    @Environment(AppModel.self) private var model
+    @State private var showsDataHealth = false
+
+    var body: some View {
+        let entries = model.dataSourceHealthEntries()
+        let degradedCount = entries.filter { $0.status == .degraded }.count
+        let degraded = degradedCount > 0
+        let statusSummary = degraded
+            ? (degradedCount == 1 ? "1 source needs attention" : "\(degradedCount) sources need attention")
+            : "\(entries.count) sources checked"
+        Button {
+            showsDataHealth.toggle()
+        } label: {
+            Label {
+                Text("Data-Source Health")
+            } icon: {
+                Image(systemName: degraded ? "exclamationmark.triangle.fill" : "heart.text.square")
+                    .foregroundStyle(degraded ? AnyShapeStyle(Theme.data(.systemOrange)) : AnyShapeStyle(.secondaryText))
+            }
+            .labelStyle(.iconOnly)
+        }
+        .help("Data-source health: \(statusSummary)")
+        .accessibilityLabel("Data-source health")
+        .accessibilityValue(statusSummary)
+        .accessibilityHint("Shows the status of each monitoring subsystem")
+        .popover(isPresented: $showsDataHealth, arrowEdge: .bottom) {
+            DataSourceHealthPopover()
+                .environment(model)
+        }
+    }
+}
+
+private extension Notification.Name {
+    static let openRunNewTask = Notification.Name("OpenTaskManager.openRunNewTask")
 }
 
 private extension ToolbarContent {
@@ -517,46 +591,113 @@ struct SettingsView: View {
 
     var body: some View {
         @Bindable var model = model
-        Form {
-            Section("Updates") {
-                Picker("Update speed", selection: $model.updateSpeed) {
-                    ForEach(UpdateSpeed.allCases) { Text($0.label).tag($0) }
+        TabView {
+            Form {
+                Section("Updates") {
+                    Picker("Update speed", selection: $model.updateSpeed) {
+                        ForEach(UpdateSpeed.allCases) { Text($0.label).tag($0) }
+                    }
+                    Toggle("Scroll graphs smoothly between updates", isOn: $streamGraphs)
                 }
-                Toggle("Scroll graphs smoothly between updates", isOn: $streamGraphs)
-            }
-            PercentageGraphSettings()
-            Section("Dock icon") {
-                Picker("Show", selection: $dockGraphMode) {
-                    ForEach(DockGraphMode.allCases) { Text($0.title).tag($0) }
+                Section("Access") {
+                    Toggle("Show in menu bar", isOn: $showMenuBarExtra)
+                    Toggle("Open with ⌃⇧⎋ from anywhere", isOn: $globalHotKeyEnabled)
                 }
-                Text("Two minutes of whole-CPU use or used physical memory. Updates at most every two seconds, "
-                     + "or at your slower update speed. Keeps running when the main window closes.")
-                    .font(.explanation).foregroundStyle(.secondaryText)
+                SoftwareUpdateSettings()
             }
-            DiskActivitySettings()
-            SoftwareUpdateSettings()
-            MiniMonitorSettings()
-            GraphColorSettings()
-            RetroDisplaySettings()
-            Section("Processes") {
-                Toggle("Include system and other users' processes", isOn: $model.includeSystemProcesses)
-                Toggle("Meter bars behind busy values", isOn: $heatmap)
-                Picker("Process CPU", selection: $model.cpuRelativeToSystem) {
-                    Text("Share of the whole CPU (max 100%)").tag(true)
-                    Text("100% per core, like Activity Monitor").tag(false)
+            .formStyle(.grouped)
+            .tabItem { Label("General", systemImage: "gearshape") }
+
+            Form {
+                Section("Dock icon") {
+                    Picker("Show", selection: $dockGraphMode) {
+                        ForEach(DockGraphMode.allCases) { Text($0.title).tag($0) }
+                    }
+                    Text("Two minutes of whole-CPU use or used physical memory. Updates at most every two seconds, "
+                         + "or at your slower update speed. Keeps running when the main window closes.")
+                        .font(.explanation).foregroundStyle(.secondaryText)
+                }
+                DiskActivitySettings()
+                MiniMonitorSettings()
+                Section("Processes") {
+                    Toggle("Include system and other users' processes", isOn: $model.includeSystemProcesses)
+                    Toggle("Meter bars behind busy values", isOn: $heatmap)
+                    Picker("Process CPU", selection: $model.cpuRelativeToSystem) {
+                        Text("Share of the whole CPU (max 100%)").tag(true)
+                        Text("100% per core, like Activity Monitor").tag(false)
+                    }
                 }
             }
-            SpikeCaptureSettings()
-            StorageScheduleSettings()
-            Section("Access") {
-                Toggle("Show in menu bar", isOn: $showMenuBarExtra)
-                Toggle("Open with ⌃⇧⎋ from anywhere", isOn: $globalHotKeyEnabled)
+            .formStyle(.grouped)
+            .tabItem { Label("Monitoring", systemImage: "gauge.with.dots.needle.67percent") }
+
+            Form {
+                PercentageGraphSettings()
+                GraphColorSettings()
+                RetroDisplaySettings()
             }
+            .formStyle(.grouped)
+            .tabItem { Label("Appearance", systemImage: "paintbrush") }
+
+            Form {
+                Section("Flight Recorder Health") {
+                    recorderHealthRow
+                }
+                SpikeCaptureSettings()
+                StorageScheduleSettings()
+            }
+            .formStyle(.grouped)
+            .tabItem { Label("Recording", systemImage: "waveform.path.ecg") }
+
+            Form {
+                CompanionSettings()
+            }
+            .formStyle(.grouped)
+            .tabItem { Label("Phone", systemImage: "iphone") }
         }
-        .formStyle(.grouped)
-        // The form scrolls in a window of a usual height (the scene's default
-        // size): sized to its whole length, it ran past the foot of a laptop's screen.
-        .frame(width: 460)
-        .frame(minHeight: 360, maxHeight: .infinity)
+        .tint(GraphColors.shared.retroAccent)
+        .frame(width: 540, height: 560)
+    }
+
+    private var recorderHealthRow: some View {
+        let health = model.recorderHealth
+        let isHealthy = model.recorder != nil && health.lastFailure == nil
+        let rawTint: Color = isHealthy ? .green : .orange
+        let labelTint: Color = isHealthy ? Theme.data(.systemGreen) : Theme.data(.systemOrange)
+        let badgeText = model.recorder == nil ? "Unavailable" : health.lastFailure != nil ? "Write Error" : "Healthy"
+
+        return HStack(alignment: .center, spacing: 10) {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(rawTint)
+                    .frame(width: 7, height: 7)
+                    .accessibilityHidden(true)
+                Text(badgeText)
+                    .font(.metadata.weight(.semibold))
+                    .foregroundStyle(labelTint)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(rawTint.opacity(0.13), in: Capsule())
+            .overlay(Capsule().strokeBorder(rawTint.opacity(0.28), lineWidth: 0.75))
+            .fixedSize()
+
+            Group {
+                if model.recorder == nil {
+                    Text("History database unavailable.")
+                } else if let failure = health.lastFailure {
+                    Text("Last write failed: \(failure)")
+                } else if let last = health.lastSuccessAt {
+                    Text("Last saved \(last, style: .relative) ago")
+                        .monospacedDigit()
+                } else {
+                    Text("Waiting for next 10 s history record")
+                }
+            }
+            .font(.explanation)
+            .foregroundStyle(.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
     }
 }

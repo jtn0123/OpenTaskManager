@@ -50,7 +50,7 @@ extension AppModel {
         // One password prompt for all of them. Only a command that succeeded
         // records the ends: a failed one can't say which targets got the signal.
         let targets = denied.filter { ProcessDetailReader.identity(of: $0.pid) == $0 }
-        if !targets.isEmpty, runAsAdministrator(ProcessControl.shellCommand(for: signal, pids: targets.map(\.pid))) {
+        if !targets.isEmpty, runAsAdministrator(ProcessControl.shellCommand(for: signal, identities: targets)) {
             for identity in targets { recordEnd(identity, signal: signal.rawValue) }
         }
         refreshSoon()

@@ -58,6 +58,8 @@ struct ProcessOutlineView: NSViewRepresentable {
     /// so the Columns menu can say so.
     var onHiddenToFitChange: (Set<ProcessColumn>) -> Void
     var link: ProcessTableLink
+    /// Keeps the single selected process scrolled into view across re-sorts (#23).
+    var followSelection = false
     /// Called when a process row is expanded or collapsed, with the rows now
     /// expanded, so the inspector can say what the selected row shows.
     var onExpandedChange: (Set<Int64>) -> Void
@@ -438,6 +440,9 @@ struct ProcessOutlineView: NSViewRepresentable {
             })
             if rows != outline.selectedRowIndexes {
                 outline.selectRowIndexes(rows, byExtendingSelection: false)
+            }
+            if parent.followSelection, rows.count == 1, let row = rows.first {
+                outline.scrollRowToVisible(row)
             }
         }
 

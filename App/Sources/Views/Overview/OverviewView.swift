@@ -20,12 +20,15 @@ struct OverviewView: View {
     @Environment(AppModel.self) private var model
     @State private var isNarrow = false
 
+    /// Uniform gap between cards and rows: slightly tighter in a narrow window.
+    private var cardSpacing: CGFloat { isNarrow ? 12 : 14 }
+
     var body: some View {
         let narrowWidth = Self.narrowWidth
         Group {
             if let snapshot = model.snapshot {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: cardSpacing) {
                         SystemPressureSummary()
                         resources(snapshot)
                         // A GPU that doesn't say how busy it is (a virtual
@@ -37,7 +40,7 @@ struct OverviewView: View {
                         topApps
                         StorageCard(volumes: snapshot.volumes)
                     }
-                    .padding(20)
+                    .padding(16)
                     // Every graph on the page covers this one window. It changes a
                     // handful of times as the first 2 minutes fill, not per tick.
                     .environment(\.graphWindow,
@@ -64,11 +67,11 @@ struct OverviewView: View {
     // MARK: Sections
 
     /// CPU, Memory, and the GPU and power where this Mac reports them: two to
-    /// a row at 820 points and up, each mostly its graph.
+    /// a row at 820 points and up, compact enough to keep throughput and top apps above the fold.
     private func resources(_ snapshot: SystemSnapshot) -> some View {
-        let height: CGFloat = isNarrow ? 130 : 150
+        let height: CGFloat = isNarrow ? 110 : 126
         let power = snapshot.power
-        return FillGrid(minimum: 360) {
+        return FillGrid(minimum: 360, spacing: cardSpacing) {
             CPUGraphCard(chartHeight: height)
             MemoryGraphCard(chartHeight: height)
             if let gpu = snapshot.gpus.first, let busy = gpu.deviceUtilization { GPUGraphCard(gpu: gpu, busy: busy, chartHeight: height) }
@@ -78,8 +81,8 @@ struct OverviewView: View {
 
     /// Disk and Network, side by side, their graphs as wide as their cards.
     private func throughput(_ snapshot: SystemSnapshot) -> some View {
-        let height: CGFloat = isNarrow ? 100 : 110
-        return FillGrid(minimum: 360) {
+        let height: CGFloat = isNarrow ? 88 : 100
+        return FillGrid(minimum: 360, spacing: cardSpacing) {
             diskCard(snapshot, chartHeight: height)
             NetworkTrafficCard(chartHeight: height)
         }
@@ -91,7 +94,7 @@ struct OverviewView: View {
         // Unknown until the first samples say; until then the card stays.
         let measuresEnergy = model.measuresProcessEnergy != false
         let networkRanks = TopNetworkCard.hasRanking(model.networkActivity)
-        FillGrid(minimum: isNarrow ? 260 : 280) {
+        FillGrid(minimum: isNarrow ? 260 : 280, spacing: cardSpacing) {
             TopAppsCard(title: "CPU", symbol: "cpu", color: Theme.cpu, groups: groups,
                         metric: \.cpuPercent, format: { model.cpuScale.format($0.cpuPercent) }, column: .cpu)
             TopAppsCard(title: "Memory", symbol: "memorychip", color: Theme.memory, groups: groups,
@@ -107,7 +110,7 @@ struct OverviewView: View {
         // each takes a line and the cards above share its width. Two share
         // a row only where neither explanation is cut short.
         if !measuresEnergy || !networkRanks {
-            FillGrid(minimum: 420, spacing: 12) {
+            FillGrid(minimum: 420, spacing: cardSpacing) {
                 if !measuresEnergy {
                     NoticeStrip(title: "Top Energy", symbol: "bolt.fill", color: Theme.power, text: Unavailable.energy)
                 }
@@ -365,7 +368,9 @@ private struct StorageCard: View {
 
     var body: some View {
         Card(tint: .indigo) {
-            Label("Storage", systemImage: "externaldrive").font(.headline)
+            Label("Storage", systemImage: "externaldrive")
+                .font(.headline)
+                .foregroundStyle(GraphColors.shared.retroAccent ?? .primary)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 24, alignment: .top)], alignment: .leading, spacing: 10) {
                 ForEach(volumes.prefix(4)) { volume in
                     let used = Double(volume.usedBytes) / Double(max(volume.totalBytes, 1))
@@ -380,6 +385,7 @@ private struct StorageCard: View {
                         Text("\(Format.bytes(volume.usedBytes)) of \(Format.bytes(volume.totalBytes)) used")
                             .font(.explanation).foregroundStyle(.secondaryText).monospacedDigit()
                     }
+                    .accessibilityElement(children: .combine)
                 }
             }
         }

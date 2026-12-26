@@ -213,7 +213,7 @@ struct OpenedRecording: Identifiable, Sendable {
     }
 
     static func read(_ url: URL) throws -> OpenedRecording {
-        let file = try RecordingFile.decode(Data(contentsOf: url))
+        let file = try RecordingFile.read(from: url)
         return OpenedRecording(url: url, session: file.session, machine: file.machine, generator: file.generator,
                                exported: file.exported, records: file.records.count, recordSeconds: file.recordSeconds,
                                reported: file.reported, incident: file.incident, recorder: try FlightRecorder(replaying: file, from: url))

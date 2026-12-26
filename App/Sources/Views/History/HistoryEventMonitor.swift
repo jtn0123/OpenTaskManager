@@ -12,13 +12,15 @@ import os
 @MainActor
 final class HistoryEventMonitor {
     private let recorder: FlightRecorder
+    private let health: RecorderHealthStore?
     private var tracker = ProcessEventTracker()
     private var network: NetworkChangeMonitor?
     // Tokens never leave the lock, including when deinit runs off the main actor.
     private let observers = OSAllocatedUnfairLock<[NSObjectProtocol]>(uncheckedState: [])
 
-    init(recorder: FlightRecorder) {
+    init(recorder: FlightRecorder, health: RecorderHealthStore? = nil) {
         self.recorder = recorder
+        self.health = health
         let center = NSWorkspace.shared.notificationCenter
         observe(center, NSWorkspace.didLaunchApplicationNotification) { monitor, app in
             // Only the apps in the Dock: agents and helpers come and go by the dozen.
@@ -70,8 +72,14 @@ final class HistoryEventMonitor {
     private func save(_ events: [HistoryEvent]) {
         guard !events.isEmpty else { return }
         let recorder = recorder
+        let health = health
         Task.detached(priority: .utility) {
-            try? await recorder.append(events)
+            do {
+                try await recorder.append(events)
+                await MainActor.run { health?.recordSuccess() }
+            } catch {
+                await MainActor.run { health?.recordFailure(error) }
+            }
         }
     }
 

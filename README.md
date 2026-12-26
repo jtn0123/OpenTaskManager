@@ -105,9 +105,10 @@ takes on disk, and when Spotlight last saw it opened. The details pane adds who
 signed it (Apple, the Mac App Store, a Developer ID with its team, ad hoc or
 nobody), the certificate chain, whether it's running and as which PIDs, and
 the launch agents and daemons that belong to it, with whether they start by
-themselves. Open an app, reveal it in Finder, copy its bundle ID, or jump to
-its items on the Startup page. Sizes fill in after the list appears; nothing
-is re-read until you press Refresh. Uninstalling isn't offered.
+themselves. Open an app, reveal it in Finder, copy its bundle ID, jump to its items on
+the Startup page, or review its app bundle and Library leftovers to Move to
+Trash (items go to the Trash, never permanently deleted). Sizes fill in after
+the list appears; nothing is re-read until you press Refresh.
 
 **Users**: a card for each person using the Mac, with their processes added
 up (CPU, memory, power, GPU), a minute of CPU and memory history, who's signed
@@ -159,8 +160,10 @@ showing how far it has got as it goes (it can be stopped at any time).
 - The space by category: apps, developer files (`node_modules`, DerivedData,
   `.git` and the like), photos and video, music, documents, archives and disk
   images, caches and logs, and system files.
-- Reveal in Finder, Copy Path and Scan This Folder for any item. Nothing on the
-  page deletes anything.
+- Reveal in Finder, Copy Path, Scan This Folder, and reviewed Clean Up (Move to
+  Trash) for picked items: files are rechecked just before moving to the Trash
+  and never permanently deleted. Optional scheduled background scans can also
+  be enabled in Settings.
 - Sizes are space on disk, counting each hard-linked file once, with the
   files' logical size alongside. Symbolic links aren't followed and other
   volumes aren't entered. Folders macOS keeps private count as unreadable,
@@ -190,16 +193,28 @@ of rebuilding them, so the app itself uses only a few percent of one core.
 
 ## Build
 
-You need Xcode 16 or later (the full app, not just the Command Line Tools) and
-[XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+You need **Xcode 26 or later** (Swift 6.2+, the full app, not just the Command
+Line Tools), [XcodeGen](https://github.com/yonaskolb/XcodeGen), and SwiftLint
+(`brew install xcodegen swiftlint`).
 
 ```sh
 make run          # generate the Xcode project, build, and launch
 make test         # run OTMKit and hostless app logic tests
 make test-app     # run just the hostless app logic tests
+make lint         # strict SwiftLint check
 make cli          # build the otm tool; `make install-cli` copies it to /usr/local/bin
 make release      # optimized build in .build/xcode/Build/Products/Release
 ```
+
+## Phone / Remote Companion (Android)
+
+OpenTaskManager includes an optional local HTTPS companion server (**Settings →
+Phone**) and a native Android companion app under [`android/`](android/README.md).
+The server is **off by default**, generates a self-signed TLS certificate and
+high-entropy bearer token with `0600` permissions, and displays a QR code so
+the Android app pins the certificate automatically. Remote process controls
+(Quit, Force Quit, Sample) and remote benchmarks/speed tests are gated behind a
+separate Mac-side toggle.
 
 The Makefile finds Xcode by itself even when `xcode-select` points at the
 Command Line Tools. The Xcode project is generated from `project.yml` and isn't

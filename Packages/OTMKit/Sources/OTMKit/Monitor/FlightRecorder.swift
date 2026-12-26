@@ -195,7 +195,7 @@ public actor FlightRecorder {
         unsafe sqlite3_bind_double(statement, 2, end.timeIntervalSince1970)
         unsafe sqlite3_bind_double(statement, 3, bucket)
         var points: [HistoryPoint] = []
-        while unsafe sqlite3_step(statement) == SQLITE_ROW {
+        unsafe try stepRows(statement) {
             let time = unsafe Date(timeIntervalSince1970: sqlite3_column_double(statement, 0))
             unsafe points.append(HistoryPoint(time: time, values: Self.values(statement, from: 1)))
         }
@@ -215,7 +215,7 @@ public actor FlightRecorder {
         unsafe sqlite3_bind_double(statement, 2, end.timeIntervalSince1970)
         var records: [HistoryRecord] = []
         let apps = Int32(Self.columns.count + 1)
-        while unsafe sqlite3_step(statement) == SQLITE_ROW {
+        unsafe try stepRows(statement) {
             var values = unsafe Self.values(statement, from: 1)
             let hardware = unsafe HardwareBlob.read(statement, apps + 2, series: series, into: &values)
             unsafe records.append(HistoryRecord(
@@ -261,7 +261,7 @@ public actor FlightRecorder {
         defer { unsafe sqlite3_finalize(statement) }
         unsafe sqlite3_bind_double(statement, 1, start.timeIntervalSince1970)
         unsafe sqlite3_bind_double(statement, 2, end.timeIntervalSince1970)
-        guard unsafe sqlite3_step(statement) == SQLITE_ROW,
+        guard unsafe try stepSingleRow(statement),
               unsafe sqlite3_column_type(statement, 0) != SQLITE_NULL else { return nil }
         let first = unsafe Date(timeIntervalSince1970: sqlite3_column_double(statement, 0))
         let last = unsafe Date(timeIntervalSince1970: sqlite3_column_double(statement, 1))
@@ -283,7 +283,7 @@ public actor FlightRecorder {
         unsafe sqlite3_bind_int64(statement, 3, Int64(limit))
         var records: [HistoryRecord] = []
         var seen: Set<HistoryHardwareSeries> = []
-        while unsafe sqlite3_step(statement) == SQLITE_ROW {
+        unsafe try stepRows(statement) {
             var values = unsafe Self.values(statement, from: 1)
             unsafe seen.formUnion(HardwareBlob.read(statement, Int32(Self.columns.count + 1), series: series, into: &values))
             unsafe records.append(HistoryRecord(time: Date(timeIntervalSince1970: sqlite3_column_double(statement, 0)), values: values))
@@ -305,14 +305,14 @@ public actor FlightRecorder {
         unsafe sqlite3_bind_double(statement, 1, start.timeIntervalSince1970)
         unsafe sqlite3_bind_double(statement, 2, end.timeIntervalSince1970)
         var records: [HistoryRecord] = []
-        while unsafe sqlite3_step(statement) == SQLITE_ROW {
+        unsafe try stepRows(statement) {
             var values = HistoryValues()
             unsafe HardwareBlob.read(statement, 1, series: series, into: &values)
             unsafe records.append(HistoryRecord(time: Date(timeIntervalSince1970: sqlite3_column_double(statement, 0)), values: values))
         }
         let first = unsafe try prepare("SELECT time FROM records WHERE hardware IS NOT NULL ORDER BY time LIMIT 1")
         defer { unsafe sqlite3_finalize(first) }
-        let earliest = unsafe sqlite3_step(first) == SQLITE_ROW ? Date(timeIntervalSince1970: sqlite3_column_double(first, 0)) : nil
+        let earliest = unsafe try stepSingleRow(first) ? Date(timeIntervalSince1970: sqlite3_column_double(first, 0)) : nil
         return HistoryHardwareTrack(records: records, series: Array(series.values), bucket: bucket, earliest: earliest, record: recordSpan)
     }
 
@@ -337,8 +337,8 @@ public actor FlightRecorder {
         unsafe sqlite3_bind_double(statement, 1, start.timeIntervalSince1970)
         unsafe sqlite3_bind_double(statement, 2, end.timeIntervalSince1970)
         var totals: [String: Double] = [:]
-        while unsafe sqlite3_step(statement) == SQLITE_ROW {
-            guard let name = unsafe Self.text(statement, 0) else { continue }
+        unsafe try stepRows(statement) {
+            guard let name = unsafe Self.text(statement, 0) else { return }
             totals[name] = unsafe sqlite3_column_double(statement, 1) / records
         }
         return HistoryRecord.ranked(totals, count: count)
@@ -355,9 +355,9 @@ public actor FlightRecorder {
         unsafe sqlite3_bind_double(statement, 2, end.timeIntervalSince1970)
         unsafe sqlite3_bind_int64(statement, 3, Int64(limit))
         var events: [HistoryEvent] = []
-        while unsafe sqlite3_step(statement) == SQLITE_ROW {
+        unsafe try stepRows(statement) {
             // A kind from a newer build is left out rather than misread.
-            guard let kind = unsafe Self.text(statement, 1).flatMap(HistoryEvent.Kind.init(rawValue:)) else { continue }
+            guard let kind = unsafe Self.text(statement, 1).flatMap(HistoryEvent.Kind.init(rawValue:)) else { return }
             unsafe events.append(HistoryEvent(
                 time: Date(timeIntervalSince1970: sqlite3_column_double(statement, 0)), kind: kind,
                 name: Self.text(statement, 2) ?? "", detail: Self.text(statement, 3) ?? "",
@@ -372,7 +372,7 @@ public actor FlightRecorder {
         // The connection stays live; statements are finalized after use and column data is copied before the next step.
         let statement = unsafe try prepare("SELECT MIN(time) FROM records")
         defer { unsafe sqlite3_finalize(statement) }
-        guard unsafe sqlite3_step(statement) == SQLITE_ROW,
+        guard unsafe try stepSingleRow(statement),
               unsafe sqlite3_column_type(statement, 0) != SQLITE_NULL else { return nil }
         return unsafe Date(timeIntervalSince1970: sqlite3_column_double(statement, 0))
     }
@@ -401,7 +401,7 @@ public actor FlightRecorder {
         let statement = unsafe try prepare("SELECT id, start_time, end_time, note FROM sessions ORDER BY start_time, id")
         defer { unsafe sqlite3_finalize(statement) }
         var sessions: [RecordingSession] = []
-        while unsafe sqlite3_step(statement) == SQLITE_ROW {
+        unsafe try stepRows(statement) {
             unsafe sessions.append(RecordingSession(
                 id: sqlite3_column_int64(statement, 0),
                 start: Date(timeIntervalSince1970: sqlite3_column_double(statement, 1)),
@@ -711,5 +711,56 @@ public actor FlightRecorder {
         // SQLite's -1 destructor sentinel asks it to copy the borrowed string before this call returns.
         // SQLITE_TRANSIENT: SQLite copies the string before this returns.
         unsafe sqlite3_bind_text(statement, index, text, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+    }
+}
+
+extension FlightRecorder {
+    /// Steps every row of a prepared SELECT statement and requires `SQLITE_DONE`
+    /// at the end so mid-query errors never masquerade as empty or partial results.
+    @unsafe
+    func stepRows(_ statement: OpaquePointer?, _ body: () throws(FlightRecorderError) -> Void) throws(FlightRecorderError) {
+        while true {
+            let status = unsafe sqlite3_step(statement)
+            if status == SQLITE_ROW {
+                try body()
+            } else if status == SQLITE_DONE {
+                return
+            } else {
+                throw unsafe .sqlite(String(cString: sqlite3_errmsg(database)))
+            }
+        }
+    }
+
+    /// Steps a single-row SELECT statement, distinguishing a row (`true`),
+    /// normal completion with no rows (`false`), and a SQLite error (thrown).
+    @unsafe
+    func stepSingleRow(_ statement: OpaquePointer?) throws(FlightRecorderError) -> Bool {
+        let status = unsafe sqlite3_step(statement)
+        if status == SQLITE_ROW { return true }
+        if status == SQLITE_DONE { return false }
+        throw unsafe .sqlite(String(cString: sqlite3_errmsg(database)))
+    }
+
+    /// The most recent `limit` events from `start` to `end` (both included), newest first.
+    public func recentEvents(from start: Date, to end: Date, limit: Int) throws(FlightRecorderError) -> [HistoryEvent] {
+        // The connection stays live; statements are finalized after use and column data is copied before the next step.
+        let statement = unsafe try Self.prepare("""
+            SELECT time, kind, name, detail, count, approximate FROM events
+            WHERE time >= ? AND time <= ? ORDER BY time DESC, rowid DESC LIMIT ?3
+            """, on: database)
+        defer { unsafe sqlite3_finalize(statement) }
+        unsafe sqlite3_bind_double(statement, 1, start.timeIntervalSince1970)
+        unsafe sqlite3_bind_double(statement, 2, end.timeIntervalSince1970)
+        unsafe sqlite3_bind_int64(statement, 3, Int64(limit))
+        var events: [HistoryEvent] = []
+        unsafe try stepRows(statement) {
+            guard let kind = unsafe Self.text(statement, 1).flatMap(HistoryEvent.Kind.init(rawValue:)) else { return }
+            unsafe events.append(HistoryEvent(
+                time: Date(timeIntervalSince1970: sqlite3_column_double(statement, 0)), kind: kind,
+                name: Self.text(statement, 2) ?? "", detail: Self.text(statement, 3) ?? "",
+                count: Int(sqlite3_column_int64(statement, 4)), isApproximate: sqlite3_column_int(statement, 5) != 0
+            ))
+        }
+        return events
     }
 }

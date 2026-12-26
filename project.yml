@@ -92,6 +92,7 @@ targets:
       - App/Sources/DiskActivityStore.swift
       - App/Sources/MiniMonitorStore.swift
       - App/Sources/RecentProcessStore.swift
+      - App/Sources/RecorderHealthStore.swift
       - App/Sources/UserUsageStore.swift
     dependencies:
       - package: OTMKit

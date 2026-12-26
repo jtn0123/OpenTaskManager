@@ -62,6 +62,7 @@ public enum ProcessControl {
     /// Sets the nice value (-20 highest priority … 20 lowest). Raising
     /// priority (lowering nice) needs root.
     public static func setNice(_ value: Int32, for pid: Int32) throws(ProcessControlError) {
+        guard pid > 0 else { throw .permissionDenied }
         let clamped = min(max(value, -20), 20)
         guard setpriority(PRIO_PROCESS, id_t(pid), clamped) == 0 else { throw .fromErrno() }
     }
@@ -71,7 +72,43 @@ public enum ProcessControl {
         "/bin/kill -\(signal.rawValue) " + pids.map(String.init).joined(separator: " ")
     }
 
+    /// Identity-checked privileged kill command: revalidates each PID's start time
+    /// immediately before signaling inside the elevated shell (after admin approval).
+    public static func shellCommand(for signal: ProcessSignal, identities: [ProcessIdentity]) -> String {
+        let steps = identities.map { identity in
+            guard let expected = identity.startTime.map(expectedLstart) else {
+                return "/bin/kill -\(signal.rawValue) \(identity.pid) || otm_rc=$?"
+            }
+            return "\(identityGuard(pid: identity.pid, expectedLstart: expected)); "
+                + "then /bin/kill -\(signal.rawValue) \(identity.pid) || otm_rc=$?; else otm_rc=1; fi"
+        }.joined(separator: "; ")
+        return "otm_rc=0; \(steps); exit $otm_rc"
+    }
+
     public static func shellCommand(nice: Int32, pid: Int32) -> String {
         "/usr/bin/renice \(min(max(nice, -20), 20)) -p \(pid)"
+    }
+
+    /// Identity-checked privileged renice command: revalidates the PID's start time
+    /// immediately before changing priority inside the elevated shell.
+    public static func shellCommand(nice: Int32, identity: ProcessIdentity) -> String {
+        let clamped = min(max(nice, -20), 20)
+        guard let expected = identity.startTime.map(expectedLstart) else {
+            return "/usr/bin/renice \(clamped) -p \(identity.pid)"
+        }
+        return "\(identityGuard(pid: identity.pid, expectedLstart: expected)); then /usr/bin/renice \(clamped) -p \(identity.pid); else exit 1; fi"
+    }
+
+    static func expectedLstart(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE MMM d HH:mm:ss yyyy"
+        return formatter.string(from: date)
+    }
+
+    private static func identityGuard(pid: Int32, expectedLstart: String) -> String {
+        let cmd = "TZ=UTC0 LC_ALL=C /bin/ps -p \(pid) -o lstart= 2>/dev/null | /usr/bin/tr -s ' ' | /usr/bin/sed 's/^ //;s/ $//'"
+        return "if [ \"$(\(cmd))\" = \"\(expectedLstart)\" ]"
     }
 }

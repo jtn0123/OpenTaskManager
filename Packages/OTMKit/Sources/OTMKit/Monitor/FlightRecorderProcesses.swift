@@ -144,7 +144,7 @@ extension FlightRecorder {
         let followOn = recordSpan * 1.5 + 1
         var found: [ProcessHistoryShortRuns] = []
         var current: (kind: Int64, runs: ProcessHistoryShortRuns)?
-        while unsafe sqlite3_step(statement) == SQLITE_ROW {
+        unsafe try stepRows(statement) {
             let kind = unsafe sqlite3_column_int64(statement, 0)
             let time = unsafe Date(timeIntervalSince1970: sqlite3_column_double(statement, 4))
             let count = unsafe Int(sqlite3_column_int64(statement, 5))
@@ -152,7 +152,7 @@ extension FlightRecorder {
                 let runs = open.runs
                 current = (kind, ProcessHistoryShortRuns(name: runs.name, path: runs.path, user: runs.user, count: runs.count + count,
                                                          records: runs.records + 1, from: runs.from, to: time))
-                continue
+                return
             }
             if let open = current { found.append(open.runs) }
             let path = unsafe Self.text(statement, 2) ?? ""
@@ -194,7 +194,7 @@ extension FlightRecorder {
         unsafe sqlite3_bind_double(statement, 4, end.timeIntervalSince1970)
         unsafe sqlite3_bind_int64(statement, 5, Int64(max(limit, 0)))
         var lifetimes: [(lifetime: ProcessLifetime, growth: Int64?)] = []
-        while unsafe sqlite3_step(statement) == SQLITE_ROW {
+        unsafe try stepRows(statement) {
             let growth = unsafe sqlite3_column_type(statement, 15) == SQLITE_NULL ? nil : sqlite3_column_int64(statement, 15)
             lifetimes.append((unsafe Self.lifetime(statement), growth))
         }
@@ -216,7 +216,7 @@ extension FlightRecorder {
         defer { unsafe sqlite3_finalize(statement) }
         unsafe sqlite3_bind_int64(statement, 1, Int64(identity.pid))
         unsafe sqlite3_bind_double(statement, 2, identity.startTime?.timeIntervalSince1970 ?? 0)
-        return unsafe sqlite3_step(statement) == SQLITE_ROW ? Self.lifetime(statement) : nil
+        return unsafe try stepSingleRow(statement) ? Self.lifetime(statement) : nil
     }
 
     /// `lifetime`'s figures over the part of the range it ran.
@@ -268,7 +268,7 @@ extension FlightRecorder {
         unsafe sqlite3_bind_double(records, 3, window.lowerBound.timeIntervalSince1970)
         unsafe sqlite3_bind_double(records, 4, window.upperBound.timeIntervalSince1970)
         var buckets: [RecordBucket] = []
-        while unsafe sqlite3_step(records) == SQLITE_ROW {
+        unsafe try stepRows(records) {
             unsafe buckets.append(RecordBucket(key: sqlite3_column_int64(records, 0), time: sqlite3_column_double(records, 1),
                                         records: Int(sqlite3_column_int64(records, 2))))
         }
@@ -282,7 +282,7 @@ extension FlightRecorder {
         unsafe sqlite3_bind_double(samples, 3, Self.sampleTime(window.lowerBound) - 1)
         unsafe sqlite3_bind_double(samples, 4, window.upperBound.timeIntervalSince1970)
         var stored: [Int64: StoredBucket] = [:]
-        while unsafe sqlite3_step(samples) == SQLITE_ROW {
+        unsafe try stepRows(samples) {
             unsafe stored[sqlite3_column_int64(samples, 0)] = StoredBucket(
                 count: Int(sqlite3_column_int64(samples, 1)), cpu: sqlite3_column_double(samples, 2) / 10,
                 cpuPeak: sqlite3_column_double(samples, 3) / 10, memory: sqlite3_column_double(samples, 4),
@@ -325,7 +325,7 @@ extension FlightRecorder {
         unsafe sqlite3_bind_double(statement, 3, window.upperBound.timeIntervalSince1970)
         var stretches: [ClosedRange<Date>] = []
         var previous: Int64?
-        while unsafe sqlite3_step(statement) == SQLITE_ROW {
+        unsafe try stepRows(statement) {
             let key = unsafe sqlite3_column_int64(statement, 0)
             let time = unsafe Date(timeIntervalSince1970: sqlite3_column_double(statement, 1))
             if let previous, key == previous + 1, let last = stretches.last {

@@ -17,3 +17,10 @@ xcuserdata/
 
 # Local release archives
 /dist/
+
+# Android companion build artifacts
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties

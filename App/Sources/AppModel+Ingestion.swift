@@ -20,7 +20,7 @@ extension AppModel {
     }
 
     func ingest(_ snapshot: SystemSnapshot, sensors: SensorSample?, processesRead: Bool = true) {
-        let visible = samplingDemand.hasVisibleWindow
+        let visible = samplingDemand.hasLiveConsumer
         recentProcesses.update(processesRead ? snapshot.processes : nil,
                                at: .init(date: snapshot.timestamp, uptime: ProcessInfo.processInfo.systemUptime),
                                step: backgroundSampling.interval,
@@ -106,10 +106,27 @@ extension AppModel {
             networkInHistory[link.id, default: History(capacity: Self.historyCapacity)].append(link.receivedBytesPerSecond)
             networkOutHistory[link.id, default: History(capacity: Self.historyCapacity)].append(link.sentBytesPerSecond)
         }
+        expireDepartedDeviceHistories(snapshot)
 
         guard processes else { return }
         _ = appendProcessHistories(snapshot.processes)
         appendProcessFigures(snapshot)
+    }
+
+    private func expireDepartedDeviceHistories(_ snapshot: SystemSnapshot) {
+        for expired in gpuRetention.advance(activeIDs: snapshot.gpus.map(\.id)) {
+            gpuHistory.removeValue(forKey: expired)
+            gpuDetail.removeValue(forKey: expired)
+        }
+        for expired in diskRetention.advance(activeIDs: snapshot.disks.map(\.id)) {
+            diskReadHistory.removeValue(forKey: expired)
+            diskWriteHistory.removeValue(forKey: expired)
+            diskActiveHistory.removeValue(forKey: expired)
+        }
+        for expired in networkRetention.advance(activeIDs: snapshot.network.map(\.id)) {
+            networkInHistory.removeValue(forKey: expired)
+            networkOutHistory.removeValue(forKey: expired)
+        }
     }
 
     private func appendProcessFigures(_ snapshot: SystemSnapshot) {
@@ -312,7 +329,12 @@ extension AppModel {
         processTracker.watchesRestricted = includeSystemProcesses
         processTracker.add(snapshot.processes, appeared: appeared, disappeared: gone, interval: snapshot.interval, at: snapshot.timestamp)
         historyEvents?.update(snapshot.processes, apps: Set(state.regularApps.keys), at: snapshot.timestamp)
-        let groups = ProcessTreeBuilder.build(snapshot.processes, mode: .grouped, appPIDs: Set(state.regularApps.keys)).flatMap(\.children)
+        let groups: [ProcessNode]
+        if let uptime = appGroupsUptime, uptime == snapshot.uptime {
+            groups = appGroups
+        } else {
+            groups = ProcessTreeBuilder.build(snapshot.processes, mode: .grouped, appPIDs: Set(state.regularApps.keys)).flatMap(\.children)
+        }
         let apps = groups.compactMap { group in
             group.process.map { AppUsage(name: state.regularApps[$0.pid]?.localizedName ?? $0.name,
                                         cpuPercent: group.totals.cpuPercent, memory: Double(group.totals.memory)) }
@@ -322,9 +344,15 @@ extension AppModel {
         guard let record = recording.add(values, hardware: hardware, apps: apps, interval: snapshot.interval,
                                          at: snapshot.timestamp) else { return }
         let processes = processTracker.close(at: record.time, samples: snapshot.processes, labels: launchdLabels())
+        let health = recorderHealth
         Task.detached(priority: .utility) {
-            try? await recorder.append(record)
-            try? await recorder.append(processes)
+            do {
+                try await recorder.append(record)
+                try await recorder.append(processes)
+                await MainActor.run { health.recordSuccess() }
+            } catch {
+                await MainActor.run { health.recordFailure(error) }
+            }
         }
     }
 
@@ -348,6 +376,9 @@ extension AppModel {
         memoryHistory.removeAll()
         memoryDetail = MemoryHistory()
         gpuHistory = [:]
+        gpuRetention.reset()
+        diskRetention.reset()
+        networkRetention.reset()
         gpuDetail = [:]
         powerHistory.removeAll()
         thermalPressureHistory.removeAll()

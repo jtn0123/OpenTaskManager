@@ -44,6 +44,18 @@ jobs:
           make lint
           make coverage
           make test-app
+      - name: Verify manual draft tag matches checked-out commit
+        if: github.event_name == 'workflow_dispatch' && inputs.draft_release
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          tag="v${INPUT_VERSION#v}"
+          tag_commit=$(git rev-parse --verify "refs/tags/${tag}^{commit}")
+          head_commit=$(git rev-parse HEAD)
+          if [[ "$tag_commit" != "$head_commit" ]]; then
+            echo "::error::Tag ${tag} points to ${tag_commit}, which does not match checked-out HEAD ${head_commit}."
+            exit 1
+          fi
       - name: Package universal app
         env:
           TAG_VERSION: ${{ github.ref_name }}

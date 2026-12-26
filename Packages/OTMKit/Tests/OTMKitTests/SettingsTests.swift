@@ -7,7 +7,7 @@ struct SettingsTests {
     private let legacyDefaults: [String: SettingDefault] = [
         "appsFilter": .string("All"),
         "showAppsInspector": .bool(true),
-        "overviewShowsCores": .bool(true),
+        "overviewShowsCores": .bool(false),
         "gpuTimeGraphScale": .string("auto"),
         "cpuGraphScale": .string("auto"),
         "startupFilter": .string("All"),
@@ -93,6 +93,9 @@ struct SettingsTests {
         "graphColor.disk": .absent,
         "graphColor.network": .absent,
         "graphColor.power": .absent,
+        "companionEnabled": .bool(false),
+        "companionPort": .integer(8847),
+        "companionAllowControls": .bool(false),
     ]
 
     @Test func everyKeyAndDefaultIsPinnedAndUnique() {

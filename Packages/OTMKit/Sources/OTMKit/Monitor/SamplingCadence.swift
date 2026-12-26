@@ -32,7 +32,7 @@ public struct SamplingDemand: Sendable {
         case mediaEngines
         /// The mini monitor counts as an icon, not a window: shown on its
         /// own it keeps sampling at the background pace.
-        case sensors, restrictedProcesses, users, sensorTable, menuBarIcon, miniMonitor, window
+        case sensors, restrictedProcesses, users, sensorTable, menuBarIcon, miniMonitor, window, companion
     }
 
     private var counts: [Source: Int] = [:]

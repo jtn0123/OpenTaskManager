@@ -193,10 +193,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Closing the main window quits, as SwiftUI has a lone Window scene do;
-    /// but a mini monitor, live Dock icon or disk lights keep the app running.
+    /// but a mini monitor, live Dock icon, disk lights or companion server keep the app running.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         !Settings.miniMonitorShown.get() && Settings.dockGraphMode.get() == .off
             && !(Settings.diskActivityLights.get() && Settings.showMenuBarExtra.get())
+            && !Settings.companionEnabled.get()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {

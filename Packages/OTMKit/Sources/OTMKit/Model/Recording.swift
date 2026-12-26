@@ -89,6 +89,8 @@ public enum RecordingFileError: Error, Equatable, LocalizedError {
     case notARecording
     /// A format version this build can't read: made by a newer app.
     case unsupportedVersion(Int)
+    /// The file exceeds safe import byte or item count bounds.
+    case tooLarge(String)
 
     public var errorDescription: String? {
         switch self {
@@ -97,6 +99,7 @@ public enum RecordingFileError: Error, Equatable, LocalizedError {
         case .unsupportedVersion(let version):
             "This recording is in format version \(version), and this copy of OpenTaskManager reads up to version "
                 + "\(RecordingFile.version). Open it with a newer OpenTaskManager."
+        case .tooLarge(let detail): "This recording is too large to open safely (\(detail))."
         }
     }
 }
@@ -218,9 +221,49 @@ public struct RecordingFile: Sendable, Equatable {
         return try encoder.encode(Wire(self))
     }
 
-    /// Reads a recording, checking that it is one and that this build
-    /// understands its version before reading the rest.
-    public static func decode(_ data: Data) throws(RecordingFileError) -> RecordingFile {
+    /// Resource bounds enforced when importing external `.otmrecording` files.
+    public struct Limits: Sendable, Equatable {
+        public let maxFileBytes: Int
+        public let maxRecords: Int
+        public let maxEvents: Int
+        public let maxHardwareSeries: Int
+
+        public static let `default` = Limits(
+            maxFileBytes: 50 * 1_024 * 1_024,
+            maxRecords: 100_000,
+            maxEvents: 50_000,
+            maxHardwareSeries: 256
+        )
+
+        public init(maxFileBytes: Int, maxRecords: Int, maxEvents: Int, maxHardwareSeries: Int) {
+            self.maxFileBytes = maxFileBytes
+            self.maxRecords = maxRecords
+            self.maxEvents = maxEvents
+            self.maxHardwareSeries = maxHardwareSeries
+        }
+    }
+
+    /// Reads a recording file from disk without loading an unbounded payload into memory.
+    public static func read(from url: URL, limits: Limits = .default) throws -> RecordingFile {
+        let values = try url.resourceValues(forKeys: [.fileSizeKey])
+        if let size = values.fileSize, size > limits.maxFileBytes {
+            throw RecordingFileError.tooLarge("exceeds \(Format.bytes(UInt64(limits.maxFileBytes))) limit")
+        }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: limits.maxFileBytes + 1) ?? Data()
+        if data.count > limits.maxFileBytes {
+            throw RecordingFileError.tooLarge("exceeds \(Format.bytes(UInt64(limits.maxFileBytes))) limit")
+        }
+        return try decode(data, limits: limits)
+    }
+
+    /// Reads a recording, checking that it is one, fits resource limits, and that
+    /// this build understands its version before reading the rest.
+    public static func decode(_ data: Data, limits: Limits = .default) throws(RecordingFileError) -> RecordingFile {
+        if data.count > limits.maxFileBytes {
+            throw .tooLarge("exceeds \(Format.bytes(UInt64(limits.maxFileBytes))) limit")
+        }
         let decoder = JSONDecoder()
         let header: Header
         do {
@@ -239,6 +282,15 @@ public struct RecordingFile: Sendable, Equatable {
             wire = try decoder.decode(Wire.self, from: data)
         } catch {
             throw .corrupt(describe(error))
+        }
+        guard wire.records.count <= limits.maxRecords else {
+            throw .tooLarge("\(wire.records.count) records exceed the \(limits.maxRecords)-record limit")
+        }
+        if let eventCount = wire.events?.count, eventCount > limits.maxEvents {
+            throw .tooLarge("\(eventCount) events exceed the \(limits.maxEvents)-event limit")
+        }
+        if let seriesCount = wire.hardware?.series.count, seriesCount > limits.maxHardwareSeries {
+            throw .tooLarge("\(seriesCount) hardware series exceed the \(limits.maxHardwareSeries)-series limit")
         }
         guard wire.sampling.recordSeconds > 0, wire.session.start <= wire.session.end else {
             throw .corrupt("its session or sampling interval doesn't make sense")

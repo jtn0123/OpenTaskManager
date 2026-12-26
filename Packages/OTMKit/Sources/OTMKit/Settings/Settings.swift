@@ -9,7 +9,7 @@ public enum Settings {
         "showAppsInspector", default: true, meaning: "Whether the Apps inspector is enabled."
     )
     public static let overviewShowsCores = SettingKey<Bool, Bool>(
-        "overviewShowsCores", default: true, meaning: "Whether Overview shows its per-core graphs."
+        "overviewShowsCores", default: false, meaning: "Whether Overview shows its per-core graphs."
     )
     public static let cpuGraphScale = SettingKey<CPUGraphScale, String>(
         "cpuGraphScale", default: .auto, meaning: "Shared scale for CPU graphs."
@@ -270,6 +270,16 @@ public enum Settings {
     public static let graphColorPower = SettingKey<String?, String?>(
         "graphColor.power", default: nil, meaning: "Custom power graph color as a hex string; absent uses the preset."
     )
+    public static let companionEnabled = SettingKey<Bool, Bool>(
+        "companionEnabled", default: false, meaning: "Whether the local HTTPS companion server accepts paired Android clients."
+    )
+    public static let companionPort = SettingKey<Int, Int>(
+        "companionPort", default: CompanionAPI.defaultPort, meaning: "TCP port for the local HTTPS companion server."
+    )
+    public static let companionAllowControls = SettingKey<Bool, Bool>(
+        "companionAllowControls", default: false,
+        meaning: "Whether paired Android clients may quit/sample processes and run benchmarks or speed tests."
+    )
 
     public static let graphColorOverrides: [GraphPalette.Role: SettingKey<String?, String?>] = [
         .cpu: graphColorCpu,
@@ -380,5 +390,8 @@ public enum Settings {
         graphColorDisk.descriptor,
         graphColorNetwork.descriptor,
         graphColorPower.descriptor,
+        companionEnabled.descriptor,
+        companionPort.descriptor,
+        companionAllowControls.descriptor,
     ]
 }

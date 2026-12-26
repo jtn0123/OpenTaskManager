@@ -20,10 +20,12 @@ extension AppModel {
             while !Task.isCancelled {
                 guard let self else { return }
                 let demand = samplingDemand
+                let companionActive = demand.contains(.companion)
                 let policy = BackgroundSamplingPolicy(
-                    visible: demand.hasVisibleWindow, updateInterval: updateSpeed.rawValue,
+                    visible: demand.hasVisibleWindow || companionActive, updateInterval: updateSpeed.rawValue,
                     recording: recorder != nil, spikes: SpikeCaptureStore.shared.needsSamples,
-                    restrictedDemand: demand.contains(.restrictedProcesses), sensorDemand: demand.contains(.sensors)
+                    restrictedDemand: demand.contains(.restrictedProcesses) || companionActive,
+                    sensorDemand: demand.contains(.sensors) || companionActive
                 )
                 // The step the hidden points were kept at, before this tick's.
                 let hiddenStep = backgroundSampling.interval

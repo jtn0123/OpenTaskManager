@@ -34,6 +34,8 @@ struct ProcessesView: View {
     @State private var forceQuitTargets: [ProcessIdentity] = []
     @State private var forceQuitNames: [String] = []
     @State private var confirmsForceQuit = false
+    /// Keeps the selected process scrolled into view as rows re-sort (#23).
+    @State private var followsSelection = false
     /// A narrow window, where End Task drops its word.
     @Environment(\.compactToolbar) private var compactToolbar
 
@@ -64,6 +66,7 @@ struct ProcessesView: View {
                         onMinimumWidthChange: { tableMinimum = $0 },
                         onHiddenToFitChange: { hiddenToFit = $0 },
                         link: tableLink,
+                        followSelection: followsSelection,
                         onExpandedChange: { expandedRows = $0 }
                     )
                 } detail: {
@@ -72,11 +75,16 @@ struct ProcessesView: View {
                 Divider()
                 HStack(spacing: 0) {
                     StatusBar(snapshot: snapshot)
+                    if followsSelection, let followed = selection.first, let proc = model.process(followed) {
+                        followStatusPill(for: proc)
+                    }
                     Button("Ended recently (\(model.recentProcesses.entries.count))…") { showsRecentlyEnded = true }
                         .font(.explanation)
+                        .foregroundStyle(.secondaryText)
                         .fixedSize(horizontal: true, vertical: false)
                         .buttonStyle(.borderless)
                         .help("See the last readings of processes no longer observed, retained for about a minute")
+                        .accessibilityLabel("Ended recently, \(model.recentProcesses.entries.count) processes")
                         .padding(.trailing, 12)
                 }
                 .onAppear(perform: selectRequestedProcess)
@@ -114,6 +122,9 @@ struct ProcessesView: View {
                 showsFindOwner = true
             }
         }
+        .onChange(of: selection) {
+            if selection.count != 1 { followsSelection = false }
+        }
         .onChange(of: isNarrow) {
             // The split covers the table with an open inspector when the window
             // turns narrow. At launch it can decide that before `-openProcess`'s
@@ -143,6 +154,9 @@ struct ProcessesView: View {
                 }
             }
             ToolbarItem {
+                followToolbarButton
+            }
+            ToolbarItem {
                 Button(action: toggleDetails) {
                     Label("Inspector", systemImage: "sidebar.trailing")
                 }
@@ -150,6 +164,71 @@ struct ProcessesView: View {
                 .help(detailsHelp)
             }
         }
+    }
+
+    private func followStatusPill(for process: ProcessSample) -> some View {
+        let name = model.displayName(for: process)
+        let tint = GraphColors.shared.retroAccent ?? Color.accentColor
+        return Button {
+            followsSelection = false
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "scope")
+                    .font(.caption.weight(.semibold))
+                    .accessibilityHidden(true)
+                Text("Following \(name)")
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Image(systemName: "xmark")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(.secondaryText)
+                    .accessibilityHidden(true)
+            }
+            .font(.explanation.weight(.medium))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background(tint.opacity(0.13), in: Capsule())
+            .overlay(Capsule().strokeBorder(tint.opacity(0.28), lineWidth: 0.75))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: 220)
+        .padding(.trailing, 10)
+        .help("Following \(name) as rows re-sort. Click to stop following.")
+        .accessibilityLabel("Following \(name)")
+        .accessibilityHint("Stops keeping this process scrolled into view")
+    }
+
+    private var followToolbarButton: some View {
+        let selectedName = selection.count == 1
+            ? selection.first.flatMap { model.process($0) }.map { model.displayName(for: $0) }
+            : nil
+        let activeTint = GraphColors.shared.retroAccent ?? Color.accentColor
+
+        return Button {
+            followsSelection.toggle()
+            if followsSelection, let selected = selection.first {
+                tableLink.reveal(selected)
+            }
+        } label: {
+            Label {
+                Text(followsSelection ? "Following" : "Follow")
+            } icon: {
+                if followsSelection {
+                    Image(systemName: "scope")
+                        .foregroundStyle(activeTint)
+                } else {
+                    Image(systemName: "location")
+                }
+            }
+        }
+        .disabled(selection.count != 1)
+        .help(followsSelection
+            ? "Following \(selectedName ?? "selected process"): click to stop keeping it scrolled into view"
+            : "Follow: keep the selected process visible in the table as rows re-sort")
+        .accessibilityLabel(followsSelection ? "Stop following \(selectedName ?? "process")" : "Follow selected process")
+        .accessibilityValue(followsSelection ? "On" : "Off")
     }
 
     /// End Task, named, with Force Quit in its menu: the quit that lets a

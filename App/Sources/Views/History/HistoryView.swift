@@ -207,6 +207,7 @@ struct HistoryView: View {
     /// What happened within the range, oldest first.
     @State private var events: [HistoryEvent] = []
     @State private var fileSize: Int64 = 0
+    @State private var loadError: String?
     /// The page's width: it picks the layout and how often the axes are labelled.
     @State private var width: CGFloat = 0
 
@@ -229,6 +230,9 @@ struct HistoryView: View {
         VStack(spacing: 0) {
             if let opened {
                 HistoryRecordingBanner(recording: opened, store: store, scrubber: scrubber, player: player)
+            }
+            if let notice = loadError ?? (opened == nil ? model.recorderHealth.lastFailure : nil) {
+                recorderIssueBanner(notice)
             }
             HStack(alignment: .top, spacing: 0) {
                 ScrollViewReader { proxy in
@@ -327,6 +331,43 @@ struct HistoryView: View {
             }
         }
         .onDisappear { player.pause() }
+    }
+
+    private func recorderIssueBanner(_ notice: String) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.callout)
+                .foregroundStyle(Theme.data(.systemOrange))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("History recorder issue")
+                    .font(.callout.weight(.semibold))
+                Text(notice)
+                    .font(.explanation)
+                    .foregroundStyle(.secondaryText)
+                    .lineLimit(2)
+            }
+            .help(notice)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("History recorder issue: \(notice)")
+            Spacer(minLength: 8)
+            Button("Retry") {
+                loadError = nil
+                Task { await load() }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .tint(GraphColors.shared.retroAccent)
+            .help("Reload history from the flight recorder")
+            .accessibilityLabel("Retry loading history")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(Color.orange.opacity(0.09), in: shape)
+        .overlay(shape.strokeBorder(Color.orange.opacity(0.30), lineWidth: 1))
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
     }
 
     private var header: some View {
@@ -636,42 +677,48 @@ struct HistoryView: View {
     private func loadLive(_ recorder: FlightRecorder) async {
         let end = store.connectionMoment.map { min(.now, $0.addingTimeInterval(30 * 60)) } ?? connectionHistoryEnd ?? Date.now
         let start = end.addingTimeInterval(-range.seconds)
-        let first = try? await recorder.earliest()
-        let span = try? await recorder.recordedSpan(from: start, to: end)
-        let shown = GraphMath.historyDomain(range: range.seconds, end: end, recorded: span, fit: fitsRecording, record: FlightRecorder.span)
-        let step = FlightRecorder.bucket(for: shown.upperBound.timeIntervalSince(shown.lowerBound))
-        let loaded = (try? await recorder.points(from: shown.lowerBound, to: shown.upperBound, bucket: step)) ?? []
-        let seconds = (try? await recorder.recordedSeconds(from: start, to: end)) ?? 0
-        let sessions = (try? await recorder.sessions()) ?? []
-        let happened = (try? await recorder.events(from: shown.lowerBound, to: shown.upperBound)) ?? []
-        // The range changed or a file opened meanwhile: this load is stale.
-        guard !Task.isCancelled, model.samplingDemand.hasVisibleWindow else { return }
-        if events != happened { events = happened }
-        recorded = seconds
-        earliest = first
-        recordedSpan = span
-        startsLate = span.map { GraphMath.recordingStartsLate(range: range.seconds, end: end, recorded: $0) } ?? false
-        fileSize = recorder.fileSize
-        bucket = step
-        domain = shown
-        points = loaded
-        gaps = HistoryGap.gaps(in: loaded, bucket: step, within: shown, since: first)
-        player.points = loaded
-        store.update(sessions)
-        openLaunchComparison()
-        if let moment = store.connectionMoment {
-            store.connectionMoment = nil
-            connectionHistoryEnd = end
-            player.pause()
-            scrubber.hover(nil)
-            scrubber.pin(moment)
-            scrubber.selectedEvent = nil
-            scrubber.playhead = nil
+        do {
+            let first = try await recorder.earliest()
+            let span = try await recorder.recordedSpan(from: start, to: end)
+            let shown = GraphMath.historyDomain(range: range.seconds, end: end, recorded: span, fit: fitsRecording, record: FlightRecorder.span)
+            let step = FlightRecorder.bucket(for: shown.upperBound.timeIntervalSince(shown.lowerBound))
+            let loaded = try await recorder.points(from: shown.lowerBound, to: shown.upperBound, bucket: step)
+            let seconds = try await recorder.recordedSeconds(from: start, to: end)
+            let sessions = try await recorder.sessions()
+            let happened = try await recorder.events(from: shown.lowerBound, to: shown.upperBound)
+            // The range changed or a file opened meanwhile: this load is stale.
+            guard !Task.isCancelled, model.samplingDemand.hasVisibleWindow else { return }
+            loadError = nil
+            if events != happened { events = happened }
+            recorded = seconds
+            earliest = first
+            recordedSpan = span
+            startsLate = span.map { GraphMath.recordingStartsLate(range: range.seconds, end: end, recorded: $0) } ?? false
+            fileSize = recorder.fileSize
+            bucket = step
+            domain = shown
+            points = loaded
+            gaps = HistoryGap.gaps(in: loaded, bucket: step, within: shown, since: first)
+            player.points = loaded
+            store.update(sessions)
+            openLaunchComparison()
+            if let moment = store.connectionMoment {
+                store.connectionMoment = nil
+                connectionHistoryEnd = end
+                player.pause()
+                scrubber.hover(nil)
+                scrubber.pin(moment)
+                scrubber.selectedEvent = nil
+                scrubber.playhead = nil
+            }
+            // A pinned moment or playhead that has slid out of the range goes back to the latest.
+            if let pinned = scrubber.pinned, !domain.contains(pinned) { scrubber.pinned = nil }
+            if let playhead = scrubber.playhead, !domain.contains(playhead) { player.stop(scrubber) }
+            if let picked = scrubber.session, !sessions.contains(picked) { scrubber.session = nil }
+            if let gap = scrubber.selectedGap, !gaps.contains(gap) { scrubber.selectedGap = nil }
+        } catch {
+            guard !Task.isCancelled else { return }
+            loadError = error.localizedDescription
         }
-        // A pinned moment or playhead that has slid out of the range goes back to the latest.
-        if let pinned = scrubber.pinned, !domain.contains(pinned) { scrubber.pinned = nil }
-        if let playhead = scrubber.playhead, !domain.contains(playhead) { player.stop(scrubber) }
-        if let picked = scrubber.session, !sessions.contains(picked) { scrubber.session = nil }
-        if let gap = scrubber.selectedGap, !gaps.contains(gap) { scrubber.selectedGap = nil }
     }
 }

@@ -13,6 +13,7 @@ final class SamplingDemandStore {
     var visibilityChanged: (() -> Void)?
 
     var hasVisibleWindow: Bool { visibility.isVisible(windowDemand: demand.contains(.window)) }
+    var hasLiveConsumer: Bool { hasVisibleWindow || demand.contains(.companion) }
     var displayIsAwake: Bool { !visibility.displayAsleep && !visibility.screenLocked }
 
     init() {
@@ -38,29 +39,34 @@ final class SamplingDemandStore {
         observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                let previous = self.hasVisibleWindow
+                let previousVisible = self.hasVisibleWindow
+                let previousLive = self.hasLiveConsumer
                 change(&self.visibility)
-                self.notifyVisibility(after: previous)
+                self.notifyVisibility(previousVisible: previousVisible, previousLive: previousLive)
             }
         })
     }
 
     func contains(_ source: SamplingDemand.Source) -> Bool { demand.contains(source) }
     func add(_ source: SamplingDemand.Source) {
-        let previous = hasVisibleWindow
+        let previousVisible = hasVisibleWindow
+        let previousLive = hasLiveConsumer
         demand.add(source)
-        notifyVisibility(after: previous)
+        notifyVisibility(previousVisible: previousVisible, previousLive: previousLive)
     }
 
     func remove(_ source: SamplingDemand.Source) {
-        let previous = hasVisibleWindow
+        let previousVisible = hasVisibleWindow
+        let previousLive = hasLiveConsumer
         demand.remove(source)
-        notifyVisibility(after: previous)
+        notifyVisibility(previousVisible: previousVisible, previousLive: previousLive)
     }
 
-    private func notifyVisibility(after previous: Bool) {
-        guard previous != hasVisibleWindow else { return }
-        if hasVisibleWindow {
+    private func notifyVisibility(previousVisible: Bool, previousLive: Bool) {
+        let visibleChanged = previousVisible != hasVisibleWindow
+        let liveChanged = previousLive != hasLiveConsumer
+        guard visibleChanged || liveChanged else { return }
+        if visibleChanged, hasVisibleWindow {
             let pending = waiters.values
             waiters = [:]
             for waiter in pending { waiter.resume() }
