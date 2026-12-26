@@ -42,8 +42,21 @@ struct InstrumentInkTests {
         var inks = InstrumentInk.inks(dark: dark, tint: tint)
         #expect(inks.lit == base.lit || tint != .color)
         #expect(inks.lamp == inks.lit)
+        #expect(inks.warn == base.warn || tint == .amber || tint == .red)
+        inks.warn = base.warn
         (inks.lit, inks.mid, inks.low, inks.off, inks.lamp) = (base.lit, base.mid, base.low, base.off, base.lamp)
         #expect(inks == base)
+    }
+
+    /// Attention has to look unlike a reading under every tint: amber cells
+    /// and an orange warning are 0.05 apart, shades of one light.
+    @Test(arguments: all)
+    func attentionStandsApartFromTheReadings(dark: Bool, tint: RetroDisplay.Tint) {
+        let inks = InstrumentInk.inks(dark: dark, tint: tint)
+        for cell in [inks.lit, inks.mid] {
+            #expect(OKLab.distance(inks.warn, cell) >= 0.12)
+        }
+        #expect(OKLab.distance(inks.warn, inks.lit) >= 0.19)
     }
 
     @Test func nightIsLitInTheTintItself() {

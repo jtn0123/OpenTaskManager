@@ -537,7 +537,8 @@ The incident sheet queries only on a window change, never on a timer or tick.
   keeps each view's count balanced across repeated visibility notices. A demand
   view releases
   its count when removed, scrolled out, minimized or occluded. The Overview's
-  Power region, Performance's Thermals rail row or chip, and the Thermals
+  verdict, whose sentence can give the hottest reading, and its Power panel,
+  Performance's Thermals rail row or chip, and the Thermals
   detail need sensors each tick; otherwise `SensorMonitor` reads every 5 s.
   Processes, its inspector and Users need `ps`'s CPU and memory walk each
   tick; otherwise it runs every 5 s after two initial reads establish CPU
@@ -785,14 +786,14 @@ The incident sheet queries only on a window change, never on a timer or tick.
   `InstrumentFigure`, `InstrumentWordsView`, `CoreMeters`, `MemoryMeter`,
   `MemoryKeyMark`, `StorageCells`, `InstrumentTrace`) are AppKit views on
   `InstrumentLayerView`. Dots and cells are bitmaps drawn once per size, ink and
-  scale; a sample moves only the shape layers that mask them, with actions
+  scale, the lattice's one row repeated by `CellRows`; a sample moves only the shape layers that mask them, with actions
   off. Their representables' updates do nothing without a new sample or a changed
   `InstrumentLook`, which `ContentView` sets once at its root with `.instrumentLook()`
   (and on the live badge: toolbar items don't inherit it).
   Figures and words share `GlyphCache` with `AnimatedNumber` (a panel figure is
   `PanelFigure`). None is an accessibility element: the page speaks for each region.
   Their maths and inks are OTMKit's Instrument/.
-- `AppModel.cpuLeaders` holds the busiest app of each tick beside `cpuTotal`, one
+- `AppModel.cpuLeaders` holds the busiest app of each tick beside `cpuHistory`, one
   entry per tick, nil where processes weren't read (hidden ticks replayed on
   resume), and is cleared wherever the system graphs restart. It isn't observed.
 - The Overview (`OverviewView`) is one sheet of glass in the window's plate:
@@ -802,7 +803,9 @@ The incident sheet queries only on a window change, never on a timer or tick.
   memory and sets the four resources two by two. Everything is placed in points
   (`View.place` in `GlassParts`), so a reading changes no size: names give way
   (`GlassLeader`), figures don't, and spare height becomes rows of the CPU's
-  lattice. The page body reads no sample; each panel reads the model itself, and
+  lattice, which also gives up as many as eight where that saves scrolling the
+  page (`latticeRows`). One volume has a line to itself; more stand in the
+  resources' columns, the last adding up those past the fourth (`StorageBand`). The page body reads no sample; each panel reads the model itself, and
   `OverviewReadings` works out who leads each resource once per sample
   (`UsageLeaders` holds places steady). Names go by averages, figures are the
   latest; one shown at its average during a lull says "lately". Each region is one button and one
@@ -810,7 +813,11 @@ The incident sheet queries only on a window change, never on a timer or tick.
   (`-openPressureDetails YES`), a resource its Performance page through
   `AppModel.requestedResource`, storage the Storage page. Several disks or links
   are added up and the caption says so; a missing reading is "—" with a short
-  line, its place kept. Orange (`InstrumentInk.warn`) is for attention alone.
+  line, its place kept. Orange (`InstrumentInk.warn`) is for attention alone; an amber
+  or red tint, whose readings it would pass for, has red or yellow in its place.
+- Never call `ProcessInfo.hostName` or `Host.current()`: they ask DNS for this
+  Mac's own name, and at launch that held the main thread for 35 s on a network
+  that didn't answer. `HostName` in OTMKit reads the Mac's configuration.
 - The sidebar (`Sidebar`) and toolbar (`PlateToolbar`) share the plate. The
   sidebar is still a native `List`, so keys, type-select and VoiceOver work;
   only the drawing of its selection is replaced (`SidebarTable` turns the table's
@@ -944,7 +951,8 @@ locked or the window is on another Space.
 In debug builds `-overviewFixture easy|tight|busy|bare` fills the graphs with two
 minutes of made-up readings (`OverviewFixture` in OTMKit: a quiet Mac, memory
 pressure, a busy CPU with long names, and a Mac with no sensors, GPU, battery or
-network) and never starts sampling. It saves nothing: no History, captures,
+network) and never starts sampling. `-overviewFixtureVolumes 3` has that many
+volumes mounted, up to six. It saves nothing: no History, captures,
 connections, schedules or figures in Settings, and no mini monitor, Dock graph or
 status feed. Only the window title says the readings are made up. The readings are
 there at launch even with the screen locked, though `screencapture` can still fail then. `-assumeVisible YES` (debug builds

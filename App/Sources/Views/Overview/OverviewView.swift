@@ -41,14 +41,13 @@ struct OverviewView: View {
 
     private func glass(_ size: CGSize) -> some View {
         let full = InstrumentPageLayout(width: size.width, scale: scale)
-        let scrolls = height(full, rows: LatticeColumns.standardRows) > size.height
+        let scrolls = height(full, rows: rows(full, in: size)) > size.height
         // A scroll bar that's always shown takes its width from the glass.
         let bar = scrolls && NSScroller.preferredScrollerStyle == .legacy
             ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
         let layout = bar > 0 ? InstrumentPageLayout(width: size.width - bar, scale: scale) : full
-        let rows = layout.latticeRows(spare: size.height - height(layout, rows: LatticeColumns.standardRows))
         return ScrollView {
-            bands(layout, rows: rows)
+            bands(layout, rows: rows(layout, in: size))
                 .padding(.leading, InstrumentPageLayout.leading)
                 .frame(width: layout.width, alignment: .leading)
         }
@@ -80,6 +79,10 @@ struct OverviewView: View {
                 .ruled(layout.contentWidth)
                 .onGeometryChange(for: Double.self) { $0.size.height } action: { storageHeight = $0 }
         }
+    }
+
+    private func rows(_ layout: InstrumentPageLayout, in size: CGSize) -> Int {
+        layout.latticeRows(spare: size.height - height(layout, rows: LatticeColumns.standardRows))
     }
 
     private func height(_ layout: InstrumentPageLayout, rows: Int) -> Double {

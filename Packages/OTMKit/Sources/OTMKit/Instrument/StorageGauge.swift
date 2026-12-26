@@ -37,10 +37,14 @@ public struct StorageGauge: Equatable, Sendable {
         public var text: String { used + free + total }
 
         public init(_ volume: VolumeInfo) {
+            self.init(used: volume.usedBytes, available: volume.availableBytes, total: volume.totalBytes)
+        }
+
+        public init(used: UInt64, available: UInt64, total: UInt64) {
             func size(_ bytes: UInt64) -> String { Format.compactBytes(Double(bytes), trimsWhole: true) }
-            used = "\(size(volume.usedBytes)) used, "
-            free = "\(size(volume.availableBytes)) free"
-            total = " of \(size(volume.totalBytes))"
+            self.used = "\(size(used)) used, "
+            free = "\(size(available)) free"
+            self.total = " of \(size(total))"
         }
     }
 }

@@ -132,7 +132,7 @@ struct SystemPressureDetails: View {
             LabeledContent("GPU", value: snapshot.gpus.compactMap(\.deviceUtilization).max().map { Format.percent($0) } ?? "Not reported")
             LabeledContent("Swap allocated", value: Format.bytes(snapshot.memory.swapUsed))
             LabeledContent("Swap moving now", value: Format.bytesPerSecond(snapshot.memory.swapInRate + snapshot.memory.swapOutRate))
-            Text("High CPU: at least 85% across all cores. One busy core: at least 95% when whole CPU is below 85%. "
+            Text("High CPU: at least 85% across all cores. Busy cores: at least 95% each when whole CPU is below 85%. "
                  + "High GPU: at least 90% on a reporting GPU. Memory warning/critical and thermal serious/critical come from macOS.")
                 .font(.explanation).foregroundStyle(.secondaryText)
         }
@@ -162,7 +162,8 @@ private extension SystemPressureReport.Finding {
         case .thermal: "Thermal pressure: \(state ?? "unknown")"
         case .memory: "Memory pressure: \(state ?? "unknown")"
         case .cpu: "CPU busy: \(Format.percent(fraction ?? 0))"
-        case .busyCore: "One core busy: \(Format.percent(fraction ?? 0))"
+        case .busyCore: (cores ?? 1) > 1 ? "\(cores ?? 1) cores busy: \(Format.percent(SystemPressureReport.busyCore)) or more"
+            : "One core busy: \(Format.percent(fraction ?? 0))"
         case .gpu: "GPU busy: \(Format.percent(fraction ?? 0))"
         }
     }

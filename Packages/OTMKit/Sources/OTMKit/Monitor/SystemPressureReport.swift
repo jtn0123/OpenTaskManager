@@ -13,6 +13,8 @@ public struct SystemPressureReport: Sendable, Equatable {
         /// A fraction for CPU/GPU, or the named macOS state for pressure.
         public let fraction: Double?
         public let state: String?
+        /// For a busy core, how many were at `busyCore` or over, one at least.
+        public var cores: Int?
         public var id: Resource { resource }
     }
 
@@ -22,20 +24,26 @@ public struct SystemPressureReport: Sendable, Equatable {
         public var interval: TimeInterval
         public var cpu: Double
         public var busiestCore: Double?
+        /// How many cores are at `busyCore` or over. The busiest counts whatever this says.
+        public var busyCores: Int
         public var memory: MemoryPressure
         public var thermal: ThermalState
         public var gpu: Double?
 
-        public init(interval: TimeInterval, cpu: Double, busiestCore: Double? = nil,
+        public init(interval: TimeInterval, cpu: Double, busiestCore: Double? = nil, busyCores: Int = 1,
                     memory: MemoryPressure = .normal, thermal: ThermalState = .nominal, gpu: Double? = nil) {
             self.interval = interval
             self.cpu = cpu
             self.busiestCore = busiestCore
+            self.busyCores = busyCores
             self.memory = memory
             self.thermal = thermal
             self.gpu = gpu
         }
     }
+
+    /// The load at which one core counts as busy.
+    public static let busyCore = 0.95
 
     public let isMeasuring: Bool
     public let findings: [Finding]
@@ -54,8 +62,8 @@ public struct SystemPressureReport: Sendable, Equatable {
         if !isMeasuring {
             if Self.validFraction(reading.cpu), reading.cpu >= 0.85 {
                 found.append(Finding(resource: .cpu, fraction: reading.cpu, state: nil))
-            } else if let core = reading.busiestCore, Self.validFraction(core), core >= 0.95 {
-                found.append(Finding(resource: .busyCore, fraction: core, state: nil))
+            } else if let core = reading.busiestCore, Self.validFraction(core), core >= Self.busyCore {
+                found.append(Finding(resource: .busyCore, fraction: core, state: nil, cores: max(reading.busyCores, 1)))
             }
             if let gpu = reading.gpu, Self.validFraction(gpu), gpu >= 0.9 {
                 found.append(Finding(resource: .gpu, fraction: gpu, state: nil))
@@ -65,8 +73,9 @@ public struct SystemPressureReport: Sendable, Equatable {
     }
 
     public init(_ snapshot: SystemSnapshot) {
+        let cores = snapshot.cpu.coreUsage.filter(Self.validFraction)
         self.init(Reading(interval: snapshot.interval, cpu: snapshot.cpu.usage,
-                          busiestCore: snapshot.cpu.coreUsage.filter(Self.validFraction).max(),
+                          busiestCore: cores.max(), busyCores: cores.count { $0 >= Self.busyCore },
                           memory: snapshot.memory.pressure, thermal: snapshot.power.thermalState,
                           gpu: snapshot.gpus.compactMap(\.deviceUtilization).filter(Self.validFraction).max()))
     }

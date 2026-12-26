@@ -20,6 +20,7 @@ public struct InstrumentPageLayout: Equatable, Sendable {
     static let pitches = 4.0...7.5
     static let widthInDots = 191.0
     static let mostRows = 52
+    static let leastRows = 28
 
     public let width: Double
     public let scale: Double
@@ -76,9 +77,14 @@ public struct InstrumentPageLayout: Equatable, Sendable {
 
     /// The history's rows when the window is `spare` points taller than the
     /// page: spare height goes to more dots, up to a limit, and the rest of
-    /// it is left as glass.
+    /// it is left as glass. A page a little too tall (`spare` under 0) takes
+    /// rows away where that saves scrolling it, and otherwise none.
     public func latticeRows(spare: Double) -> Int {
-        guard spare.isFinite, spare > 0 else { return LatticeColumns.standardRows }
+        guard spare.isFinite else { return LatticeColumns.standardRows }
+        if spare < 0 {
+            let rows = LatticeColumns.standardRows - Int(min(-spare / pitch, 1000).rounded(.up))
+            return rows >= Self.leastRows ? rows : LatticeColumns.standardRows
+        }
         return min(LatticeColumns.standardRows + Int(min(spare / pitch, 1000)), Self.mostRows)
     }
 

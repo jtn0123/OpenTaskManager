@@ -14,6 +14,8 @@ struct InstrumentVerdictTests {
         #expect(InstrumentVerdict(report(thermal: .serious)).words == "RUNNING HOT")
         #expect(InstrumentVerdict(report(cpu: 0.9)).words == "CPU BUSY")
         #expect(InstrumentVerdict(report(core: 0.98)).words == "ONE CORE BUSY")
+        let several = SystemPressureReport(.init(interval: 1, cpu: 0.4, busiestCore: 1, busyCores: 5))
+        #expect(InstrumentVerdict(several).words == "CORES BUSY")
         #expect(InstrumentVerdict(report(gpu: 0.95)).words == "GPU BUSY")
         #expect(InstrumentVerdict(report(thermal: .fair)).words == "RUNNING EASY", "fair is not a finding")
     }
@@ -47,7 +49,8 @@ struct InstrumentVerdictTests {
     }
 
     @Test func everyVerdictCanBeSpelledInDots() {
-        let words = SystemPressureReport.Resource.allCases.map(InstrumentVerdict.words(for:)) + ["RUNNING EASY", "MEASURING", "PAUSED"]
+        let words = SystemPressureReport.Resource.allCases.map { InstrumentVerdict.words(for: $0) }
+            + ["CORES BUSY", "RUNNING EASY", "MEASURING", "PAUSED"]
         for word in words {
             for letter in word where letter != " " {
                 #expect(ReadoutGlyphs.titleDots(for: letter)?.count == 7)
@@ -97,6 +100,39 @@ struct SteadyVerdictTests {
         var steady = SteadyVerdict()
         steady.update(InstrumentVerdict(nil), at: 0)
         #expect(steady.update(verdict(cpu: 0.95), at: 1).words == "CPU BUSY")
+    }
+
+    /// A load hovering between two findings has needed attention all along.
+    @Test func findingsThatTakeTurnsStillLast() {
+        var steady = SteadyVerdict()
+        func core(_ cores: Int = 1) -> InstrumentVerdict {
+            InstrumentVerdict(SystemPressureReport(.init(interval: 1, cpu: 0.6, busiestCore: 1, busyCores: cores)))
+        }
+        steady.update(verdict(), at: 0)
+        #expect(steady.update(verdict(cpu: 0.9), at: 1).words == "RUNNING EASY")
+        #expect(steady.update(core(), at: 2).words == "RUNNING EASY")
+        #expect(steady.update(verdict(cpu: 0.9), at: 3).words == "RUNNING EASY")
+        #expect(steady.update(core(), at: 4).words == "ONE CORE BUSY")
+        // Once one shows, taking turns doesn't make the words flicker.
+        for time in stride(from: 5.0, to: 15, by: 2) {
+            #expect(steady.update(core(3), at: time).words == "ONE CORE BUSY")
+            #expect(steady.update(core(), at: time + 1).words == "ONE CORE BUSY")
+        }
+        // Two others in turn, and never the one shown, replace it.
+        #expect(steady.update(core(3), at: 15).words == "ONE CORE BUSY")
+        #expect(steady.update(verdict(cpu: 0.9), at: 16).words == "ONE CORE BUSY")
+        #expect(steady.update(core(3), at: 18).words == "CORES BUSY")
+    }
+
+    /// One easy second in a long busy spell doesn't end it, nor start a change of words over.
+    @Test func eachChangeIsTimedOnItsOwn() {
+        var steady = SteadyVerdict()
+        steady.update(verdict(cpu: 0.9), at: 0)
+        #expect(steady.update(verdict(), at: 1).words == "CPU BUSY")
+        let gpu = InstrumentVerdict(SystemPressureReport(.init(interval: 1, cpu: 0.1, gpu: 0.95)))
+        #expect(steady.update(gpu, at: 2).words == "CPU BUSY")
+        #expect(steady.update(verdict(), at: 3).words == "CPU BUSY", "easy for a second at a time")
+        #expect(steady.update(gpu, at: 4).words == "GPU BUSY", "the CPU hasn't been busy for three")
     }
 
     /// The figures in a finding move while its words stay.
@@ -173,6 +209,12 @@ struct VerdictSentenceTests {
         // Nobody to name, but the page mustn't call every app idle beside a busy core.
         let nobody = sentence(reading, .init(cpuScale: Self.share, cpuUsage: 0.12))
         #expect(nobody.headline == "One core is at 98%, the whole CPU at 12%." && nobody.detail == nil && nobody.subject == nil)
+    }
+
+    @Test func severalBusyCoresAreCounted() {
+        let reading = SystemPressureReport.Reading(interval: 1, cpu: 0.31, busiestCore: 1, busyCores: 4)
+        let busy = sentence(reading, .init(cpuScale: Self.share, cpu: Self.leaders, cpuUsage: 0.31))
+        #expect(busy.detail == "4 cores are at 95% or more, the whole CPU at 31%.")
     }
 
     @Test func aBusyCPUNobodyAccountsForGivesItsLoad() {

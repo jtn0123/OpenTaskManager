@@ -40,9 +40,10 @@ struct ResourceRegions: View {
     }
 }
 
-private extension AppModel {
-    /// "Last 2 min", or as long as that many samples take at the update speed.
-    var tracedSpan: String { "Last " + Format.timeSpan(Double(LatticeColumns.samples) * samplingInterval) }
+extension AppModel {
+    /// "2 min" of traces, history and core peaks, or as long as that many
+    /// samples take at the update speed.
+    var tracedSpan: String { Format.timeSpan(Double(LatticeColumns.samples) * samplingInterval) }
 }
 
 private extension OverviewReadings {
@@ -86,7 +87,7 @@ private struct GPUPanel: View {
                     "Peak " + (peak.map { Format.percent($0) } ?? "—")],
             leader: GlassLeader(leader: readings.gpu, figure: figure, absence: absence, width: width),
             trace: InstrumentTrace(sample: snapshot?.uptime ?? 0, values: history?.values ?? [], top: top),
-            caption: gpu != nil && busy == nil ? Unavailable.gpuUtilization : model.tracedSpan,
+            caption: gpu != nil && busy == nil ? Unavailable.gpuUtilization : "Last \(model.tracedSpan)",
             scale: history == nil ? "" : TraceScale.share.caption(top: top),
             spoken: "GPU, " + (busy.map { "\(Format.percent($0)) busy" } ?? "load not reported")
                 + (readings.gpu.map { ", \($0.name) using the most at \(figure)" } ?? ". \(absence)")
@@ -132,14 +133,18 @@ private struct PowerPanel: View {
         let figure = Self.watts(readings.power?.value ?? 0)
         ResourcePanel(
             name: "Power", width: width,
-            facts: [power.map { "Thermal \($0.thermalState.rawValue)" } ?? "", "Hottest \(hottest ?? "—")", "Fans \(fan.map(Self.speed) ?? "—")"],
+            facts: InstrumentWords.powerFacts(thermal: power?.thermalState, hottest: hottest, fans: fan.map(Self.speed), battery: power?.battery) {
+                Self.fact($0).width + Self.nameRoom <= width
+            },
             leader: GlassLeader(leader: readings.power, figure: figure, absence: absence, width: width),
             trace: InstrumentTrace(sample: snapshot?.uptime ?? 0, values: history, top: top),
-            caption: snapshot != nil && watts == nil ? "Power not reported" : model.tracedSpan,
+            caption: snapshot != nil && watts == nil ? "Power not reported"
+                : power != nil && history.isEmpty ? "History not kept" : "Last \(model.tracedSpan)",
             scale: history.isEmpty ? "" : TraceScale.watts.caption(top: top),
             spoken: "Power, " + (watts.map(Format.watts) ?? "not reported")
                 + (readings.power.map { ", \($0.name) using the most at an estimated \(figure)" } ?? ". \(absence)")
                 + (power.map { ". Thermal state \($0.thermalState.rawValue)" } ?? "") + (hottest.map { ", hottest \($0)" } ?? "")
+                + (power?.battery.map { ", " + InstrumentWords.spokenBattery($0) } ?? "")
         ) {
             InstrumentFigure(value: watts, pitch: ResourcePanel<EmptyView>.pitch(width)) { Format.fixed($0, $0 >= 99.95 ? 0 : 1) + " W" }
         }
@@ -147,6 +152,12 @@ private struct PowerPanel: View {
 
     /// As coarse as the figure above it, and milliwatts under one.
     private static func watts(_ value: Double) -> String { value < 1 ? Format.watts(value) : Format.fixed(value, 1) + " W" }
+
+    /// The panel's name and the least gap after it, beside the first fact.
+    private static let nameRoom = 48.0
+
+    /// A fact as `ResourcePanel` sets it, to measure.
+    private static func fact(_ text: String) -> InstrumentCaption { InstrumentCaption(text, ink: InstrumentInk.night.ink2) }
 
     private static func speed(_ rpm: Double) -> String { rpm < 1 ? "off" : Format.rpm(rpm) }
 }

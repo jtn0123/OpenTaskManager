@@ -25,7 +25,7 @@ public struct InstrumentVerdict: Sendable, Equatable {
         if isPaused {
             self.init(words: "PAUSED", tone: .quiet, finding: nil)
         } else if let finding = report?.findings.first {
-            self.init(words: Self.words(for: finding.resource), tone: .attention, finding: finding)
+            self.init(words: Self.words(for: finding.resource, cores: finding.cores ?? 1), tone: .attention, finding: finding)
         } else if report?.isMeasuring != false {
             self.init(words: "MEASURING", tone: .quiet, finding: nil)
         } else {
@@ -39,12 +39,12 @@ public struct InstrumentVerdict: Sendable, Equatable {
         self.finding = finding
     }
 
-    static func words(for resource: SystemPressureReport.Resource) -> String {
+    static func words(for resource: SystemPressureReport.Resource, cores: Int = 1) -> String {
         switch resource {
         case .thermal: "RUNNING HOT"
         case .memory: "MEMORY TIGHT"
         case .cpu: "CPU BUSY"
-        case .busyCore: "ONE CORE BUSY"
+        case .busyCore: cores > 1 ? "CORES BUSY" : "ONE CORE BUSY"
         case .gpu: "GPU BUSY"
         }
     }
@@ -62,11 +62,17 @@ public struct InstrumentVerdict: Sendable, Equatable {
 /// The verdict as it's shown: one busy second doesn't turn the page's largest
 /// words orange and back. A busy CPU, core or GPU has to last, as does its
 /// end; memory and thermal pressure, which macOS already settles, show at once.
+///
+/// What has to last is the change of tone, not one set of words: a load that
+/// hovers between "CPU BUSY" and "ONE CORE BUSY" has been a finding all along.
 public struct SteadyVerdict: Sendable, Equatable {
     public static let hold: TimeInterval = 3
 
     public private(set) var shown: InstrumentVerdict?
-    private var next: (words: String, since: TimeInterval)?
+    /// Since when every sample has disagreed with what's shown: on whether
+    /// there's a finding at all, and on its words.
+    private var toneSince: TimeInterval?
+    private var wordsSince: TimeInterval?
 
     public init() {}
 
@@ -74,23 +80,22 @@ public struct SteadyVerdict: Sendable, Equatable {
     @discardableResult
     public mutating func update(_ verdict: InstrumentVerdict, at time: TimeInterval) -> InstrumentVerdict {
         guard let shown, shown.words != verdict.words, shown.tone != .quiet, verdict.tone != .quiet, !Self.isNamedState(verdict) else {
-            next = nil
-            shown = verdict
-            return verdict
+            return show(verdict)
         }
-        let since = next?.words == verdict.words ? next?.since ?? time : time
-        next = (verdict.words, since)
-        guard time - since >= Self.hold else { return shown }
-        next = nil
-        self.shown = verdict
+        let isSameTone = shown.tone == verdict.tone
+        wordsSince = wordsSince ?? time
+        toneSince = isSameTone ? nil : toneSince ?? time
+        guard let since = isSameTone ? wordsSince : toneSince, time - since >= Self.hold else { return shown }
+        return show(verdict)
+    }
+
+    private mutating func show(_ verdict: InstrumentVerdict) -> InstrumentVerdict {
+        (toneSince, wordsSince) = (nil, nil)
+        shown = verdict
         return verdict
     }
 
     private static func isNamedState(_ verdict: InstrumentVerdict) -> Bool {
         verdict.finding?.resource == .thermal || verdict.finding?.resource == .memory
-    }
-
-    public static func == (left: SteadyVerdict, right: SteadyVerdict) -> Bool {
-        left.shown == right.shown && left.next?.words == right.next?.words && left.next?.since == right.next?.since
     }
 }

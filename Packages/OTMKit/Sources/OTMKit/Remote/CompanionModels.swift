@@ -105,6 +105,14 @@ public struct CompanionHealth: Sendable, Codable, Equatable {
             )
         case .busyCore:
             let pct = clampedPercent((finding.fraction ?? 0) * 100)
+            if let cores = finding.cores, cores > 1 {
+                return CompanionFinding(
+                    resource: "busyCore",
+                    title: "\(cores) cores saturated (\(pct)%)",
+                    detail: "\(cores) CPU cores are running at \(clampedPercent(SystemPressureReport.busyCore * 100))% or more.",
+                    severity: .warning
+                )
+            }
             return CompanionFinding(
                 resource: "busyCore",
                 title: "Single core saturated (\(pct)%)",

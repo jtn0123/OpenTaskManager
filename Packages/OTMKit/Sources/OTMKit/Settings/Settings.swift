@@ -8,9 +8,6 @@ public enum Settings {
     public static let showAppsInspector = SettingKey<Bool, Bool>(
         "showAppsInspector", default: true, meaning: "Whether the Apps inspector is enabled."
     )
-    public static let overviewShowsCores = SettingKey<Bool, Bool>(
-        "overviewShowsCores", default: false, meaning: "Whether the earlier Overview showed a graph per core; nothing reads it now."
-    )
     public static let cpuGraphScale = SettingKey<CPUGraphScale, String>(
         "cpuGraphScale", default: .auto, meaning: "Shared scale for CPU graphs."
     )
@@ -304,7 +301,6 @@ public enum Settings {
     public static let all: [SettingDescriptor] = [
         appsFilter.descriptor,
         showAppsInspector.descriptor,
-        overviewShowsCores.descriptor,
         cpuGraphScale.descriptor,
         gpuTimeGraphScale.descriptor,
         startupFilter.descriptor,

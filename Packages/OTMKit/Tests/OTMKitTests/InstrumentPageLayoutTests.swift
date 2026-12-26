@@ -55,6 +55,17 @@ struct InstrumentPageLayoutTests {
         #expect(layout.latticeRows(spare: 5_000) == 52)
     }
 
+    /// Rows go only where that saves scrolling, and never past where the history stops reading as one.
+    @Test func aPageALittleTooTallGivesUpRows() {
+        let layout = InstrumentPageLayout(width: 1_052)
+        #expect(layout.latticeRows(spare: -1) == 35)
+        #expect(layout.latticeRows(spare: -28) == 30)
+        #expect(layout.latticeRows(spare: -44) == InstrumentPageLayout.leastRows)
+        #expect(layout.latticeRows(spare: -44.5) == 36 && layout.latticeRows(spare: -5_000) == 36)
+        #expect(Double(InstrumentPageLayout.leastRows - HeroGlyphs.rows) * layout.pitch + 16 >= 12 + 48,
+                "the figure still clears the two lines over it")
+    }
+
     /// A view measured before it has a size.
     @Test func noWidthIsSafe() {
         let layout = InstrumentPageLayout(width: 0)
@@ -87,6 +98,35 @@ struct InstrumentWordsTests {
         #expect(InstrumentWords.memoryPressure(memory(.warning)) == "Pressure high, 3.9 GB left")
         #expect(InstrumentWords.memoryPressure(memory(.critical)) == "Pressure critical, 3.9 GB left")
         #expect(InstrumentWords.memoryPressure(memory(.critical, used: 50)) == "Pressure critical, 0 B left")
+    }
+
+    private func battery(_ percent: Int, charging: Bool = false, pluggedIn: Bool = false) -> BatterySample {
+        BatterySample(percent: percent, isCharging: charging, isPluggedIn: pluggedIn || charging, isFullyCharged: false, cycleCount: nil,
+                      health: nil, temperatureCelsius: nil, minutesRemaining: nil, voltage: nil, amperage: nil)
+    }
+
+    @Test func powersFactsGiveTheBatteryAPlace() {
+        func facts(_ battery: BatterySample?, thermal: ThermalState? = .nominal, fans: String? = "1,620 rpm", room: Int) -> [String] {
+            InstrumentWords.powerFacts(thermal: thermal, hottest: "54.2 °C", fans: fans, battery: battery) { $0.count <= room }
+        }
+        #expect(facts(nil, room: 0) == ["Thermal nominal", "Hottest 54.2 °C", "Fans 1,620 rpm"])
+        #expect(facts(nil, thermal: nil, fans: nil, room: 0) == ["", "Hottest 54.2 °C", "Fans —"])
+        #expect(facts(battery(82), room: 40) == ["Battery 82%, thermal nominal", "Hottest 54.2 °C", "Fans 1,620 rpm"])
+        #expect(facts(battery(82, charging: true), room: 10) == ["Thermal nominal", "Hottest 54.2 °C", "Charging 82%"])
+        // A laptop without fans has the line free.
+        #expect(facts(battery(80, pluggedIn: true), fans: nil, room: 40) == ["Thermal nominal", "Hottest 54.2 °C", "Plugged in 80%"])
+        #expect(facts(battery(100, pluggedIn: true), room: 10)[2] == "Battery full")
+        #expect(facts(battery(82), thermal: nil, room: 40) == ["", "Hottest 54.2 °C", "Battery 82%"])
+        #expect(InstrumentWords.spokenBattery(battery(82)) == "battery 82 percent, on battery power")
+        #expect(InstrumentWords.spokenBattery(battery(82, charging: true)) == "battery 82 percent, charging")
+        #expect(InstrumentWords.spokenBattery(battery(100, pluggedIn: true)) == "battery 100 percent, plugged in")
+    }
+
+    /// A name at the history's edge is never cut inside a word.
+    @Test(arguments: [("Xcode", "Xcode"), ("Safari Web Content", "Safari"), ("swift-frontend", "top app"), ("Example Professional", "Example"),
+                      ("Studio (Beta)", "Studio"), ("My Longer Name", "top app"), ("Go", "Go"), ("", "top app")])
+    func aNameThatDoesNotFitTakesAWholeShorterForm(name: String, label: String) {
+        #expect(InstrumentWords.endLabel(name) { !$0.isEmpty && $0.count <= 7 } == label)
     }
 
     @Test func theCPUIsSpokenInOneBreath() {

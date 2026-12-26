@@ -130,6 +130,19 @@ struct UsageLeadersTests {
         #expect(leaders.latest { _ in nil } == leaders.entries)
     }
 
+    /// Two level apps in the lesser places never put the first on its average,
+    /// which would then differ from the history's label beside it.
+    @Test func levelLesserAppsLeaveTheFirstAsRead() {
+        var leaders = leaders()
+        leaders.update(usage(["a": 30, "b": 5.1, "c": 5.06]), at: 0)
+        leaders.update(usage(["a": 30, "b": 5.1, "c": 5.25]), at: 1)
+        #expect(leaders.entries.map(\.id) == ["a", "b", "c"])
+        let averages = leaders.entries.map(\.value)
+        #expect(averages[1] < averages[2], "level, so they keep their places")
+        let latest = ["a": 9.0, "b": 0, "c": 5]
+        #expect(leaders.latest { latest[$0] }.map(\.value) == [9, averages[1], averages[2]])
+    }
+
     /// The least worth naming is the same load whichever scale is picked.
     @Test func cpuLeadersFollowTheScale() {
         let whole = UsageLeaders<String>.cpu(CPUScale(relativeToSystem: true, logicalCores: 18))

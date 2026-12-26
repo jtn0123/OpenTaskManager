@@ -237,7 +237,7 @@ public struct CompanionTLSIdentity: @unchecked Sendable {
 
     private static func buildSANList(hostNames: [String], ipAddresses: [String]) -> String {
         var dnsNames = ["localhost"]
-        let localHost = ProcessInfo.processInfo.hostName
+        let localHost = HostName.network()
         if !localHost.isEmpty { dnsNames.append(localHost) }
         dnsNames.append(contentsOf: hostNames)
 
@@ -252,7 +252,7 @@ public struct CompanionTLSIdentity: @unchecked Sendable {
 
 public enum CompanionAddressPicker {
     /// Picks the best reachable LAN address from sampled network interfaces (prefers Wi-Fi/Ethernet IPv4).
-    public static func preferredHosts(from interfaces: [NetworkInterfaceSample], hostName: String = ProcessInfo.processInfo.hostName) -> [String] {
+    public static func preferredHosts(from interfaces: [NetworkInterfaceSample], hostName: String = HostName.network()) -> [String] {
         var candidates: [String] = []
         let ranked = interfaces
             .filter { $0.isUp && $0.kind != .loopback }

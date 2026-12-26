@@ -7,10 +7,11 @@ import SwiftUI
 /// its scale at the right, the time under it and a note on its one real
 /// peak. It steps a column a sample.
 ///
-/// The dots are three bitmaps made once per size and ink: all the unlit
-/// ones, and all the dim and all the bright, which show only through the
-/// rectangles `LatticeColumns` gives. So a sample costs two short paths and
-/// whichever labels changed, and nothing is drawn between samples.
+/// The dots are three bitmaps of one row, repeated up the lattice and made
+/// once per size and ink: all the unlit ones, and all the dim and all the
+/// bright, which show only through the rectangles `LatticeColumns` gives. So
+/// a sample costs two short paths and whichever labels changed, and nothing
+/// is drawn between samples.
 struct CPUHistoryLattice: NSViewRepresentable {
     /// The app whose dots are the bright ones.
     struct Leader {
@@ -80,9 +81,9 @@ final class CPUHistoryView: InstrumentLayerView {
     private var labels: EndLabels?
     private var noteSide: PeakNotePlacement.Side?
 
-    private let ghosts = StillLayer.plain()
-    private let rest = StillLayer.plain()
-    private let bright = StillLayer.plain()
+    private let ghosts = CellRows()
+    private let rest = CellRows()
+    private let bright = CellRows()
     private let restMask = StillLayer.shape()
     private let brightMask = StillLayer.shape()
     /// Plain glass over the unlit dots the note stands on.
@@ -94,10 +95,10 @@ final class CPUHistoryView: InstrumentLayerView {
     private let timeLabels = (start: InstrumentLabel(), collected: InstrumentLabel(), middle: InstrumentLabel(), now: InstrumentLabel())
 
     override var parts: [CALayer] {
-        rest.mask = restMask
-        bright.mask = brightMask
+        rest.layer.mask = restMask
+        bright.layer.mask = brightMask
         noteLine.fillColor = nil
-        return [ghosts, rest, bright, clearing, noteLine, note.layer,
+        return [ghosts.layer, rest.layer, bright.layer, clearing, noteLine, note.layer,
                 scaleLabels.top.layer, scaleLabels.middle.layer, scaleLabels.bottom.layer, liveLabels.total.layer, liveLabels.leader.layer,
                 timeLabels.start.layer, timeLabels.collected.layer, timeLabels.middle.layer, timeLabels.now.layer]
     }
@@ -129,7 +130,7 @@ final class CPUHistoryView: InstrumentLayerView {
             self.cells = cells
             makeBitmaps()
         }
-        for layer in [ghosts, rest, bright, clearing, noteLine] where layer.frame != lattice { layer.frame = lattice }
+        for layer in [ghosts.layer, rest.layer, bright.layer, clearing, noteLine] where layer.frame != lattice { layer.frame = lattice }
         restMask.path = Self.path(columns.restRects)
         brightMask.path = Self.path(columns.leaderRects)
         placeScale(content)
@@ -145,13 +146,15 @@ final class CPUHistoryView: InstrumentLayerView {
 
     private func makeBitmaps() {
         let ink = look.ink
-        func dots(_ diameter: Double, _ color: CGColor, shade: CGColor? = nil) -> CGImage? {
-            InstrumentBitmap.dots(columns: columns.columns, rows: columns.rows, pitch: pitch,
-                                  like: .init(diameter: diameter, color: color, shade: shade), scale: scale)
+        let row = CGSize(width: CGFloat(columns.columns) * pitch, height: pitch)
+        func fill(_ cells: CellRows, _ diameter: Double, _ color: CGColor, shade: CGColor? = nil) {
+            let dots = InstrumentBitmap.dots(columns: columns.columns, pitch: pitch,
+                                             like: .init(diameter: diameter, color: color, shade: shade), scale: scale)
+            cells.show(dots, rows: columns.rows, size: row)
         }
-        ghosts.contents = dots(InstrumentDots.off, ink.off.cgColor)
-        rest.contents = dots(InstrumentDots.mid, ink.mid.cgColor, shade: ink.shade?.cgColor)
-        bright.contents = dots(InstrumentDots.lit, ink.lit.cgColor, shade: ink.shade?.cgColor)
+        fill(ghosts, InstrumentDots.off, ink.off.cgColor)
+        fill(rest, InstrumentDots.mid, ink.mid.cgColor, shade: ink.shade?.cgColor)
+        fill(bright, InstrumentDots.lit, ink.lit.cgColor, shade: ink.shade?.cgColor)
         clearing.fillColor = ink.glass.cgColor
         noteLine.strokeColor = ink.ink2.cgColor
         noteLine.lineWidth = hairline(1)
@@ -168,9 +171,12 @@ final class CPUHistoryView: InstrumentLayerView {
         let ink = look.ink
         let middle = LatticeAxis.middle(top: content.top)
         let total = content.total.last
-        // The leader's own figure waits for a reading of the whole to stand under.
-        let leader = total == nil ? nil : content.leader.flatMap { leader in
-            leader.history?.last.map { (name: leader.name, share: $0.cpuPercent / 100 / Double(max(leader.cores, 1))) }
+        // The leader's own figure waits for a reading of the whole to stand under, and
+        // can't pass it: read at another instant, an app's can come out higher.
+        let leader = total.flatMap { total in
+            content.leader.flatMap { leader in
+                leader.history?.last.map { (name: leader.name, share: min($0.cpuPercent / 100 / Double(max(leader.cores, 1)), total)) }
+            }
         }
         // A live figure is level with the middle of the last dot it lights.
         func lit(_ share: Double) -> Double { level(share, content) + content.pitch / 2 }
@@ -182,15 +188,22 @@ final class CPUHistoryView: InstrumentLayerView {
             label.show(centre == nil ? nil : caption, scale: scale)
             if let centre { label.place(x: x, centre: centre, in: self) }
         }
-        func live(_ share: Double, _ rest: String) -> InstrumentCaption {
-            InstrumentCaption([.init(text: Format.percent(share), ink: ink.ink, weight: .semibold), .init(text: " " + rest, ink: ink.ink)],
-                              limit: content.labelWidth)
+        func live(_ figure: String, _ rest: String) -> InstrumentCaption {
+            InstrumentCaption([.init(text: figure, ink: ink.ink, weight: .semibold), .init(text: " " + rest, ink: ink.ink)])
+        }
+        /// Beside two digits at least, so the name doesn't change with the figure's length.
+        func named(_ name: String, _ share: Double) -> String {
+            let widest = share < 0.995 ? "00%" : "100%"
+            // A label may stand in the margin, but not over the glass's edge.
+            let room = content.labelWidth + InstrumentPageLayout.trailing - 2
+            let label = InstrumentWords.endLabel(name) { live(widest, $0).width <= room }
+            return live(widest, label).width <= room ? label : "top"
         }
         put(scaleLabels.top, InstrumentCaption(CPUGraphScale.axisLabel(content.top), ink: ink.ink2), at: places.top)
         put(scaleLabels.middle, InstrumentCaption(CPUGraphScale.axisLabel(middle), ink: ink.ink2), at: places.middle)
         put(scaleLabels.bottom, InstrumentCaption("0%", ink: ink.ink2), at: places.bottom)
-        put(liveLabels.total, total.map { live($0, "in all") }, at: places.total)
-        put(liveLabels.leader, leader.map { live($0.share, $0.name) }, at: places.leader)
+        put(liveLabels.total, total.map { live(Format.percent($0), "in all") }, at: places.total)
+        put(liveLabels.leader, leader.map { live(Format.percent($0.share), named($0.name, $0.share)) }, at: places.leader)
     }
 
     private func placeTimes(_ content: CPUHistoryLattice) {
@@ -217,13 +230,14 @@ final class CPUHistoryView: InstrumentLayerView {
         let captions = wordings.map {
             InstrumentCaption([.init(text: $0.figure, ink: ink.ink, size: 13, weight: .semibold), .init(text: $0.rest, ink: ink.ink, size: 13)])
         }
-        let widths = captions.map { Double(InstrumentType.line($0, scale: scale)?.size.width ?? .infinity) }
+        let widths = captions.map { Double($0.width) }
         let place = peak.flatMap { peak in
             PeakNotePlacement.place(peak: columns.columns - 1 - peak.ago, on: .init(lit: columns.total, rows: columns.rows, pitch: pitch),
                                     widths: widths, lineHeight: Self.lineHeight, previous: noteSide)
         }
         noteSide = place?.side
-        note.show(place.map { captions[$0.wording] }, scale: scale)
+        // "56 s ago" is a new line every sample.
+        note.show(place.map { captions[$0.wording] }, scale: scale, keeping: false)
         noteLine.isHidden = place == nil
         clearing.isHidden = place == nil
         guard let place, let peak else { return }

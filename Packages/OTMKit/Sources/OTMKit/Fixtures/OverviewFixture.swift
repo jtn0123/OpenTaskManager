@@ -26,8 +26,9 @@ public struct OverviewFixture: Sendable {
     /// The newest reading of traffic by app.
     public let network: [ProcessNetworkRate]
 
+    /// `volumes` counts how many to have mounted, instead of the kind's own.
     /// `bundlePath` finds an installed app to lend a made-up one its icon.
-    public init(_ kind: Kind, now: Date, bundlePath: (String) -> String? = { _ in nil }) {
+    public init(_ kind: Kind, now: Date, volumes count: Int? = nil, bundlePath: (String) -> String? = { _ in nil }) {
         self.kind = kind
         let isBare = kind == .bare
         topology = isBare ? Self.virtualTopology : Self.topology
@@ -37,12 +38,13 @@ public struct OverviewFixture: Sendable {
         let paths = Dictionary(uniqueKeysWithValues: apps.map { ($0.pid, bundlePath($0.name).map { "\($0)/Contents/MacOS/App" }) })
         let first = isBare ? OverviewFixtureTraces.samples - 40 : 0
         let topology = topology
+        let volumes = count.map { Array(Self.manyVolumes.prefix(max($0, 0))) } ?? Self.volumes(kind)
         snapshots = (first..<OverviewFixtureTraces.samples).map { index in
             let moment = Moment(kind: kind, index: index, traces: traces, cores: topology.logicalCores)
             let ago = Double(OverviewFixtureTraces.samples - 1 - index)
             return SystemSnapshot(
                 timestamp: now.addingTimeInterval(-ago), interval: 1, uptime: Self.uptime - ago,
-                cpu: moment.cpu, memory: moment.memory, disks: moment.disks, volumes: Self.volumes(kind),
+                cpu: moment.cpu, memory: moment.memory, disks: moment.disks, volumes: volumes,
                 network: [moment.link], gpus: [moment.gpu], power: moment.power,
                 processes: apps.map { moment.process($0, path: paths[$0.pid] ?? nil) }
             )
@@ -78,13 +80,25 @@ public struct OverviewFixture: Sendable {
         fans: [.init(id: 0, rpm: 1620, minimumRPM: 1400, maximumRPM: 6500)]
     )
 
+    private static func volume(_ name: String, at mount: String, used: Double, total: Double, disk: String,
+                               isInternal: Bool = true) -> VolumeInfo {
+        VolumeInfo(name: name, mountPoint: mount, fileSystem: "apfs", totalBytes: bytes(total), availableBytes: bytes(total - used),
+                   freeBytes: bytes((total - used) * 0.9), isInternal: isInternal, isRemovable: !isInternal, isRoot: mount == "/",
+                   physicalDisk: disk)
+    }
+
+    /// For a page with several: roomy, long-named, low on space, and more than have a column each.
+    private static let manyVolumes = [
+        volume("Macintosh HD", at: "/", used: 588, total: 1000, disk: "disk0"),
+        volume("Photography Archive 2019–2026", at: "/Volumes/Archive", used: 2900, total: 4000, disk: "disk4", isInternal: false),
+        volume("Backup", at: "/Volumes/Backup", used: 1890, total: 2000, disk: "disk5", isInternal: false),
+        volume("Scratch", at: "/Volumes/Scratch", used: 60, total: 500, disk: "disk6", isInternal: false),
+        volume("Installers", at: "/Volumes/Installers", used: 121, total: 128, disk: "disk7", isInternal: false),
+        volume("Media", at: "/Volumes/Media", used: 5200, total: 8000, disk: "disk8", isInternal: false),
+    ]
+
     private static func volumes(_ kind: Kind) -> [VolumeInfo] {
-        func volume(_ name: String, at mount: String, used: Double, total: Double, disk: String, isInternal: Bool = true) -> VolumeInfo {
-            VolumeInfo(name: name, mountPoint: mount, fileSystem: "apfs", totalBytes: bytes(total), availableBytes: bytes(total - used),
-                       freeBytes: bytes((total - used) * 0.9), isInternal: isInternal, isRemovable: !isInternal, isRoot: mount == "/",
-                       physicalDisk: disk)
-        }
-        return switch kind {
+        switch kind {
         case .easy, .tight: [volume("Macintosh HD", at: "/", used: 588, total: 1000, disk: "disk0")]
         case .bare: [volume("Macintosh HD", at: "/", used: 31, total: 64, disk: "disk0")]
         case .busy: [volume("Macintosh HD", at: "/", used: 953, total: 1000, disk: "disk0"),

@@ -72,6 +72,7 @@ enum StillLayer {
         "contents": NSNull(), "position": NSNull(), "bounds": NSNull(), "hidden": NSNull(), "contentsScale": NSNull(),
         "path": NSNull(), "fillColor": NSNull(), "strokeColor": NSNull(), "backgroundColor": NSNull(), "opacity": NSNull(),
         "sublayers": NSNull(), "mask": NSNull(), "lineWidth": NSNull(), "onOrderIn": NSNull(), "onOrderOut": NSNull(),
+        "instanceCount": NSNull(), "instanceTransform": NSNull(),
     ]
 
     static func plain() -> CALayer {
@@ -84,6 +85,26 @@ enum StillLayer {
         let layer = CAShapeLayer()
         layer.actions = actions
         return layer
+    }
+}
+
+/// Rows of cells all alike: one row's bitmap repeated up the layer, so its
+/// memory doesn't grow with the rows.
+@MainActor
+struct CellRows {
+    let layer = CAReplicatorLayer()
+    private let row = StillLayer.plain()
+
+    init() {
+        layer.actions = StillLayer.actions
+        layer.addSublayer(row)
+    }
+
+    func show(_ image: CGImage?, rows: Int, size: CGSize) {
+        row.contents = image
+        row.frame = CGRect(origin: .zero, size: size)
+        layer.instanceCount = rows
+        layer.instanceTransform = CATransform3DMakeTranslation(0, size.height, 0)
     }
 }
 
@@ -107,9 +128,9 @@ enum InstrumentBitmap {
         var shade: CGColor?
     }
 
-    /// A lattice of `columns` by `rows` dots, all lit alike: one cell drawn
-    /// and tiled, as the pitch is whole pixels.
-    static func dots(columns: Int, rows: Int, pitch: CGFloat, like look: Dot, scale: CGFloat) -> CGImage? {
+    /// A row of `columns` dots, all lit alike: one cell drawn and tiled, as
+    /// the pitch is whole pixels.
+    static func dots(columns: Int, pitch: CGFloat, like look: Dot, scale: CGFloat) -> CGImage? {
         let cell = image(size: CGSize(width: pitch, height: pitch), scale: scale) { context in
             if let shade = look.shade {
                 let offset = InstrumentDots.shadeOffset
@@ -120,7 +141,7 @@ enum InstrumentBitmap {
             context.fillEllipse(in: dot(x: pitch / 2, y: pitch / 2, diameter: pitch * look.diameter))
         }
         guard let cell else { return nil }
-        let size = CGSize(width: pitch * CGFloat(columns), height: pitch * CGFloat(rows))
+        let size = CGSize(width: pitch * CGFloat(columns), height: pitch)
         return image(size: size, scale: scale) { context in
             context.interpolationQuality = .none
             context.clip(to: CGRect(origin: .zero, size: size))

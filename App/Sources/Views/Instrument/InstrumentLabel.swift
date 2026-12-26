@@ -23,6 +23,9 @@ struct InstrumentCaption: Hashable {
         self.init([Run(text: text, ink: ink, size: size)])
     }
 
+    /// How wide it is set, without drawing it.
+    var width: CGFloat { min(string.size().width.rounded(.up), limit?.rounded(.down) ?? .infinity) }
+
     fileprivate var string: NSAttributedString {
         let result = NSMutableAttributedString()
         let paragraph = NSMutableParagraphStyle()
@@ -36,8 +39,8 @@ struct InstrumentCaption: Hashable {
     }
 }
 
-/// A caption's bitmap, typeset once: a label that says what it said, or
-/// says again what it said lately, costs nothing.
+/// A caption's bitmap. One that comes round again (a share, a load, an axis
+/// label) is kept, so a label that says what it said lately costs nothing.
 @MainActor
 enum InstrumentType {
     struct Line {
@@ -50,13 +53,23 @@ enum InstrumentType {
         let scale: CGFloat
     }
 
-    private static var lines: [Key: Line] = [:]
+    /// Figures come and go, so the bitmaps are in two halves: what's asked for
+    /// moves to `recent`, and when that's full the rest is let go.
+    private static let half = 160
+    private static var recent: [Key: Line] = [:]
+    private static var older: [Key: Line] = [:]
 
     static func line(_ caption: InstrumentCaption, scale: CGFloat) -> Line? {
         let key = Key(caption: caption, scale: scale)
-        if let line = lines[key] { return line }
-        // Figures come and go; starting over keeps the cache to recent ones.
-        if lines.count >= 1_000 { lines.removeAll(keepingCapacity: true) }
+        if let line = recent[key] { return line }
+        guard let line = older[key] ?? draw(caption, scale: scale) else { return nil }
+        if recent.count >= half { (older, recent) = (recent, [:]) }
+        recent[key] = line
+        return line
+    }
+
+    /// Sets a caption afresh and keeps nothing.
+    static func draw(_ caption: InstrumentCaption, scale: CGFloat) -> Line? {
         let string = caption.string
         let whole = string.size()
         let size = CGSize(width: min(whole.width.rounded(.up), caption.limit?.rounded(.down) ?? .infinity), height: whole.height.rounded(.up))
@@ -66,10 +79,7 @@ enum InstrumentType {
             string.draw(with: CGRect(origin: .zero, size: size), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
             NSGraphicsContext.restoreGraphicsState()
         }
-        guard let image else { return nil }
-        let line = Line(image: image, size: size)
-        lines[key] = line
-        return line
+        return image.map { Line(image: $0, size: size) }
     }
 }
 
@@ -82,14 +92,16 @@ final class InstrumentLabel {
     private var shown: (caption: InstrumentCaption, scale: CGFloat)?
     private(set) var size = CGSize.zero
 
-    /// Shows `caption`, or nothing, measuring it for `place`.
-    func show(_ caption: InstrumentCaption?, scale: CGFloat) {
+    /// Shows `caption`, or nothing, measuring it for `place`. One that won't
+    /// be said again (a time ago) isn't `keeping` its bitmap for the next time.
+    func show(_ caption: InstrumentCaption?, scale: CGFloat, keeping: Bool = true) {
         guard let caption else {
             layer.isHidden = true
             return
         }
         layer.isHidden = false
-        guard shown?.caption != caption || shown?.scale != scale, let line = InstrumentType.line(caption, scale: scale) else { return }
+        guard shown?.caption != caption || shown?.scale != scale,
+              let line = keeping ? InstrumentType.line(caption, scale: scale) : InstrumentType.draw(caption, scale: scale) else { return }
         shown = (caption, scale)
         size = line.size
         layer.contents = line.image

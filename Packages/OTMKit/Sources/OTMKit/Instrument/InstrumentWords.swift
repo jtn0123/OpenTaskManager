@@ -13,6 +13,40 @@ public enum InstrumentWords {
         cores == 1 ? "Share of the one core" : "Share of all \(cores) cores"
     }
 
+    /// Power's facts, the first beside its name and two beside its figure. A
+    /// Mac with a battery has its charge among them: beside the thermal state
+    /// where the two of them fit, and otherwise in place of the fans.
+    public static func powerFacts(thermal: ThermalState?, hottest: String?, fans: String?, battery: BatterySample?,
+                                  fits: (String) -> Bool) -> [String] {
+        let state = thermal.map { "Thermal \($0.rawValue)" } ?? "", hottest = "Hottest \(hottest ?? "—")"
+        guard let battery else { return [state, hottest, "Fans \(fans ?? "—")"] }
+        let charge = battery.isPluggedIn && battery.percent >= 100 ? "Battery full"
+            : "\(battery.isCharging ? "Charging" : battery.isPluggedIn ? "Plugged in" : "Battery") \(battery.percent)%"
+        let both = "\(charge), \(state.lowercased())"
+        guard let fans, thermal != nil, fits(both) else { return [state, hottest, charge] }
+        return [both, hottest, "Fans \(fans)"]
+    }
+
+    /// "battery 82 percent, charging".
+    public static func spokenBattery(_ battery: BatterySample) -> String {
+        "battery \(battery.percent) percent, " + (battery.isCharging ? "charging" : battery.isPluggedIn ? "plugged in" : "on battery power")
+    }
+
+    /// An app's name after its share at the history's edge, where there's room
+    /// for a word or two: whole, or its first words that fit, never cut inside
+    /// one, and "top app" when none does.
+    public static func endLabel(_ name: String, fits: (String) -> Bool) -> String {
+        let words = name.split(separator: " ")
+        for count in stride(from: words.count, to: 0, by: -1) {
+            let part = words.prefix(count).joined(separator: " ")
+            let label = count == words.count ? part : part.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+            // A letter or two of a longer name ("A", "My") says nothing.
+            if count < words.count, label.count < 3 { break }
+            if fits(label) { return label }
+        }
+        return "top app"
+    }
+
     /// The label over the memory meter: "Pressure normal", or how much is
     /// left once macOS says it's short.
     public static func memoryPressure(_ memory: MemorySample) -> String {

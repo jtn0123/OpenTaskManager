@@ -62,12 +62,15 @@ public struct UsageLeaders<ID: Hashable & Sendable>: Sendable {
 
     /// The names with what each uses `now`, so they agree with the whole they're
     /// a part of. Where that would rank them differently, or read as nothing,
-    /// the lesser names keep the averages they're named by, and then all do.
+    /// the lesser names keep the averages they're named by. Those may stand a
+    /// `step` out of order, being level, so only the first is held above the
+    /// rest: it keeps its average too just when that would no longer be so.
     public func latest(_ now: (ID) -> Double?) -> [Entry] {
         let read = entries.map { Entry(id: $0.id, value: now($0.id) ?? 0) }
-        return [read, Array(read.prefix(1) + entries.dropFirst())].first { figures in
-            figures.allSatisfy { $0.value >= floor / 2 } && zip(figures, figures.dropFirst()).allSatisfy { $0.value >= $1.value }
-        } ?? entries
+        if read.allSatisfy({ $0.value >= floor / 2 }), zip(read, read.dropFirst()).allSatisfy({ $0.value >= $1.value }) { return read }
+        let rest = entries.dropFirst()
+        guard let first = read.first, first.value >= floor / 2, rest.allSatisfy({ first.value >= $0.value }) else { return entries }
+        return [first] + rest
     }
 
     /// Forgets everything, as after a pause or sleep.

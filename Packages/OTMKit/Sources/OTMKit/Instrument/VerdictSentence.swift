@@ -79,8 +79,8 @@ public struct VerdictSentence: Sendable, Equatable {
             let hottest = figures.hottestCelsius.map { ", the hottest reading \(Format.fixed($0, 0)) °C" } ?? ""
             self.init(Self.cpuHeadline(figures), fact: "\(state)\(hottest).")
         case (_, .busyCore):
-            let core = Format.percent(verdict.finding?.fraction ?? 1)
-            self.init(Self.cpuHeadline(figures), fact: "One core is at \(core), the whole CPU at \(Format.percent(figures.cpuUsage)).")
+            self.init(Self.cpuHeadline(figures),
+                      fact: "\(Self.busyCores(verdict.finding)), the whole CPU at \(Format.percent(figures.cpuUsage)).")
         case (_, .cpu):
             self.init(Self.cpuHeadline(figures) ?? "The CPU is at \(Format.percent(figures.cpuUsage)).", Self.others(figures),
                       figures.cpu.isEmpty ? nil : .cpu)
@@ -111,6 +111,14 @@ public struct VerdictSentence: Sendable, Equatable {
     /// CPU", or "252% of a core", as Activity Monitor counts.
     static func cpuShare(_ user: User, _ scale: CPUScale) -> String {
         share(scale.value(user.value)) + (scale.relativeToSystem ? " of the CPU" : " of a core")
+    }
+
+    /// "One core is at 98%", or "4 cores are at 95% or more".
+    private static func busyCores(_ finding: SystemPressureReport.Finding?) -> String {
+        if let cores = finding?.cores, cores > 1 {
+            return "\(cores) cores are at \(Format.percent(SystemPressureReport.busyCore)) or more"
+        }
+        return "One core is at \(Format.percent(finding?.fraction ?? 1))"
     }
 
     private static func cpuHeadline(_ figures: Figures) -> String? {

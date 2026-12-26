@@ -24,16 +24,17 @@ struct CPURegion: View {
     var body: some View {
         GlassRegion(width: layout.contentWidth, height: Self.height(layout, rows: rows), help: "Open CPU in Performance", action: open) {
             ZStack(alignment: .topLeading) {
-                CPUFigures(layout: layout, readings: readings).place(0, 12)
+                CPUFigures(layout: layout, readings: readings, isShort: isShort).place(0, 12)
                 CPUFigure(pitch: layout.figurePitch).place(figureX, figureY)
                 CPULattice(layout: layout, readings: readings, rows: rows)
                     .place(layout.historyStart - InstrumentPageLayout.leading, Self.latticeTop(layout))
             }
         }
-        .samplingDemand(.sensors)
     }
 
     private var figureX: Double { layout.isNarrow ? layout.contentWidth - Double(HeroGlyphs.columns) * layout.figurePitch : 0 }
+    /// A history that gave up rows brings the figure up under the second line.
+    private var isShort: Bool { !layout.isNarrow && figureY < 12 + 66 + 8 }
     /// Its foot is the history's, dot for dot, where they stand side by side.
     private var figureY: Double {
         layout.isNarrow ? 16 : Self.latticeTop(layout) + Double(rows - HeroGlyphs.rows) * layout.pitch
@@ -55,6 +56,8 @@ private struct CPUFigures: View {
     @Environment(\.instrumentLook) private var look
     var layout: InstrumentPageLayout
     var readings: OverviewReadings
+    /// Two lines instead of three.
+    var isShort: Bool
 
     var body: some View {
         let cpu = model.snapshot?.cpu
@@ -62,9 +65,12 @@ private struct CPUFigures: View {
         let scope = InstrumentWords.cpuScope(cores: model.topology.logicalCores)
         let leader = readings.cpu.first.map { VerdictSentence.User(name: $0.name, value: $0.value) }
         ZStack(alignment: .topLeading) {
-            Text("CPU").glassText(.system(size: 22, weight: .semibold), look.ink.ink)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("CPU").glassText(.system(size: 22, weight: .semibold), look.ink.ink)
+                if isShort { Text(scope).glassText(.tableText, look.ink.ink2) }
+            }
             Text(cpu.map(InstrumentWords.cpuParts) ?? "Not read yet").glassText(.tableText, look.ink.ink).monospacedDigit().place(0, 32)
-            Text(scope).glassText(.tableText, look.ink.ink2).place(0, 50)
+            if !isShort { Text(scope).glassText(.tableText, look.ink.ink2).place(0, 50) }
         }
         .fixedSize()
         .accessibilityElement(children: .ignore)

@@ -27,12 +27,12 @@ private struct CoresPanel: View {
             Text("Cores").glassText(.glassHeading, look.ink.ink).place(0, 12)
             HStack(spacing: 10) {
                 look.ink.mid.color.frame(width: 14, height: 1.5)
-                Text("Peak, last 2 min").glassText(.metadata, look.ink.ink2)
+                Text("Peak, last \(model.tracedSpan)").glassText(.metadata, look.ink.ink2)
             }
             .frame(width: width, alignment: .trailing)
             .place(0, 12)
             CoreMeters(sample: snapshot?.uptime ?? 0, groups: CoreMeterGroup.groups(model.topology), usage: usage,
-                       peaks: model.coreHistory.map { $0.peak(last: AppModel.shortGraphSpan) })
+                       peaks: model.coreHistory.map { $0.peak(last: LatticeColumns.samples) })
                 .frame(width: width, height: CoreMeters.height(segments: CoreMeter.standardSegments))
                 .place(0, 43)
         }

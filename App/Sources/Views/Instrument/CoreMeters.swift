@@ -135,7 +135,7 @@ final class CoreMetersView: InstrumentLayerView {
                 ticks.addRect(CGRect(x: cell.minX, y: snap(cell.midY - thickness / 2), width: cell.width, height: thickness))
             }
             guard grid.showsNumbers else { continue }
-            let text = usage.map { Format.fixed(min(max($0, 0), 1) * 100, 0) } ?? Unavailable.symbol
+            let text = usage.map { Format.fixed(min(max($0, 0), 1) * 100, 0) } ?? PanelFigures.unread
             numbers[index].show(InstrumentCaption(text, ink: look.ink.ink), scale: scale)
             numbers[index].place(x: meter.x + CGFloat(grid.meterWidth) / 2, centre: footLine + 13, anchor: .centre, in: self)
         }

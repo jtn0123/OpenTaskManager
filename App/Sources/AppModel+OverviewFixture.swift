@@ -6,10 +6,12 @@ import OTMKit
 /// its design. They go through the same ingestion as real ones, once, at
 /// launch. The sampler never runs, and the run saves nothing: no history,
 /// captures or schedules (`recordsNothing`), and no figures in Settings.
+/// `-overviewFixtureVolumes 3` mounts that many volumes instead of its own.
 extension AppModel {
     #if DEBUG
     private static let overviewFixture = LaunchArgument.string("overviewFixture").flatMap(OverviewFixture.Kind.init)
-        .map { OverviewFixture($0, now: Date(), bundlePath: fixtureBundle) }
+        .map { OverviewFixture($0, now: Date(), volumes: fixtureVolumes, bundlePath: fixtureBundle) }
+    private static let fixtureVolumes = LaunchArgument.string("overviewFixtureVolumes").flatMap(Int.init)
 
     static var usesOverviewFixture: Bool { overviewFixture != nil }
     static var fixtureTopology: CPUTopology? { overviewFixture?.topology }
@@ -37,7 +39,9 @@ extension AppModel {
         case "Example Cloud Storage Synchronisation Helper": ["/System/Applications/Photos.app"]
         default: []
         }
+        // Safari is a link into the system volume, and a link's icon wears an alias's arrow.
         return candidates.first(where: FileManager.default.fileExists(atPath:))
+            .map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
     }
     #else
     static var usesOverviewFixture: Bool { false }

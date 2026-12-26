@@ -7,7 +7,6 @@ struct SettingsTests {
     private let legacyDefaults: [String: SettingDefault] = [
         "appsFilter": .string("All"),
         "showAppsInspector": .bool(true),
-        "overviewShowsCores": .bool(false),
         "gpuTimeGraphScale": .string("auto"),
         "cpuGraphScale": .string("auto"),
         "startupFilter": .string("All"),

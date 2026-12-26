@@ -4,7 +4,8 @@ import Foundation
 /// and toolbar): a fluorescent tube behind smoked glass by night, a
 /// reflective LCD by day. Data and maths only; the app draws with it.
 ///
-/// Orange (`warn`) means attention and nothing else, in every tint.
+/// `warn` means attention and nothing else: orange, except where a tint lights
+/// the panel in so near a colour that orange would pass for a reading.
 public struct InstrumentInk: Sendable, Hashable {
     public typealias RGB = ColorContrast.RGB
 
@@ -25,7 +26,7 @@ public struct InstrumentInk: Sendable, Hashable {
     public var mid: RGB
     public var low: RGB
     public var off: RGB
-    /// Attention only.
+    /// Attention only, and never near `lit`.
     public var warn: RGB
     /// What a lit dot drops on the reflector behind it, offset and never
     /// blurred. Nil by night: a tube lights itself.
@@ -74,10 +75,19 @@ public struct InstrumentInk: Sendable, Hashable {
 
     /// The inks for an appearance under a retro tint. `.color` is the
     /// panel's own; one colour re-lights the cells in that colour alone,
-    /// with type, glass, plate and `warn` as they were.
+    /// with type, glass and plate as they were, and `warn` too unless it's
+    /// close to that colour.
     public static func inks(dark: Bool, tint: RetroDisplay.Tint = .color) -> InstrumentInk {
         let base = dark ? night : day
-        return tint.isMulticolor ? base : base.lit(in: tint.tone)
+        guard !tint.isMulticolor else { return base }
+        var inks = base.lit(in: tint.tone)
+        // Orange on amber or red is a shade of the readings. Red stands apart on the one and yellow on the other.
+        switch tint {
+        case .amber: inks.warn = RGB(dark ? 0xFF4B3E : 0xB0121B)
+        case .red: inks.warn = RGB(dark ? 0xFFD23F : 0x855800)
+        default: break
+        }
+        return inks
     }
 
     /// The inks for the Settings the retro display has. A tint is part of

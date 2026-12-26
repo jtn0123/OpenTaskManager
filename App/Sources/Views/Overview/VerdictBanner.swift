@@ -24,6 +24,8 @@ struct VerdictBanner: View {
         } content: {
             VerdictLines(layout: layout, readings: readings)
         }
+        // For the hottest reading in its sentence, whatever's scrolled out below.
+        .samplingDemand(.sensors)
         .sheet(isPresented: $showsDetails) { SystemPressureDetails().samplingDemand(.window) }
     }
 }

@@ -78,7 +78,6 @@ final class CompanionStore {
 
     func attach(to model: AppModel) {
         self.model = model
-        refreshAvailableHosts()
         let topology = model.topology
         Task { [weak self] in
             let loaded = await Task.detached(priority: .utility) { SystemInfoReader.read(topology: topology) }.value
@@ -138,6 +137,8 @@ final class CompanionStore {
         }
     }
 
+    /// Reads the addresses to pair by. Done when the server starts and when its
+    /// settings show, not at launch.
     func refreshAvailableHosts() {
         let interfaces = model?.snapshot?.network ?? []
         let hosts = CompanionAddressPicker.preferredHosts(from: interfaces)

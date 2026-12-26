@@ -1,3 +1,4 @@
+import Foundation
 @testable import OTMKit
 import Testing
 
@@ -17,6 +18,29 @@ struct SystemPressureReportTests {
         #expect(report.findings.map(\.resource) == [.busyCore])
         let allBusy = SystemPressureReport(.init(interval: 1, cpu: 0.9, busiestCore: 1))
         #expect(allBusy.findings.map(\.resource) == [.cpu])
+    }
+
+    @Test func busyCoresAreCounted() throws {
+        func cores(_ report: SystemPressureReport) -> Int? { report.findings.first?.cores }
+        #expect(cores(SystemPressureReport(.init(interval: 1, cpu: 0.3, busiestCore: 1, busyCores: 4))) == 4)
+        #expect(cores(SystemPressureReport(.init(interval: 1, cpu: 0.3, busiestCore: 1, busyCores: 0))) == 1, "the busiest is one")
+        #expect(cores(SystemPressureReport(.init(interval: 1, cpu: 0.9, busiestCore: 1, busyCores: 4))) == nil, "the CPU's own finding")
+    }
+
+    /// Counted from a sample's cores, and said the same way to a companion.
+    @Test func aSamplesBusyCoresAreCounted() throws {
+        let base = try #require(OverviewFixture(.easy, now: Date(timeIntervalSince1970: 1_800_100_000)).snapshots.last)
+        func snapshot(_ cores: [Double]) -> SystemSnapshot {
+            SystemSnapshot(timestamp: base.timestamp, interval: 1, uptime: base.uptime,
+                           cpu: CPUSample(usage: 0.4, user: 0.3, system: 0.1, coreUsage: cores, loadAverage: []), memory: base.memory,
+                           disks: [], volumes: [], network: [], gpus: [], power: base.power, processes: [])
+        }
+        let several = snapshot([1, 0.2, 0.95, 0.94, 0.97])
+        #expect(SystemPressureReport(several).findings.map(\.cores) == [3])
+        #expect(CompanionHealth.evaluate(snapshot: several, isPaused: false).headline == "3 cores saturated (100%)")
+        let one = snapshot([0.98, 0.2])
+        #expect(SystemPressureReport(one).findings.map(\.cores) == [1])
+        #expect(CompanionHealth.evaluate(snapshot: one, isPaused: false).headline == "Single core saturated (98%)")
     }
 
     @Test func firstSampleAndGapsKeepStatesButDoNotInterpretRates() {

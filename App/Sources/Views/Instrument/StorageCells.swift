@@ -2,18 +2,21 @@ import AppKit
 import OTMKit
 import SwiftUI
 
-/// A volume as a slim row of cells, lit as far as it's full, orange when
-/// it's low on space.
+/// A volume, or several added up, as a slim row of cells, lit as far as it's
+/// full, orange when it's low on space.
 struct StorageCells: NSViewRepresentable {
     static let height: CGFloat = 10
 
-    var volume: VolumeInfo
+    var used: UInt64
+    var total: UInt64
+    /// Orange, whatever share is used.
+    var isLow: Bool
     @Environment(\.instrumentLook) private var look
 
     func makeNSView(context: Context) -> StorageCellsView { StorageCellsView() }
 
     func updateNSView(_ view: StorageCellsView, context: Context) {
-        view.update(volume, look: look)
+        view.update(self, look: look)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: StorageCellsView, context: Context) -> CGSize? {
@@ -25,22 +28,23 @@ final class StorageCellsView: InstrumentLayerView {
     /// The gap's share of a cell's pitch.
     private static let gapShare: CGFloat = 0.314
 
-    private var volume: VolumeInfo?
-    private var gauge: StorageGauge?
+    private var content: StorageCells?
+    private var shown: (gauge: StorageGauge, isLow: Bool)?
     private let used = StillLayer.shape()
     private let free = StillLayer.shape()
 
     override var parts: [CALayer] { [free, used] }
 
-    func update(_ volume: VolumeInfo, look: InstrumentLook) {
-        self.volume = volume
-        updateLayers(look: look, changed: StorageGauge(volume, width: bounds.width) != gauge)
+    func update(_ new: StorageCells, look: InstrumentLook) {
+        content = new
+        let gauge = StorageGauge(used: new.used, total: new.total, width: bounds.width)
+        updateLayers(look: look, changed: shown.map { $0.gauge != gauge || $0.isLow != new.isLow } ?? true)
     }
 
     override func rebuild() {
-        guard let volume else { return }
-        let gauge = StorageGauge(volume, width: bounds.width)
-        self.gauge = gauge
+        guard let content else { return }
+        let gauge = StorageGauge(used: content.used, total: content.total, width: bounds.width)
+        shown = (gauge, content.isLow)
         let pitch = bounds.width / (CGFloat(gauge.cells) - Self.gapShare)
         let width = max((pitch * (1 - Self.gapShare) * scale).rounded(.down), 1) / scale
         let lit = CGMutablePath(), dark = CGMutablePath()
@@ -49,7 +53,7 @@ final class StorageCellsView: InstrumentLayerView {
         }
         used.path = lit
         free.path = dark
-        used.fillColor = (gauge.isLow ? look.ink.warn : look.ink.lit).cgColor
+        used.fillColor = (content.isLow ? look.ink.warn : look.ink.lit).cgColor
         free.fillColor = look.ink.off.cgColor
     }
 }

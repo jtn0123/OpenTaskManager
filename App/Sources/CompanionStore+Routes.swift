@@ -201,7 +201,7 @@ extension CompanionStore {
         }
         let snapshot = model.snapshot
         let payload = CompanionSystemSummary(
-            hostName: info.software.computerName ?? info.software.localHostName ?? ProcessInfo.processInfo.hostName,
+            hostName: info.software.computerName ?? info.software.localHostName ?? HostName.network(),
             modelName: info.hardware.marketingName ?? info.hardware.modelIdentifier,
             modelIdentifier: info.hardware.modelIdentifier,
             chipName: info.hardware.chip,
@@ -532,14 +532,14 @@ extension CompanionStore {
 
     private func hostInfo() -> HostInfo {
         if let info = cachedSystemInfo {
-            let host = info.software.computerName ?? info.software.localHostName ?? ProcessInfo.processInfo.hostName
+            let host = info.software.computerName ?? info.software.localHostName ?? HostName.network()
             let modelName = info.hardware.marketingName ?? info.hardware.modelIdentifier
             return HostInfo(hostName: host, modelName: modelName, osVersion: info.software.productVersion)
         }
         let version = ProcessInfo.processInfo.operatingSystemVersion
         let osString = "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
         return HostInfo(
-            hostName: Host.current().localizedName ?? ProcessInfo.processInfo.hostName,
+            hostName: HostName.computer(),
             modelName: model?.topology.brand ?? "Mac",
             osVersion: osString
         )

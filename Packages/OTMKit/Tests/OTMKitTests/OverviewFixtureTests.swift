@@ -70,6 +70,14 @@ struct OverviewFixtureTests {
         #expect(last.measuresProcessEnergy == false)
     }
 
+    @Test func asManyVolumesAsAskedFor() throws {
+        for count in 0...6 {
+            #expect(OverviewFixture(.easy, now: Self.now, volumes: count).snapshots.last?.volumes.count == count)
+        }
+        #expect(OverviewFixture(.easy, now: Self.now, volumes: -1).snapshots.last?.volumes.isEmpty == true)
+        #expect(OverviewFixture(.busy, now: Self.now).snapshots.last?.volumes.count == 2)
+    }
+
     /// The same on every run, so two captures differ only by what changed in the app.
     @Test func itNeverVaries() {
         let (one, two) = (OverviewFixtureTraces(), OverviewFixtureTraces())
