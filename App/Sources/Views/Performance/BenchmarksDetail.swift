@@ -288,29 +288,58 @@ private struct BenchmarkContextStrip: View {
     }
 }
 
-/// A family choice with its run count; the selected one has a firmer outline.
+/// A family choice with its run count: a recessed plate tab with a coloured
+/// lamp when selected on glass, or a tinted pill off glass.
 private struct SectionLink: View {
     let kind: BenchmarkKind
     let count: Int
     let selected: Bool
     let action: () -> Void
+    @Environment(\.instrumentLook) private var look
 
     var body: some View {
         let tint = BenchmarkLook.tint(kind)
+        let onGlass = GraphColors.shared.retro.isGlass
         Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: BenchmarkLook.symbol(kind)).foregroundStyle(tint)
-                Text(BenchmarkLook.shortTitle(kind)).fontWeight(.medium)
-                Text(count == 1 ? "1 run" : "\(count) runs").monospacedDigit().foregroundStyle(.secondaryText)
+            HStack(spacing: 6) {
+                if onGlass {
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(tint)
+                        .frame(width: 3, height: 11)
+                        .opacity(selected ? 1 : 0)
+                }
+                Image(systemName: BenchmarkLook.symbol(kind))
+                    .foregroundStyle(selected || !onGlass ? AnyShapeStyle(tint) : AnyShapeStyle(.secondaryText))
+                Text(BenchmarkLook.shortTitle(kind))
+                    .fontWeight(selected ? .semibold : .medium)
+                    .foregroundStyle(selected || !onGlass ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondaryText))
+                Text(count == 1 ? "1" : "\(count)")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondaryText)
             }
             .font(.callout)
             .lineLimit(1)
             .fixedSize()
-            .padding(.horizontal, 9)
-            .padding(.vertical, 3)
-            .background(tint.fillShade.opacity(selected ? 0.24 : 0.06), in: Capsule())
-            .overlay(Capsule().strokeBorder(tint.opacity(selected ? 0.8 : 0.3)))
-            .contentShape(Capsule())
+            .padding(.horizontal, onGlass ? 10 : 9)
+            .padding(.vertical, onGlass ? 5 : 3)
+            .background {
+                if onGlass {
+                    if selected {
+                        Recess()
+                    } else {
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(Color.primary.opacity(0.035))
+                    }
+                } else {
+                    Capsule().fill(tint.fillShade.opacity(selected ? 0.24 : 0.06))
+                }
+            }
+            .overlay {
+                if !onGlass {
+                    Capsule().strokeBorder(tint.opacity(selected ? 0.8 : 0.3))
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: onGlass ? 5 : 12))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])

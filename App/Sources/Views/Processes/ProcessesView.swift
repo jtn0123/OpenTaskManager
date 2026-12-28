@@ -53,6 +53,7 @@ struct ProcessesView: View {
                     widthKey: Settings.processInspectorWidth,
                     backTitle: "Processes"
                 ) {
+                    let onGlass = GraphColors.shared.retro.isGlass
                     ProcessOutlineView(
                         configuration: table,
                         selection: $selection,
@@ -69,10 +70,11 @@ struct ProcessesView: View {
                         followSelection: followsSelection,
                         onExpandedChange: { expandedRows = $0 }
                     )
+                    .modifier(ProcessGlassWrap(onGlass: onGlass))
                 } detail: {
                     inspector(group: selectedRowGroup(in: table?.nodes, snapshot: snapshot))
                 }
-                Divider()
+                PlateCut()
                 HStack(spacing: 0) {
                     StatusBar(snapshot: snapshot)
                     if followsSelection, let followed = selection.first, let proc = model.process(followed) {
@@ -449,7 +451,8 @@ struct ProcessesView: View {
             cpuScale: model.cpuScale,
             heatmap: heatmap,
             fastTierName: model.topology.tiers.first?.name ?? "P-core",
-            nameWidth: CGFloat(nameWidth)
+            nameWidth: CGFloat(nameWidth),
+            colorsRevision: GraphColors.shared.revision
         )
     }
 
@@ -485,19 +488,34 @@ extension ProcessViewMode {
     }
 }
 
+private struct ProcessGlassWrap: ViewModifier {
+    var onGlass: Bool
+
+    func body(content: Content) -> some View {
+        if onGlass {
+            content
+                .modifier(GlassEdge(radius: 8))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+        } else {
+            content
+        }
+    }
+}
+
 private struct StatusBar: View {
     var snapshot: SystemSnapshot
 
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 14) {
             Text("\(snapshot.processes.count) processes")
-            Text("CPU \(Format.percent(snapshot.cpu.usage))")
-            Text("Memory \(Format.percent(snapshot.memory.usedFraction))")
+            metric("CPU", Format.percent(snapshot.cpu.usage), color: Theme.cpu)
+            metric("Memory", Format.percent(snapshot.memory.usedFraction), color: Theme.memory)
             if let busy = snapshot.gpus.first?.deviceUtilization {
-                Text("GPU \(Format.percent(busy))")
+                metric("GPU", Format.percent(busy), color: Theme.gpu)
             }
             if let watts = snapshot.power.systemWatts {
-                Text("Power \(Format.watts(watts))")
+                metric("Power", Format.watts(watts), color: Theme.power)
             }
             Spacer()
             if snapshot.processes.contains(where: \.isRestricted) {
@@ -513,7 +531,14 @@ private struct StatusBar: View {
         .font(.subheadline)
         .monospacedDigit()
         .foregroundStyle(.secondaryText)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+    }
+
+    private func metric(_ label: String, _ value: String, color: Color) -> some View {
+        HStack(spacing: 4) {
+            Text(label)
+            Text(value).fontWeight(.medium).foregroundStyle(color)
+        }
     }
 }

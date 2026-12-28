@@ -74,14 +74,14 @@ struct InspectorSplit<Content: View, Detail: View>: View {
                 if covered {
                     VStack(spacing: 0) {
                         backBar
-                        Divider()
+                        PlateCut()
                         detail
                     }
                     .background { PlateFill() }
                 }
             }
             if let paneWidth, wantsInspector {
-                Divider()
+                PlateCut(isVertical: true)
                 detail
                     .frame(width: paneWidth)
                     .overlay(alignment: .leading) { resizeHandle }

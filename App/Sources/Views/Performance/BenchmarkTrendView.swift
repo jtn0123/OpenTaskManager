@@ -214,7 +214,8 @@ private struct TrendChart: View {
     }
 
     private var chart: some View {
-        Chart {
+        let onGlass = GraphColors.shared.retro.isGlass
+        return Chart {
             baselineMarks
             whiskerMarks
             lineMarks
@@ -224,12 +225,15 @@ private struct TrendChart: View {
         .chartYScale(domain: figure.domain)
         .chartXAxis {
             AxisMarks(values: trend.dates.indices.map(Double.init)) { _ in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.primary.opacity(0.06))
+                if !onGlass {
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.primary.opacity(0.06))
+                }
             }
         }
         .chartYAxis {
             AxisMarks(position: .leading, values: figure.ticks) { value in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.primary.opacity(0.10))
+                AxisGridLine(stroke: StrokeStyle(lineWidth: onGlass ? 1 : 0.5))
+                    .foregroundStyle(onGlass ? Color.primary.opacity(0.10) : Color.primary.opacity(0.10))
                 AxisValueLabel {
                     if let number = value.as(Double.self) {
                         Text(figure.tickLabel(number))
@@ -240,7 +244,7 @@ private struct TrendChart: View {
             }
         }
         .chartPlotStyle { plot in
-            plot.background(tint.opacity(0.04))
+            plot.background(onGlass ? Color.clear : tint.opacity(0.04))
         }
     }
 

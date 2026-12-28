@@ -288,7 +288,9 @@ struct SustainedChart: View, Equatable {
         .chartXAxis {
             AxisMarks(values: axis.timeTicks.filter { $0 <= seconds }) { value in
                 let time = value.as(Double.self) ?? 0
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.primary.opacity(0.06))
+                if !GraphColors.shared.retro.isGlass {
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.primary.opacity(0.06))
+                }
                 // The first label starts at the plot's edge, so it's never cut.
                 AxisValueLabel(anchor: time <= 0 ? .topLeading : .top) {
                     Text(CPUSustainedSummary.clock(time))
@@ -299,7 +301,8 @@ struct SustainedChart: View, Equatable {
         }
         .chartYAxis {
             AxisMarks(position: .leading, values: axis.ticks) { value in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.primary.opacity(0.10))
+                AxisGridLine(stroke: StrokeStyle(lineWidth: GraphColors.shared.retro.isGlass ? 1 : 0.5))
+                    .foregroundStyle(Color.primary.opacity(0.10))
                 AxisValueLabel {
                     if let number = value.as(Double.self) { Text(axis.label(number)) }
                 }
@@ -308,7 +311,7 @@ struct SustainedChart: View, Equatable {
             }
         }
         .chartPlotStyle { plot in
-            plot.background(tint.opacity(0.04))
+            plot.background(GraphColors.shared.retro.isGlass ? Color.clear : tint.opacity(0.04))
         }
         .frame(height: 110)
     }

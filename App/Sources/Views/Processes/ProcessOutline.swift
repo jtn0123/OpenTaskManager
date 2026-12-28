@@ -147,6 +147,29 @@ final class ProcessOutline: NSOutlineView {
         true
     }
 
+    static let glassBackground = NSColor(name: nil) { appearance in
+        glassInk(for: appearance).glass.nsColor
+    }
+
+    /// Updates table background, zebra stripes and header figure colours for
+    /// the current glass/palette setting.
+    func applyGlassStyle() {
+        let onGlass = GraphColors.shared.retro.isGlass
+        usesAlternatingRowBackgroundColors = !onGlass
+        backgroundColor = onGlass ? Self.glassBackground : .controlBackgroundColor
+        if let scroll = enclosingScrollView {
+            scroll.drawsBackground = onGlass
+            if onGlass { scroll.backgroundColor = Self.glassBackground }
+        }
+        for tableColumn in tableColumns {
+            guard let column = ProcessColumn(rawValue: tableColumn.identifier.rawValue),
+                  let header = tableColumn.headerCell as? ProcessHeaderCell else { continue }
+            header.totalColor = column.headerColor
+        }
+        headerView?.needsDisplay = true
+        needsDisplay = true
+    }
+
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 51 || event.keyCode == 117 { // Delete, Forward Delete
             if event.modifierFlags.contains(.option) { onForceQuit?() } else { onDelete?() }

@@ -50,28 +50,31 @@ struct SavedRuns: View, Equatable {
     var body: some View {
         let workspace = BenchmarkWorkspace.shared
         let picked = workspace.picked(kind, among: runs)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Saved runs and sessions").font(.body.weight(.semibold))
-                Text(hint(picked))
-                    .font(.explanation)
-                    .foregroundStyle(.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if runs.isEmpty {
-                Text("No saved runs yet. Run this test below to save its figures.")
-                    .font(.explanation)
-                    .foregroundStyle(.secondaryText)
-            } else {
-                CompactRunsList(runs: runs, picked: picked)
-            }
-            if let caveat = runs.lazy.flatMap(\.measurements).compactMap(\.caveat).first {
-                FigureCaveatFootnote(caveat: caveat)
-            }
-            if runs.contains(where: { $0.build?.optimized == false }) { DebugBuildHelp(kind: kind) }
-            if picked.count == 2 {
-                ComparisonPanel(kind: kind, earlier: picked[0], later: picked[1])
-                    .modifier(BenchmarkScrollAnchor(id: BenchmarkAnchor.comparison(kind)))
+        Card {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Saved runs and sessions").font(.headline)
+                    Text(hint(picked))
+                        .font(.explanation)
+                        .foregroundStyle(.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if runs.isEmpty {
+                    Text("No saved runs yet. Run this test below to save its figures.")
+                        .font(.explanation)
+                        .foregroundStyle(.secondaryText)
+                } else {
+                    CompactRunsList(runs: runs, picked: picked)
+                }
+                if let caveat = runs.lazy.flatMap(\.measurements).compactMap(\.caveat).first {
+                    FigureCaveatFootnote(caveat: caveat)
+                }
+                if runs.contains(where: { $0.build?.optimized == false }) { DebugBuildHelp(kind: kind) }
+                if picked.count == 2 {
+                    PlateCut()
+                    ComparisonPanel(kind: kind, earlier: picked[0], later: picked[1])
+                        .modifier(BenchmarkScrollAnchor(id: BenchmarkAnchor.comparison(kind)))
+                }
             }
         }
     }

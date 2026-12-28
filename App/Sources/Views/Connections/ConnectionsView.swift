@@ -115,13 +115,10 @@ struct ConnectionsView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
                 .padding(.bottom, 8)
-            // The five counts, listener review and the traffic card: cards in one row while they
-            // fit it and the table has the page to itself, otherwise a strip of
-            // chips (one line beside the details in the default window, two in
-            // the narrowest), so the table keeps its height. Only a resize or
-            // the details opening switch them, never a tick.
+            // On glass, always use the compact slim strip so the table gets the height;
+            // off glass, switch between cards and chips by width and inspector state.
             Group {
-                if cardsFit, !inspectorFolds {
+                if !GraphColors.shared.retro.isGlass, cardsFit, !inspectorFolds {
                     SummaryCards(summary: store.summary, reviewListeners: { showsListenerChanges = true })
                 } else {
                     SummaryStrip(summary: store.summary, reviewListeners: { showsListenerChanges = true })
@@ -154,19 +151,20 @@ struct ConnectionsView: View {
                                     userHidden: hiddenColumns.columns, hiddenToFit: $hiddenToFit,
                                     scrollTarget: $scrollTarget, showProcess: showProcess, open: openDetails)
                         .fitsTableToRows(shown.count)
+                        .glassTable(inset: 16)
                         .layoutPriority(1)
-                    Divider()
+                    Spacer(minLength: 0)
+                    PlateCut()
                     if list == .closed, listedRows.isEmpty {
                         // In place of the footer's count: what the list
                         // collects, and the way back to the sockets the
                         // counts above are about.
                         NoClosedSocketsNote(coverage: store.closedCoverage) { list = .open }
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, 16)
                             .padding(.vertical, 10)
                     } else {
                         tableFooter(shown: shown.count)
                     }
-                    Spacer(minLength: 0)
                 }
             } detail: {
                 if let selected {
@@ -742,9 +740,11 @@ private struct SummaryChip: View {
 
     var body: some View {
         let descender = Self.valueFont.descender
+        let onGlass = GraphColors.shared.retro.isGlass
         HStack(alignment: .lastTextBaseline, spacing: 6) {
             Image(systemName: figure.symbol).foregroundStyle(figure.tint)
-            AnimatedNumber(value: Double(figure.value(summary)), format: { Format.fixed($0, 0) }, font: Self.valueFont)
+            AnimatedNumber(value: Double(figure.value(summary)), format: { Format.fixed($0, 0) }, font: Self.valueFont,
+                           color: onGlass ? figure.tint : nil)
                 .alignmentGuide(.lastTextBaseline) { $0.height + descender }
             Text(figure.shortTitle).fontWeight(.medium)
             if let caption = figure.caption(summary) {
@@ -787,8 +787,9 @@ private struct TrafficChip: View {
     }
 }
 
-/// A chip's text, wash and border: its card's, in small. One with something
-/// to look at (an exposed port) is washed and outlined more strongly.
+/// A chip's text, wash and border: smoked glass on the instrument plate, or
+/// its card's wash and border off glass. One with something to look at (an
+/// exposed port) carries a firmer edge.
 private struct SummaryChipLook: ViewModifier {
     var tint: Color
     var isAlert: Bool
@@ -796,17 +797,31 @@ private struct SummaryChipLook: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 8)
         let wash = tint.fillShade
-        content
+        let onGlass = GraphColors.shared.retro.isGlass
+        let base = content
             .font(.explanation)
             .foregroundStyle(.secondaryText)
             .lineLimit(1)
             .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+            .padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(LinearGradient(colors: [wash.opacity(isAlert ? 0.26 : 0.16), wash.opacity(isAlert ? 0.10 : 0.04)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing), in: shape)
-            .overlay(shape.strokeBorder(tint.opacity(isAlert ? 0.6 : 0.28), lineWidth: 1))
-            .accessibilityElement(children: .combine)
+        Group {
+            if onGlass {
+                base
+                    .modifier(GlassEdge(radius: 8))
+                    .overlay {
+                        if isAlert {
+                            shape.strokeBorder(tint.opacity(0.65), lineWidth: 1).allowsHitTesting(false)
+                        }
+                    }
+            } else {
+                base
+                    .background(LinearGradient(colors: [wash.opacity(isAlert ? 0.26 : 0.16), wash.opacity(isAlert ? 0.10 : 0.04)],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing), in: shape)
+                    .overlay(shape.strokeBorder(tint.opacity(isAlert ? 0.6 : 0.28), lineWidth: 1))
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

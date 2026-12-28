@@ -1309,11 +1309,17 @@ Comparison refusals and figure-specific timing warnings remain explicit beside t
   tones, `keepsTones`, since vivid ones ran together). Cards and graphs are the Overview's
   glass (`RetroDisplay.isGlass`, `panel(lit:dark:)`: dark by night, pale by day), let into
   the plate every page stands on (`PlateBackground`; `PlateFill` behind what is pinned
-  over a scrolling page; `GlassEdge`, `Recess` and `PlateCut` in Plate.swift). Colour is the
+  over a scrolling page; `GlassEdge`, `Recess`, `PlateCut` and `.glassTable()` in Plate.swift). Colour is the
   readings' alone: lines take `InstrumentInk.tone(for:)` by night and
   `Swatch.glassLight` by day, fills `InstrumentInk.traceWash` (`overlapWash` over another
   area, `bandWash` stacked; none under a temperature), tiles on a card a neutral ground (`insetTile`), the graph is ruled in hairlines with no box, columns or hatch
-  (`RetroDisplay.ruling(lit:dark:)`), and the bloom is by night only. Color's Instrument panels toggle (off by default;
+  (`RetroDisplay.ruling(lit:dark:)`), and the bloom is by night only. Processes draws its
+  outline table on that glass (`ProcessHeaderView`, `ProcessRowView`, soft full-cell washes
+  over crisp 2 pt bottom meter bars in `ValueCell`, and resource-coloured totals in the
+  headers); SwiftUI tables (Connections, Startup, Apps, Drivers) share `.glassTable()`;
+  History and Benchmarks' Swift Charts drop tinted plot boxes on glass, Connections and
+  Startup fold their summary cards into slim glass strips, and Benchmarks' family picker
+  uses recessed plate tabs. Color's Instrument panels toggle (off by default;
   `RetroDisplay.instrument`, in force as `isInstrument`) floods each panel
   with its colour instead (`instrumentGlass`, `instrumentFlood`), ruled in
   that colour, with a brighter bloom, deep fills (`GraphEmphasis.instrument`),

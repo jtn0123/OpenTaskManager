@@ -339,7 +339,7 @@ private struct SystemAccountsCard: View {
             .help(isOpen ? "Hide system accounts" : "Show each system account")
 
             if isOpen {
-                Divider()
+                PlateCut()
                 SystemAccountGrid(users: users, expanded: $expanded)
             }
         }
@@ -562,6 +562,7 @@ private struct Badge: View {
     var color: Color
 
     var body: some View {
+        let onGlass = GraphColors.shared.retro.isGlass
         HStack(spacing: 4) {
             Circle().fill(color).frame(width: 6, height: 6)
             Text(text)
@@ -570,6 +571,11 @@ private struct Badge: View {
         .foregroundStyle(color)
         .padding(.horizontal, 7)
         .padding(.vertical, 2)
-        .background(color.fillShade.opacity(0.18), in: Capsule())
+        .background(onGlass ? color.fillShade.opacity(0.12) : color.fillShade.opacity(0.18), in: Capsule())
+        .overlay {
+            if onGlass {
+                Capsule().strokeBorder(color.opacity(0.28), lineWidth: 0.75)
+            }
+        }
     }
 }

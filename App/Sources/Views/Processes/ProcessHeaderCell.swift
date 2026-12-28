@@ -1,4 +1,22 @@
 import AppKit
+import OTMKit
+
+/// Header bar for the process table: paints the glass sheet and hairline rule
+/// across the full width, including any spare space past the last column.
+final class ProcessHeaderView: NSTableHeaderView {
+    override func draw(_ dirtyRect: NSRect) {
+        guard GraphColors.shared.retro.isGlass else {
+            super.draw(dirtyRect)
+            return
+        }
+        let ink = glassInk(for: effectiveAppearance)
+        ink.glass.nsColor.setFill()
+        dirtyRect.fill()
+        super.draw(dirtyRect)
+        ink.rule.nsColor.setFill()
+        NSRect(x: dirtyRect.minX, y: bounds.maxY - 1, width: dirtyRect.width, height: 1).fill()
+    }
+}
 
 /// Process table column header with the whole-system total on its own line
 /// above the column name, so a total like "23.3 MB/s" never squeezes the
@@ -6,21 +24,41 @@ import AppKit
 /// empty, so every name sits on the same baseline.
 final class ProcessHeaderCell: NSTableHeaderCell {
     /// Height of a header row with room for both lines.
-    static let headerHeight: CGFloat = 38
+    static let headerHeight: CGFloat = 42
 
     /// Whole-system figure shown above the name, or empty.
     var total = ""
+    /// Resource colour for `total` on glass; nil falls back to primary ink.
+    var totalColor: NSColor?
 
-    private static let totalFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
-    private static let titleFont = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+    private static let totalFont = NSFont.numeric(size: 13, weight: .bold, rounded: true)
+    private static let titleFont = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
     private static let sortedTitleFont = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
-    private static let inset: CGFloat = 5
-    private static let bottomMargin: CGFloat = 5
+    private static let inset: CGFloat = 6
+    private static let bottomMargin: CGFloat = 6
+
+    override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
+        guard GraphColors.shared.retro.isGlass else {
+            super.draw(withFrame: cellFrame, in: controlView)
+            return
+        }
+        let ink = glassInk(for: controlView.effectiveAppearance)
+        ink.glass.nsColor.setFill()
+        cellFrame.fill()
+        // Subtle vertical column rule between headers, stopping short of top and bottom.
+        if cellFrame.maxX < controlView.bounds.maxX - 1 {
+            ink.rule.nsColor.withAlphaComponent(0.42).setFill()
+            NSRect(x: cellFrame.maxX - 1, y: cellFrame.minY + 7, width: 1, height: max(cellFrame.height - 14, 0)).fill()
+        }
+        drawInterior(withFrame: cellFrame, in: controlView)
+    }
 
     override func drawInterior(withFrame interiorFrame: NSRect, in controlView: NSView) {
         // AppKit passes a single centred text line; lay out both lines in the whole cell.
         let cellFrame = NSRect(x: interiorFrame.minX, y: controlView.bounds.minY,
                                width: interiorFrame.width, height: controlView.bounds.height)
+        let onGlass = GraphColors.shared.retro.isGlass
+        let ink = glassInk(for: controlView.effectiveAppearance)
         let sort = sortDirection(in: controlView)
         let titleFont = sort == nil ? Self.titleFont : Self.sortedTitleFont
         var titleFrame = titleLine(in: cellFrame, font: titleFont, flipped: controlView.isFlipped)
@@ -34,14 +72,16 @@ final class ProcessHeaderCell: NSTableHeaderCell {
                 titleFrame.size.width = min(titleFrame.width, max(chevron.minX - 2 - titleFrame.minX, 0))
             }
         }
-        draw(stringValue, in: titleFrame, font: titleFont, color: .headerTextColor)
+        let titleColor: NSColor = onGlass ? (sort == nil ? ink.ink2.nsColor : ink.ink.nsColor) : .headerTextColor
+        draw(stringValue, in: titleFrame, font: titleFont, color: titleColor)
 
         guard !total.isEmpty else { return }
         var totalFrame = titleFrame
         totalFrame.size.width = cellFrame.width - 2 * Self.inset
         totalFrame.size.height = Self.totalFont.lineHeight
-        totalFrame.origin.y += controlView.isFlipped ? -totalFrame.height : titleFrame.height
-        draw(total, in: totalFrame, font: Self.totalFont, color: .labelColor)
+        totalFrame.origin.y += controlView.isFlipped ? -(totalFrame.height + 1) : (titleFrame.height + 1)
+        let figureColor: NSColor = onGlass ? (totalColor ?? ink.ink.nsColor) : .labelColor
+        draw(total, in: totalFrame, font: Self.totalFont, color: figureColor)
     }
 
     override func sortIndicatorRect(forBounds rect: NSRect) -> NSRect {
@@ -73,6 +113,12 @@ final class ProcessHeaderCell: NSTableHeaderCell {
         paragraph.lineBreakMode = .byTruncatingTail
         (text as NSString).draw(in: frame, withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: paragraph])
     }
+}
+
+/// Resolved glass inks for AppKit drawing under an appearance.
+func glassInk(for appearance: NSAppearance) -> InstrumentInk {
+    let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    return InstrumentInk.inks(dark: dark, display: GraphColors.shared.retro)
 }
 
 private extension NSFont {

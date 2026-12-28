@@ -158,6 +158,7 @@ struct AppsView: View {
                               sortOrder: $sortOrder, scrollTarget: $scrollTarget, focus: $tableFocused,
                               showInStartup: showInStartup, moveToTrash: { removing = $0 }, open: openDetails)
                         .fitsTableToRows(rows.count)
+                        .glassTable(inset: 16)
                         .layoutPriority(1)
                     Spacer(minLength: 0)
                 }
@@ -172,7 +173,7 @@ struct AppsView: View {
                                            description: Text("Select an app to see who signed it and what it starts."))
                 }
             }
-            Divider()
+            PlateCut()
             AppsStatusBar(total: all.count, scannedAt: store.scannedAt, isScanning: store.isScanning, sizesLeft: store.sizesLeft)
         }
     }

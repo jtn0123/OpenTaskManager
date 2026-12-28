@@ -175,7 +175,7 @@ struct HistorySessionDraft: Equatable {
 /// charts take the whole width.
 struct HistoryView: View {
     static let compactWidth: CGFloat = 760
-    private static let panelWidth: CGFloat = 310
+    private static let panelWidth: CGFloat = 324
     /// The time axis labels' font, for measuring them.
     private static let axisFont = NSFont.systemFont(ofSize: 11)
 

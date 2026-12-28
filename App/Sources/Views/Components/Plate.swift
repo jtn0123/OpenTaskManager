@@ -1,3 +1,4 @@
+import AppKit
 import OTMKit
 import SwiftUI
 
@@ -35,6 +36,109 @@ extension View {
     /// what's in it, else a wash of `tint`. `caution` edges a tile whose figure is qualified.
     func insetTile(tint: Color, caution: Color? = nil) -> some View {
         modifier(InsetTile(tint: tint, caution: caution))
+    }
+
+    /// Gives a SwiftUI `Table` the Overview's smoked glass (or warm paper by day),
+    /// with crisp hairline row rules and no heavy alternating zebra stripes.
+    func glassTable(inset: CGFloat = 12) -> some View {
+        modifier(GlassTable(inset: inset))
+    }
+}
+
+private struct GlassTable: ViewModifier {
+    var inset: CGFloat
+
+    func body(content: Content) -> some View {
+        let revision = GraphColors.shared.revision
+        let onGlass = GraphColors.shared.retro.isGlass
+        if onGlass {
+            content
+                .scrollContentBackground(.hidden)
+                .alternatingRowBackgrounds(.disabled)
+                .background(GlassTableProbe(onGlass: true, revision: revision))
+                .modifier(GlassEdge(radius: 8))
+                .padding(.horizontal, inset)
+        } else {
+            content
+                .background(GlassTableProbe(onGlass: false, revision: revision))
+        }
+    }
+}
+
+/// Styles the `NSTableView` backing a SwiftUI `Table`: clears its default
+/// control background so `GlassEdge` shows through and draws faint hairline
+/// horizontal rules between rows. Runs on appear and palette changes only.
+private struct GlassTableProbe: NSViewRepresentable {
+    var onGlass: Bool
+    var revision: Int
+
+    func makeNSView(context: Context) -> GlassTableProbeView {
+        GlassTableProbeView()
+    }
+
+    func updateNSView(_ view: GlassTableProbeView, context: Context) {
+        view.apply(onGlass: onGlass, revision: revision)
+    }
+}
+
+private final class GlassTableProbeView: NSView {
+    private var onGlass = false
+    private var revision = -1
+
+    private static let ruleColor = NSColor(name: nil) { appearance in
+        glassInk(for: appearance).rule.nsColor.withAlphaComponent(0.35)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        scheduleStyle()
+    }
+
+    func apply(onGlass: Bool, revision: Int) {
+        guard onGlass != self.onGlass || revision != self.revision else { return }
+        self.onGlass = onGlass
+        self.revision = revision
+        scheduleStyle()
+    }
+
+    private func scheduleStyle() {
+        DispatchQueue.main.async { [weak self] in self?.styleNearestTable() }
+    }
+
+    private func styleNearestTable() {
+        guard window != nil, let table = nearestTable() else { return }
+        if onGlass {
+            table.backgroundColor = .clear
+            table.usesAlternatingRowBackgroundColors = false
+            table.gridStyleMask = .solidHorizontalGridLineMask
+            table.gridColor = Self.ruleColor
+            table.enclosingScrollView?.drawsBackground = false
+        } else {
+            table.backgroundColor = .controlBackgroundColor
+            table.usesAlternatingRowBackgroundColors = true
+            table.gridStyleMask = []
+            table.enclosingScrollView?.drawsBackground = true
+        }
+        table.needsDisplay = true
+    }
+
+    private func nearestTable() -> NSTableView? {
+        var ancestor = superview
+        while let view = ancestor {
+            if let table = Self.firstTable(in: view) { return table }
+            ancestor = view.superview
+        }
+        return nil
+    }
+
+    private static func firstTable(in view: NSView) -> NSTableView? {
+        if let table = view as? NSTableView { return table }
+        for subview in view.subviews {
+            if let found = firstTable(in: subview) { return found }
+        }
+        return nil
     }
 }
 

@@ -125,6 +125,7 @@ struct ConnectionHistoryView: View {
         .font(.tableText)
         .frame(minWidth: 0, maxWidth: .infinity)
         .fitsTableToRows(rows.count)
+        .glassTable(inset: 16)
         .background(TableColumnFitter<ConnectionHistoryColumn>(userHidden: [], hiddenToFit: $hiddenToFit))
         .background(TableColumnSqueeze(columns: ConnectionHistoryColumn.allCases.count,
                                        shown: ConnectionHistoryColumn.allCases.count - hiddenToFit.count))

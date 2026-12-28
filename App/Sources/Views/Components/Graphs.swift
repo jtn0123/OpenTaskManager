@@ -224,19 +224,31 @@ struct GraphPanel: View {
 
     var body: some View {
         let tint = series.last?.color ?? .accentColor
+        let onGlass = GraphColors.shared.retro.isGlass
         VStack(alignment: .leading, spacing: 3) {
             if !title.isEmpty || !trailing.isEmpty {
                 HStack {
                     Text(title).font(.metadata).foregroundStyle(.secondaryText)
                     Spacer()
-                    Text(trailing).font(.metadata).foregroundStyle(.secondaryText).monospacedDigit()
+                    Text(trailing)
+                        .font(.metadata.weight(onGlass ? .semibold : .regular))
+                        .foregroundStyle(onGlass ? AnyShapeStyle(tint) : AnyShapeStyle(.secondaryText))
+                        .monospacedDigit()
                 }
             }
-            GraphView(series: series, maxValue: maxValue, capacity: capacity, glows: true, stacked: stacked,
-                      minimumCeiling: minimumCeiling, maximumCeiling: maximumCeiling, axis: axis, axisUnits: axisUnits,
-                      axisNote: axisNote, cornerRadius: 8)
-                .frame(height: height)
-                .plotFrame(tint: tint, wash: (0.12, 0.02), border: 0.30)
+            if onGlass {
+                GraphView(series: series, maxValue: maxValue, capacity: capacity, glows: true, stacked: stacked,
+                          minimumCeiling: minimumCeiling, maximumCeiling: maximumCeiling, axis: axis, axisUnits: axisUnits,
+                          axisNote: axisNote, cornerRadius: 8)
+                    .frame(height: height)
+                    .modifier(GlassEdge(radius: 8))
+            } else {
+                GraphView(series: series, maxValue: maxValue, capacity: capacity, glows: true, stacked: stacked,
+                          minimumCeiling: minimumCeiling, maximumCeiling: maximumCeiling, axis: axis, axisUnits: axisUnits,
+                          axisNote: axisNote, cornerRadius: 8)
+                    .frame(height: height)
+                    .plotFrame(tint: tint, wash: (0.12, 0.02), border: 0.30)
+            }
             TimeAxis(samples: capacity, offersFit: offersFit)
         }
     }

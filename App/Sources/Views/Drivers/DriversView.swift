@@ -111,13 +111,13 @@ struct DriversView: View {
             // inspector column, which the toolbar's search field pushes past
             // the window's edges. With nothing to list, both give way to a note.
             if rows.isEmpty {
-                Divider()
+                PlateCut()
                 emptyState(scan)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 content(rows, scan: scan)
             }
-            Divider()
+            PlateCut()
             DriversStatusBar(scan: scan, scannedAt: scannedAt, isScanning: isScanning)
         }
     }
@@ -141,6 +141,7 @@ struct DriversView: View {
                             selection: $selection, sortOrder: $sortOrder, scrollTarget: $scrollTarget, focus: $tableFocused,
                             open: openDetails)
                     .fitsTableToRows(rows.count)
+                    .glassTable(inset: 16)
                     .layoutPriority(1)
                 Spacer(minLength: 0)
             }
@@ -365,26 +366,29 @@ private struct DriverSummaryCard: View {
     }
 
     private var card: some View {
-        Card(tint: tint, glow: glow) {
-            Label {
-                Text(title).lineLimit(2)
-            } icon: {
-                Image(systemName: symbol).foregroundStyle(tint)
-            }
-            .font(.metadata.weight(.medium))
-            .foregroundStyle(.secondaryText)
-            Spacer(minLength: 0)
-            VStack(alignment: .leading, spacing: 1) {
-                AnimatedNumber(value: Double(value), format: { Format.fixed($0, 0) }, font: Self.valueFont)
-                Text(detail)
-                    .font(.callout)
-                    .foregroundStyle(.secondaryText)
-                    .lineLimit(1)
+        let onGlass = GraphColors.shared.retro.isGlass
+        return Card(tint: tint, glow: glow) {
+            VStack(alignment: .leading, spacing: 6) {
+                Label {
+                    Text(title).lineLimit(2)
+                } icon: {
+                    Image(systemName: symbol).foregroundStyle(tint)
+                }
+                .font(.metadata.weight(.medium))
+                .foregroundStyle(.secondaryText)
+                VStack(alignment: .leading, spacing: 1) {
+                    AnimatedNumber(value: Double(value), format: { Format.fixed($0, 0) }, font: Self.valueFont,
+                                   color: onGlass ? tint : nil)
+                    Text(detail)
+                        .font(.callout)
+                        .foregroundStyle(.secondaryText)
+                        .lineLimit(1)
+                }
             }
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 2)
+            RoundedRectangle(cornerRadius: onGlass ? 8 : 12)
+                .strokeBorder(isSelected ? (onGlass ? tint : Color.accentColor) : .clear, lineWidth: 2)
         }
     }
 }

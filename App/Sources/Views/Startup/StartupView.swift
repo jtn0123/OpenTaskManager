@@ -209,6 +209,7 @@ struct StartupView: View {
                                  selection: $selection, sortOrder: $sortOrder, scrollTarget: $scrollTarget,
                                  focus: $tableFocused, toggle: toggle, open: openDetails)
                         .fitsTableToRows(rows.count)
+                        .glassTable(inset: 16)
                         .layoutPriority(1)
                     if rows.isEmpty, filter == .problems, search.isEmpty {
                         NoProblemsNote(since: watch.since)
@@ -230,7 +231,7 @@ struct StartupView: View {
                                            description: Text("Select an item to see what it runs and when."))
                 }
             }
-            Divider()
+            PlateCut()
             StartupStatusBar(total: scopedItems.count, scannedAt: scannedAt, isScanning: isScanning, watchedSince: watch.since)
         }
     }
@@ -267,29 +268,39 @@ struct StartupView: View {
         }
     }
 
+    @ViewBuilder
     private func summary(_ items: [LaunchItem], watch: LaunchJobWatch) -> some View {
         let problems = items.filter { watch.health(of: $0).needsAttention }.count
-        return FillGrid(minimum: 140, spacing: 12) {
-            SummaryCard(title: showsInventory ? "Total" : "Login registrations", value: items.count, tint: Theme.cpu,
-                        help: "Launchd folders, app-bundled registrations and loaded jobs without a file")
-            SummaryCard(title: "Running", value: items.filter { $0.pid != nil }.count, tint: Theme.disk,
-                        help: "Jobs with a process running right now")
-            if showsInventory {
-                SummaryCard(title: "Third party", value: items.filter { $0.publisher == .thirdParty }.count, tint: Theme.network,
-                            help: "Installed by something other than macOS")
-            } else {
-                SummaryCard(title: "Disabled", value: items.filter(\.isDisabled).count, tint: Theme.other,
-                            help: "Disabled registrations stay in this list. Select one to see how to enable it.")
+        let thirdTitle = showsInventory ? "Third party" : "Disabled"
+        let thirdValue = showsInventory ? items.filter { $0.publisher == .thirdParty }.count : items.filter(\.isDisabled).count
+        let thirdTint = showsInventory ? Theme.network : Theme.other
+        let thirdHelp = showsInventory ? "Installed by something other than macOS"
+            : "Disabled registrations stay in this list. Select one to see how to enable it."
+        let loginHelp = "Agents set to run at load or kept alive, including those bundled in apps, and app login helpers "
+            + "listed by launchd. Excludes boot daemons, Open at Login apps and macOS approval switches."
+        let problemHelp = "Jobs whose last run crashed or failed, or that were seen restarting again and again. The Problems filter lists them."
+        let running = items.filter { $0.pid != nil }.count
+        let startsAtLogin = items.filter(\.startsAtLogin).count
+        let problemTint = problems > 0 ? LaunchJobHealth.tint : Theme.other
+        if GraphColors.shared.retro.isGlass {
+            MetricStrip(tint: Theme.cpu) {
+                Stat(label: showsInventory ? "Total" : "Login registrations", value: String(items.count), color: Theme.cpu)
+                    .help("Launchd folders, app-bundled registrations and loaded jobs without a file")
+                Stat(label: "Running", value: String(running), color: Theme.disk).help("Jobs with a process running right now")
+                Stat(label: thirdTitle, value: String(thirdValue), color: thirdTint).help(thirdHelp)
+                Stat(label: "Start at login", value: String(startsAtLogin), color: Theme.memory).help(loginHelp)
+                Stat(label: "Problems", value: String(problems), color: problemTint).help(problemHelp)
             }
-            // Boot daemons and unregistered helpers are not login starts.
-            SummaryCard(title: "Start at login", value: items.filter(\.startsAtLogin).count, tint: Theme.memory,
-                        caption: "Agents and loaded app login helpers",
-                        help: "Agents set to run at load or kept alive, including those bundled in apps, and app login helpers "
-                            + "listed by launchd. Excludes boot daemons, Open at Login apps and macOS approval switches.")
-            SummaryCard(title: "Problems", value: problems, tint: problems > 0 ? LaunchJobHealth.tint : Theme.other,
-                        glow: problems > 0 ? 0.35 : 0,
-                        help: "Jobs whose last run crashed or failed, or that were seen restarting again and again. "
-                            + "The Problems filter lists them.")
+        } else {
+            FillGrid(minimum: 140, spacing: 12) {
+                SummaryCard(title: showsInventory ? "Total" : "Login registrations", value: items.count, tint: Theme.cpu,
+                            help: "Launchd folders, app-bundled registrations and loaded jobs without a file")
+                SummaryCard(title: "Running", value: running, tint: Theme.disk, help: "Jobs with a process running right now")
+                SummaryCard(title: thirdTitle, value: thirdValue, tint: thirdTint, help: thirdHelp)
+                SummaryCard(title: "Start at login", value: startsAtLogin, tint: Theme.memory,
+                            caption: "Agents and loaded app login helpers", help: loginHelp)
+                SummaryCard(title: "Problems", value: problems, tint: problemTint, glow: problems > 0 ? 0.35 : 0, help: problemHelp)
+            }
         }
     }
 

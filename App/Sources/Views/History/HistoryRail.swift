@@ -544,8 +544,11 @@ private struct HistoryRailHandle: View {
     let domain: ClosedRange<Date>
     let bucket: TimeInterval
     let width: CGFloat
+    @Environment(\.instrumentLook) private var look
 
-    private var plain: Color { Color(nsColor: .controlBackgroundColor) }
+    private var plain: Color {
+        GraphColors.shared.retro.isGlass ? look.ink.glass.color : Color(nsColor: .controlBackgroundColor)
+    }
 
     var body: some View {
         let pinned = scrubber.pinned.flatMap { domain.contains($0) ? $0 : nil }

@@ -228,11 +228,12 @@ private struct SystemCardMark: ViewModifier {
     let navigator: SystemNavigator
 
     func body(content: Content) -> some View {
+        let onGlass = GraphColors.shared.retro.isGlass
         content
             .environment(\.isCurrentSearchMatch, navigator.match == match)
             .overlay {
                 if navigator.match == match {
-                    RoundedRectangle(cornerRadius: 12)
+                    RoundedRectangle(cornerRadius: onGlass ? 8 : 12)
                         .strokeBorder(Color.accentColor.opacity(0.85), lineWidth: 2)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)

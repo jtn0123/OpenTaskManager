@@ -103,7 +103,7 @@ struct SystemInfoView: View {
                 VStack(spacing: 0) {
                     SystemJumpBar(navigator: navigator, categories: SystemCategory.present(in: shown.map(\.kind)), search: search,
                                   query: $query) { searchFocused = true }
-                    Divider()
+                    PlateCut()
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
                             if !search.isActive || search.matches.contains(.overview) {
@@ -375,14 +375,18 @@ private struct Chip: View {
     var color: Color
 
     var body: some View {
-        Label(text, systemImage: symbol)
-            .font(.callout.weight(.medium))
-            .lineLimit(1)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(color.opacity(0.14), in: Capsule())
-            .overlay(Capsule().strokeBorder(color.opacity(0.35), lineWidth: 0.75))
-            .textSelection(.enabled)
+        let onGlass = GraphColors.shared.retro.isGlass
+        HStack(spacing: 5) {
+            Image(systemName: symbol).foregroundStyle(color)
+            Text(text)
+        }
+        .font(.callout.weight(.medium))
+        .lineLimit(1)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(onGlass ? Color.primary.opacity(0.05) : color.opacity(0.14), in: Capsule())
+        .overlay(Capsule().strokeBorder(onGlass ? Color.primary.opacity(0.12) : color.opacity(0.35), lineWidth: 0.75))
+        .textSelection(.enabled)
     }
 }
 

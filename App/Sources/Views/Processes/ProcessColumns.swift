@@ -136,19 +136,30 @@ extension ProcessColumn {
         self != .name && self != .user && self != .kind
     }
 
+    /// Resource palette role for this column's header figure and meter bar.
+    var paletteRole: GraphPalette.Role? {
+        switch self {
+        case .cpu: .cpu
+        case .memory: .memory
+        case .power: .power
+        case .gpu: .gpu
+        case .disk: .disk
+        case .wakeups: .network
+        default: nil
+        }
+    }
+
+    /// Colour of the whole-system figure in the column header, matching the
+    /// resource's lit ink on glass and contrast-deepened ink by day.
+    var headerColor: NSColor? {
+        paletteRole.map { GraphColors.shared.nsColor($0) }
+    }
+
     /// Colour of the meter bar behind busy values, matching the Performance
     /// page. The meters sit behind the numbers, so they keep the pastel fill
     /// shade; a palette change shows at the next restyle.
     var meterColor: NSColor? {
-        switch self {
-        case .cpu: GraphColors.shared.fill(.cpu)
-        case .memory: GraphColors.shared.fill(.memory)
-        case .power: GraphColors.shared.fill(.power)
-        case .gpu: GraphColors.shared.fill(.gpu)
-        case .disk: GraphColors.shared.fill(.disk)
-        case .wakeups: GraphColors.shared.fill(.network)
-        default: nil
-        }
+        paletteRole.map { GraphColors.shared.fill($0) }
     }
 
     /// Gap between columns, narrower than AppKit's 17 so every default

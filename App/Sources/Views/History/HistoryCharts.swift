@@ -116,7 +116,8 @@ struct HistoryChartSpec: Identifiable {
         ], format: Format.bitsPerSecond, floor: 125_000, units: .bits))
         if has({ $0.chipCelsius }) {
             specs.append(HistoryChartSpec(title: "Temperature", symbol: "thermometer.medium", tint: Theme.thermal, lines: [
-                HistoryLine(name: "Chip", color: Theme.thermal, value: { $0.chipCelsius }, meaning: "the hottest sensor on the chip's die"),
+                HistoryLine(name: "Chip", color: Theme.thermal, value: { $0.chipCelsius }, fill: false,
+                            meaning: "the hottest sensor on the chip's die"),
             ], format: Format.celsius, floor: 60))
         }
         return specs
@@ -183,10 +184,12 @@ struct HistoryChartSpec: Identifiable {
 /// has one.
 struct HistoryLineSample: View {
     let line: HistoryLine
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let fade = GraphColors.shared.emphasis.fill
         let trace = line.color.traceShade
+        let dark = colorScheme == .dark
         Canvas { context, size in
             let y = line.fill ? 3.5 : size.height / 2
             if line.fill {
@@ -198,7 +201,7 @@ struct HistoryLineSample: View {
             var path = Path()
             path.move(to: CGPoint(x: 1.5, y: y))
             path.addLine(to: CGPoint(x: size.width - 1.5, y: y))
-            if line.stroke == .solid {
+            if line.stroke == .solid, dark {
                 context.stroke(path, with: .color(line.color.opacity(0.22)), style: StrokeStyle(lineWidth: 4, lineCap: .round))
             }
             context.stroke(path, with: .color(trace), style: line.stroke.style)
@@ -225,6 +228,7 @@ struct HistoryChartCard: View {
     let timeLabels: Date.FormatStyle
     let scrubber: HistoryScrubber
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.instrumentLook) private var look
     @Setting(Settings.cpuGraphScale) private var cpuScale: CPUGraphScale
 
     private var title: some View {
@@ -301,10 +305,12 @@ struct HistoryChartCard: View {
         let wash = HistoryGapStyle.wash(dark: colorScheme == .dark)
         // Lines over fainter fills and grid, as on the live graphs.
         let emphasis = GraphColors.shared.emphasis
+        let onGlass = GraphColors.shared.retro.isGlass
+        let dark = colorScheme == .dark
         return Chart {
             if let earliest, earliest > domain.lowerBound {
                 RectangleMark(xStart: .value("Time", domain.lowerBound), xEnd: .value("Time", min(earliest, domain.upperBound)))
-                    .foregroundStyle(.black.opacity(colorScheme == .dark ? 0.22 : 0.05))
+                    .foregroundStyle(.black.opacity(dark ? 0.22 : 0.05))
                     // A caption at its foot, like a live graph's, rather than a label over the middle of the plot.
                     .annotation(position: .overlay, alignment: .bottomLeading) {
                         if earliest.timeIntervalSince(domain.lowerBound) > domain.upperBound.timeIntervalSince(domain.lowerBound) / 5 {
@@ -327,8 +333,8 @@ struct HistoryChartCard: View {
                 ForEach(points.indices, id: \.self) { index in
                     if let run = runs[index], let value = line.value(points[index].values) {
                         let series = "\(line.name) \(run)"
-                        // A wide faint stroke under a solid line, for the glow.
-                        if line.stroke == .solid {
+                        // A wide faint stroke under a solid line, for the glow by night.
+                        if line.stroke == .solid, dark {
                             LineMark(x: .value("Time", points[index].time), y: .value(line.name, min(value, top)),
                                      series: .value("Series", series + " glow"))
                                 .foregroundStyle(line.color.opacity(0.22))
@@ -359,20 +365,24 @@ struct HistoryChartCard: View {
         .chartYAxis {
             // Faint, as on the live graphs, so a low line isn't lost among them.
             AxisMarks(values: [0, top / 2, top]) { _ in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.primary.opacity(0.08 * emphasis.grid))
+                AxisGridLine(stroke: StrokeStyle(lineWidth: onGlass ? 1 : 0.5))
+                    .foregroundStyle(onGlass ? look.ink.rule.color.opacity(0.75) : Color.primary.opacity(0.08 * emphasis.grid))
             }
         }
         .chartXAxis {
             AxisMarks(values: ticks) { _ in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.primary.opacity(0.055 * emphasis.grid))
+                if !onGlass {
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.primary.opacity(0.055 * emphasis.grid))
+                }
                 // Centred under its line, as `GraphMath.timeTicks` spaces them: a
                 // label hanging right of its tick ran past the plot's end and was cut.
                 AxisValueLabel(format: timeLabels, anchor: .top).font(.system(size: 11)).foregroundStyle(.secondaryText)
             }
         }
         .chartPlotStyle { plot in
-            plot.background(LinearGradient(colors: [spec.tint.opacity(0.10), spec.tint.opacity(0.02)],
-                                           startPoint: .top, endPoint: .bottom))
+            plot.background(onGlass
+                ? LinearGradient(colors: [.clear], startPoint: .top, endPoint: .bottom)
+                : LinearGradient(colors: [spec.tint.opacity(0.10), spec.tint.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                 .overlay { HistoryGapHatch(gaps: gaps.drawn, domain: domain) }
                 .clipShape(RoundedRectangle(cornerRadius: 6))
         }

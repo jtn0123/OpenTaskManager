@@ -202,6 +202,8 @@ private struct HistoryProcessChartCard: View {
         let (notRunning, unwatched) = shading
         // Lines over fainter fills and grid, as on the page's other charts.
         let emphasis = GraphColors.shared.emphasis
+        let onGlass = GraphColors.shared.retro.isGlass
+        let ruleColor = (dark ? InstrumentInk.night : .day).rule.color.opacity(0.75)
         return Chart {
             stretchMarks(notRunning: notRunning, unwatched: unwatched, dark: dark, wash: wash)
             fillMarks(points, top: top, fade: emphasis.fill)
@@ -223,17 +225,22 @@ private struct HistoryProcessChartCard: View {
         .chartYScale(domain: 0...top)
         .chartYAxis {
             AxisMarks(values: [0, top / 2, top]) { _ in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.primary.opacity(0.08 * emphasis.grid))
+                AxisGridLine(stroke: StrokeStyle(lineWidth: onGlass ? 1 : 0.5))
+                    .foregroundStyle(onGlass ? ruleColor : Color.primary.opacity(0.08 * emphasis.grid))
             }
         }
         .chartXAxis {
             AxisMarks(values: ticks) { _ in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.primary.opacity(0.055 * emphasis.grid))
+                if !onGlass {
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.primary.opacity(0.055 * emphasis.grid))
+                }
                 AxisValueLabel(format: timeLabels, anchor: .top).font(.system(size: 11)).foregroundStyle(.secondaryText)
             }
         }
         .chartPlotStyle { plot in
-            plot.background(LinearGradient(colors: [chart.tint.opacity(0.10), chart.tint.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+            plot.background(onGlass
+                ? LinearGradient(colors: [.clear], startPoint: .top, endPoint: .bottom)
+                : LinearGradient(colors: [chart.tint.opacity(0.10), chart.tint.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                 .overlay { HistoryGapHatch(gaps: gaps.drawn + unwatched, domain: domain) }
                 .clipShape(RoundedRectangle(cornerRadius: 6))
         }

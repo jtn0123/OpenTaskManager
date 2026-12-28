@@ -31,6 +31,7 @@ final class GraphColors: Observable, Sendable {
         var palette = GraphPalette.preset(.standard)
         var readout = NSColor.labelColor
         var colors: [Role: Color] = [:]
+        var nsColors: [Role: NSColor] = [:]
         var fills: [Role: NSColor] = [:]
         var series: [Color] = []
         var revision = 0
@@ -113,6 +114,12 @@ final class GraphColors: Observable, Sendable {
         resolved.withLock { $0.fills[role] } ?? .gray
     }
 
+    /// A role's dynamic AppKit colour (light-mode glass ink by day, lit Display P3
+    /// by night), for AppKit views that compare `revision` themselves.
+    func nsColor(_ role: Role) -> NSColor {
+        resolved.withLock { $0.nsColors[role] } ?? .labelColor
+    }
+
     /// The `index`th "by app" series colour, round the palette's.
     func seriesColor(_ index: Int) -> Color {
         registrar.access(self, keyPath: \.revision)
@@ -177,7 +184,9 @@ final class GraphColors: Observable, Sendable {
                             readout: retro.isOn && !retro.tint.isMulticolor ? Self.color(retro.readout) : .labelColor)
         for role in Role.allCases {
             let shades = Self.shades(palette[role], in: retro)
-            next.colors[role] = Color(nsColor: Self.color(day: shades.day, night: shades.night))
+            let dynamic = Self.color(day: shades.day, night: shades.night)
+            next.colors[role] = Color(nsColor: dynamic)
+            next.nsColors[role] = dynamic
             next.fills[role] = shades.night
         }
         next.series = palette.series.map {

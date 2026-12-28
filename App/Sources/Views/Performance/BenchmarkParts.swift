@@ -186,14 +186,20 @@ struct DebugBuildHelp: View {
 
 struct DebugBadge: View {
     var body: some View {
-        Text("Debug build")
-            .font(.metadata.weight(.semibold))
-            .foregroundStyle(BenchmarkLook.debug)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 1)
-            .background(BenchmarkLook.debug.fillShade.opacity(0.16), in: Capsule())
-            .overlay(Capsule().strokeBorder(BenchmarkLook.debug.opacity(0.4)))
-            .fixedSize()
-            .help("Recorded in a debug build. About debug builds explains how to read its figures.")
+        let onGlass = GraphColors.shared.retro.isGlass
+        HStack(spacing: 4) {
+            if onGlass {
+                Circle().fill(BenchmarkLook.debug).frame(width: 5, height: 5)
+            }
+            Text("Debug build")
+                .font(.metadata.weight(.medium))
+                .foregroundStyle(onGlass ? AnyShapeStyle(.secondaryText) : AnyShapeStyle(BenchmarkLook.debug))
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 1)
+        .background(onGlass ? Color.primary.opacity(0.05) : BenchmarkLook.debug.fillShade.opacity(0.16), in: Capsule())
+        .overlay(Capsule().strokeBorder(onGlass ? Color.primary.opacity(0.12) : BenchmarkLook.debug.opacity(0.4)))
+        .fixedSize()
+        .help("Recorded in a debug build. About debug builds explains how to read its figures.")
     }
 }

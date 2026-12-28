@@ -10,10 +10,23 @@ struct ListenerReviewEntry: View {
     var body: some View {
         Button(action: open) {
             if compact {
-                Label(ListenerReviewWords.changeCount(count), systemImage: "checklist")
-                    .font(.explanation)
-                    .padding(.horizontal, 9).padding(.vertical, 6)
-                    .background(Theme.disk.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
+                let onGlass = GraphColors.shared.retro.isGlass
+                let label = Label {
+                    Text(ListenerReviewWords.changeCount(count))
+                        .foregroundStyle(count > 0 ? AnyShapeStyle(Theme.disk) : AnyShapeStyle(.secondaryText))
+                } icon: {
+                    Image(systemName: "checklist").foregroundStyle(Theme.disk)
+                }
+                .font(.explanation.weight(.medium))
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if onGlass {
+                    label.modifier(GlassEdge(radius: 8))
+                } else {
+                    label.background(Theme.disk.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
+                }
             } else {
                 Card(tint: Theme.disk, glow: count > 0 ? 0.35 : 0) {
                     Label("Listeners", systemImage: "checklist")

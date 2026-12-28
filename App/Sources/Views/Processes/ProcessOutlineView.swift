@@ -15,6 +15,8 @@ struct ProcessTableConfiguration {
     var fastTierName: String
     /// Name's width where there's room (`Settings.processNameWidth`).
     var nameWidth: CGFloat
+    /// Bumped whenever the palette or retro display setting changes.
+    var colorsRevision: Int
 }
 
 /// Lets the page act on the table directly: the inspector's Show Helpers
@@ -70,23 +72,28 @@ struct ProcessOutlineView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let outline = ProcessOutline()
-        outline.usesAlternatingRowBackgroundColors = true
+        let onGlass = GraphColors.shared.retro.isGlass
+        outline.usesAlternatingRowBackgroundColors = !onGlass
         outline.allowsMultipleSelection = true
         outline.allowsColumnReordering = true
         outline.allowsColumnResizing = true
         // Name is sized by hand instead: see `ProcessOutline.fitNameColumn`.
         outline.columnAutoresizingStyle = .noColumnAutoresizing
         outline.intercellSpacing = NSSize(width: ProcessColumn.spacing, height: 0)
-        outline.headerView = NSTableHeaderView(frame: NSRect(x: 0, y: 0, width: 0, height: ProcessHeaderCell.headerHeight))
-        outline.rowHeight = 22
+        outline.headerView = ProcessHeaderView(frame: NSRect(x: 0, y: 0, width: 0, height: ProcessHeaderCell.headerHeight))
+        outline.rowHeight = 26
         outline.style = .fullWidth
         outline.indentationPerLevel = 14
         outline.floatsGroupRows = true
+        if onGlass {
+            outline.backgroundColor = ProcessOutline.glassBackground
+        }
 
         for column in ProcessColumn.allCases {
             let tableColumn = NSTableColumn(identifier: .init(column.rawValue))
             let header = ProcessHeaderCell(textCell: column.title)
             header.alignment = column.isNumeric ? .right : .left
+            header.totalColor = column.headerColor
             tableColumn.headerCell = header
             tableColumn.headerToolTip = column.headerHelp
             tableColumn.width = column.width
@@ -133,6 +140,8 @@ struct ProcessOutlineView: NSViewRepresentable {
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
+        scroll.drawsBackground = onGlass
+        if onGlass { scroll.backgroundColor = ProcessOutline.glassBackground }
         return scroll
     }
 
@@ -177,6 +186,8 @@ struct ProcessOutlineView: NSViewRepresentable {
         private var revealing: Int64?
         /// A process to open the rows above and scroll to, once it's in the table.
         private var pendingReveal: ProcessIdentity?
+        /// Last palette/retro revision applied to the table's chrome and headers.
+        private var styledRevision = -1
 
         struct Peaks {
             var memory: Double = 0
@@ -212,6 +223,10 @@ struct ProcessOutlineView: NSViewRepresentable {
             // Reloading mid-click would swallow the click; the next tick catches up.
             guard NSEvent.pressedMouseButtons == 0 else { return }
             self.configuration = configuration
+            if styledRevision != configuration.colorsRevision {
+                styledRevision = configuration.colorsRevision
+                outline.applyGlassStyle()
+            }
             syncSortDescriptor(outline)
             updateColumns(outline, configuration: configuration)
 
@@ -531,6 +546,10 @@ struct ProcessOutlineView: NSViewRepresentable {
             let processes = Set(outline.selectedRowIndexes.compactMap { (outline.item(atRow: $0) as? Item)?.identity })
             syncedSelection = processes
             parent.selection = processes
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
+            ProcessRowView()
         }
 
         func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {

@@ -20,7 +20,7 @@ struct HistoryMomentPanel: View {
         Card(tint: Theme.cpu) {
             if let point {
                 heading(point)
-                Divider()
+                PlateCut()
                 HistoryMomentDetails(point: point, bucket: bucket, recorder: recorder, events: events, selected: scrubber.selectedEvent)
             } else {
                 Text("Nothing recorded yet").font(.headline)
@@ -213,16 +213,16 @@ struct HistoryMomentDetails: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             figures(point.values)
             // The process picked under Processes, when there is one.
             HistoryMomentProcess(time: point.time)
             // A recording from before events were kept has none to list.
             if !events.isEmpty {
-                Divider()
+                PlateCut()
                 HistoryMomentEvents(events: events, time: point.time, bucket: bucket, selected: selected)
             }
-            Divider()
+            PlateCut()
             apps
         }
         .task(id: AppsKey(time: point.time, recording: recorder?.url)) {
@@ -262,13 +262,13 @@ struct HistoryMomentDetails: View {
     private func row(_ name: String, _ color: Color, _ value: String, detail: String = "") -> some View {
         GridRow(alignment: .firstTextBaseline) {
             HStack(spacing: 6) {
-                Circle().fill(color).frame(width: 7, height: 7)
+                GraphKeySquare(color: color)
                 Text(name).foregroundStyle(.secondaryText)
             }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(value).fontWeight(.medium).monospacedDigit()
+            VStack(alignment: .leading, spacing: 1) {
+                Text(value).fontWeight(.semibold).monospacedDigit()
                 if !detail.isEmpty {
-                    Text(detail).font(.callout).foregroundStyle(.secondaryText).monospacedDigit()
+                    Text(detail).font(.metadata).foregroundStyle(.secondaryText).monospacedDigit()
                 }
             }
         }
@@ -294,17 +294,21 @@ private struct HistoryMomentBadge: View {
     var body: some View {
         let (state, color): (String, Color) = switch scrubber.focus {
         case .preview: ("Preview", .secondary)
-        case .pinned: ("Pinned", .accentColor)
+        case .pinned: ("Pinned", GraphColors.shared.retroAccent ?? Theme.cpu)
         case .playback(_, let playing): (playing ? "Playing" : "Paused", HistorySessionStyle.tint)
-        case .end: (scrubber.endName, .green)
+        case .end: (scrubber.endName, Theme.good)
         }
-        Text(state.uppercased())
-            .font(.metadata.weight(.bold))
-            .foregroundStyle(color)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(color.opacity(0.14), in: Capsule())
-            .fixedSize()
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(state.uppercased())
+                .font(.metadata.weight(.semibold))
+                .foregroundStyle(color)
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2)
+        .background(color.fillShade.opacity(0.12), in: Capsule())
+        .overlay(Capsule().strokeBorder(color.opacity(0.28), lineWidth: 0.75))
+        .fixedSize()
     }
 }
 
