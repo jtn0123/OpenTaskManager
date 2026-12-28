@@ -30,7 +30,7 @@ struct GlassRule: View {
 }
 
 /// A region of the glass that opens the page about it. Nothing marks it but
-/// a lighter ground under the pointer, so it costs nothing until then.
+/// a faint wash under the pointer, so it costs nothing until then.
 struct GlassRegion<Content: View>: View {
     var width: Double
     /// Nil takes the content's.
@@ -64,10 +64,12 @@ private struct GlassHover: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background {
+            // Over the content, whose own patches of glass would show through a ground.
+            .overlay {
                 RoundedRectangle(cornerRadius: 5)
                     .fill(look.ink.ink.color.opacity(isPressed ? 0.1 : isHovered ? 0.05 : 0))
                     .padding(EdgeInsets(top: 5, leading: -9, bottom: 5, trailing: -9))
+                    .allowsHitTesting(false)
             }
             .onHover { isHovered = $0 }
     }

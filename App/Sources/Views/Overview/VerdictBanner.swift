@@ -53,14 +53,14 @@ private struct VerdictLines: View {
         // The words sit on the band's middle, a point low: the rule under it is lighter than the glass's edge.
         let top = layout.isNarrow ? 16 : (VerdictBanner.height(layout) - wordsHeight) / 2 + 1
         ZStack(alignment: .topLeading) {
-            InstrumentWordsView(words: verdict.words, pitch: layout.bannerPitch, tone: tone(verdict))
+            InstrumentWordsView(verdict: verdict, pitch: layout.bannerPitch)
                 .place(0, top)
             lines(sentence)
                 .frame(width: width, height: layout.isNarrow ? Self.height : VerdictBanner.height(layout) - 12, alignment: .leading)
                 .place(layout.isNarrow ? 0 : column.start - InstrumentPageLayout.leading, layout.isNarrow ? wordsHeight + 28 : 7)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(verdict.words.capitalized). \(spoken.headline) \(spoken.detail ?? "")")
+        .accessibilityLabel("\(verdict.title). \(spoken.headline) \(spoken.detail ?? "")")
     }
 
     private func lines(_ sentence: VerdictSentence) -> some View {
@@ -78,14 +78,6 @@ private struct VerdictLines: View {
                 }
             }
             .monospacedDigit()
-        }
-    }
-
-    private func tone(_ verdict: InstrumentVerdict) -> InstrumentWordsView.Tone {
-        switch verdict.tone {
-        case .lit: .lit
-        case .attention: .warn
-        case .quiet: .mid
         }
     }
 

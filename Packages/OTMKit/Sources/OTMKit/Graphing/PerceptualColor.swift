@@ -57,6 +57,12 @@ enum PerceptualColor {
     /// Too near grey to have a hue to speak of.
     static func isGrey(_ color: RGB) -> Bool { lab(color).chroma <= 0.04 }
 
+    /// The lightness at which sRGB holds the most chroma in `color`'s hue.
+    static func purestLightness(of color: RGB) -> Double {
+        let steps = stride(from: 0.4, through: 0.98, by: 0.01).map { ($0, lab(mostVivid(color, atLightness: $0)).chroma) }
+        return steps.max { $0.1 < $1.1 }?.0 ?? lab(color).lightness
+    }
+
     /// `color` at `lightness`, as vivid as sRGB allows there in its own hue,
     /// up to `most` chroma. A near grey comes back as it was, having no hue to saturate.
     static func mostVivid(_ color: RGB, atLightness lightness: Double, chroma most: Double = .infinity) -> RGB {

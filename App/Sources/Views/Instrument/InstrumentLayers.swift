@@ -93,7 +93,7 @@ enum StillLayer {
 enum InstrumentBitmap {
     static func image(size: CGSize, scale: CGFloat, draw: (CGContext) -> Void) -> CGImage? {
         let width = Int((size.width * scale).rounded(.up)), height = Int((size.height * scale).rounded(.up))
-        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
+        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.displayP3),
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         context.scaleBy(x: scale, y: scale)

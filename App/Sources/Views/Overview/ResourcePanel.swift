@@ -50,7 +50,7 @@ struct ResourcePanel<Figures: View>: View {
 /// Two rates side by side, each with its direction and unit in type.
 struct PairedFigures: View {
     /// The widest name and unit, with the gap before them.
-    private static let nameRoom = 37.0
+    private static let nameRoom = 40.0
 
     @Environment(\.instrumentLook) private var look
     var names: (String, String)
@@ -70,7 +70,7 @@ struct PairedFigures: View {
     }
 
     private func figure(_ name: String, _ rate: Double?, pitch: Double, isSecond: Bool = false, whole: Bool = false) -> some View {
-        HStack(alignment: .bottom, spacing: 7) {
+        HStack(alignment: .bottom, spacing: 10) {
             InstrumentFigure(value: rate, pitch: pitch, isSecond: isSecond) { Format.rateFigure($0, toward: rate ?? 0, whole: whole) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).glassText(.metadata, look.ink.ink)

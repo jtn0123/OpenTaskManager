@@ -6,16 +6,19 @@ import SwiftUI
 /// figures are formed. One value, so a view can tell whether the look changed.
 struct InstrumentLook: Hashable {
     var ink = InstrumentInk.night
-    var style = RetroDisplay.Style.dotMatrix
+    var style = RetroDisplay.Style.smooth
     /// The glow Settings has asked to be strong, which the figures bake into
     /// their bitmaps. The usual soft one is left out: at these sizes it only
     /// blurs the dots.
     var glows = false
+    /// The light each curve sheds round its line, 0 for none.
+    var bloom = 0.0
 
     init(ink: InstrumentInk, display: RetroDisplay) {
         self.ink = ink
         style = display.style
         glows = ink.isDark && display.isOn && display.glow == .strong
+        bloom = ink.isDark && display.isOn ? display.bloom.opacity : 0
     }
 
     init() {}
@@ -61,7 +64,9 @@ private struct RegionLight: ViewModifier {
 }
 
 extension ColorContrast.RGB {
-    var nsColor: NSColor { GraphColors.nsColor(self) }
+    /// On the glass a colour's shares are of Display P3's primaries, so a light at the edge of
+    /// sRGB is as far out as the screen goes. Greys are the same in both.
+    var nsColor: NSColor { NSColor(displayP3Red: red, green: green, blue: blue, alpha: 1) }
     var cgColor: CGColor { nsColor.cgColor }
     var color: Color { Color(nsColor: nsColor) }
 }

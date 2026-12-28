@@ -97,10 +97,10 @@ final class InstrumentTraceView: InstrumentLayerView {
         // Zero stands on whole pixels, and each series a little clear of it where there are two.
         let gap = content.below == nil ? 0 : Self.gap
         var drawn = [GlidingCurves.Curve(trace: trace(values, content, top: content.top, base: base), floor: foot(base) + gap,
-                                         light: ink.lit, width: 1.5, wash: ink.traceWash, dot: Self.endDot)]
+                                         light: ink.lit, width: 2, wash: ink.traceWash, dot: Self.endDot, bloom: look.bloom)]
         if let second {
             drawn.append(.init(trace: trace(second, content, top: content.top, base: base, isBelow: true), floor: foot(base) - gap + pixel,
-                               light: ink.second.lit, width: 1, wash: ink.secondWash))
+                               light: ink.second.lit, width: 1.25, wash: ink.secondWash))
         }
         // A new top eases in; zero moving is a new chart.
         var before: [CurveTrace]?

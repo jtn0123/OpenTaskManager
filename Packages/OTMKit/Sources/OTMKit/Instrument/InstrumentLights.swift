@@ -27,8 +27,8 @@ public struct InstrumentLights: Sendable, Hashable {
     }
 
     /// The colours attention can take, the first of them unless a reading is lit too near it.
-    private static let nightWarns = [RGB(0xFF3347), RGB(0xFF4FD8), RGB(0xFFE14A), RGB(0xFF8A3D)]
-    private static let dayWarns = [RGB(0xBC0024), RGB(0x98007E), RGB(0x7A5600), RGB(0xA23205)]
+    private static let nightWarns = [RGB(0xFF3B30), RGB(0xFF4FD8), RGB(0xFFE14A), RGB(0xFF8A3D), RGB(0xFFADF7)]
+    private static let dayWarns = [RGB(0xBC0024), RGB(0xC80010), RGB(0x98007E), RGB(0x7A5600), RGB(0xA23205)]
     /// How far from every reading attention stands, in OKLab.
     static let clearance = 0.12
 
@@ -55,7 +55,7 @@ public struct InstrumentLights: Sendable, Hashable {
             regions[region] = inks
         }
         // Orange is network's here, so attention is red, and another colour for whoever picks red for a resource.
-        let readings = [panel.lit] + regions.flatMap { Self.readings($0.key, $0.value) }
+        let readings = [panel.lit] + regions.values.flatMap(Self.readings)
         panel.warn = Self.attention(among: dark ? Self.nightWarns : Self.dayWarns, clearOf: readings)
         self.panel = panel
         self.regions = regions.mapValues {
@@ -65,9 +65,9 @@ public struct InstrumentLights: Sendable, Hashable {
         }
     }
 
-    /// Everything a region draws a reading in; memory's wired part is its dim second light.
-    static func readings(_ region: Region, _ inks: InstrumentInk) -> [RGB] {
-        [inks.lit, inks.mid, inks.second.mid, inks.third.lit] + (region == .memory ? [] : [inks.second.lit])
+    /// Everything a region draws a reading in.
+    static func readings(_ inks: InstrumentInk) -> [RGB] {
+        [inks.lit, inks.mid, inks.second.lit, inks.second.mid, inks.third.lit]
     }
 
     /// The first colour clear of every reading, or the one that comes nearest to it.
@@ -78,22 +78,23 @@ public struct InstrumentLights: Sendable, Hashable {
 }
 
 extension InstrumentInk {
-    /// OKLab lightness the panel lights a resource's colour at by night, at
-    /// least: blue and purple glow as amber does.
-    static let nightLight = 0.74
+    /// The least OKLab lightness a resource's colour is lit at by night, and how
+    /// far it goes from its own toward the lightness its hue is purest at: blue and
+    /// purple are rich where they're deep, green, cyan and yellow where they're bright.
+    static let nightLight = 0.64, nightPull = 0.7
     /// The contrast a colour takes on the pale glass by day, by its own
     /// lightness. Yellow, lime and amber are only themselves while they're
     /// light, and all turned the same olive at the depth that suits blue, so
     /// the paler a colour is the less deep it goes. Figures and marks are
     /// large enough for 3:1, and type on the glass never takes these.
-    static let dayContrast = (deep: 5.8, pale: 3.3), dayTones = (deep: 0.66, pale: 0.77)
+    static let dayContrast = (deep: 4.6, pale: 3.3), dayTones = (deep: 0.66, pale: 0.77)
     /// The most chroma an ink has by day: purple and blue at full strength
     /// outshout everything else on the pale glass, and no other hue gets there.
-    static let dayChroma = 0.17
+    static let dayChroma = 0.26
 
     /// The panel lit in a resource's colour, every step as vivid as it goes.
     /// By day a palette that asks more than the usual 4.5:1 of a line gets
-    /// it, up to High contrast's 7:1. By night every colour is past that already.
+    /// it, up to High contrast's 7:1, and by night too.
     func lit(as swatch: GraphPalette.Swatch) -> InstrumentInk {
         let tone = swatch.tone, own = tone.lightness, most = isDark ? .infinity : Self.dayChroma
         // A grey has no hue to make vivid, and only gets darker or paler.
@@ -101,13 +102,18 @@ extension InstrumentInk {
         func shade(_ lightness: Double) -> RGB {
             isGrey ? tone.atLightness(lightness) : PerceptualColor.mostVivid(tone, atLightness: lightness, chroma: most)
         }
-        guard !isDark else { return lit(in: shade(max(own, Self.nightLight)), shade: shade) }
+        guard !isDark else {
+            let purest = isGrey ? own : PerceptualColor.purestLightness(of: tone)
+            var lightness = max(own + (purest - own) * Self.nightPull, Self.nightLight)
+            while lightness < 1, ColorContrast.displayP3Ratio(shade(lightness), glass) < swatch.darkContrast { lightness += 0.01 }
+            return lit(in: shade(min(lightness, 1)), shade: shade)
+        }
         let paleness = min(max((own - Self.dayTones.deep) / (Self.dayTones.pale - Self.dayTones.deep), 0), 1)
         let floor = swatch.lightContrast > 4.5
             ? min(swatch.lightContrast, 7)
             : Self.dayContrast.deep + (Self.dayContrast.pale - Self.dayContrast.deep) * paleness
         var lightness = min(own, glass.lightness)
-        while lightness > 0, ColorContrast.ratio(shade(lightness), glass) < floor { lightness -= 0.01 }
+        while lightness > 0, ColorContrast.displayP3Ratio(shade(lightness), glass) < floor { lightness -= 0.01 }
         return lit(in: shade(max(lightness, 0)), shade: shade)
     }
 }

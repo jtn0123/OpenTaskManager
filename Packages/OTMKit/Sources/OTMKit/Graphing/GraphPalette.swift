@@ -185,7 +185,7 @@ extension GraphPalette {
         .disk: RGB(red: 0.20, green: 0.74, blue: 0.44),
         .network: RGB(red: 0.98, green: 0.55, blue: 0.20),
         .power: RGB(red: 0.95, green: 0.72, blue: 0.12),
-        .diskSecondary: RGB(red: 0.55, green: 0.86, blue: 0.40),
+        .diskSecondary: RGB(red: 0.74, green: 0.90, blue: 0.24),
         .networkSecondary: RGB(red: 0.98, green: 0.80, blue: 0.30),
         .thermal: RGB(red: 1.00, green: 0.42, blue: 0.30),
         .fan: RGB(red: 0.38, green: 0.78, blue: 0.98),

@@ -192,7 +192,7 @@ public enum Settings {
         "graphPalette", default: .standard, meaning: "Graph color preset."
     )
     public static let retroDisplayStyle = SettingKey<RetroDisplay.Style, String>(
-        "retroDisplayStyle", default: .dotMatrix, meaning: "Retro display look: off, or how its figures are drawn."
+        "retroDisplayStyle", default: .smooth, meaning: "Retro display look: off, or how its figures are drawn."
     )
     public static let retroDisplayTint = SettingKey<RetroDisplay.Tint, String>(
         "retroDisplayTint", default: .color, meaning: "Color the retro display lights up in: each resource's own, or one."

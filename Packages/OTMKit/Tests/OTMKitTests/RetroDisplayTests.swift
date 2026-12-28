@@ -138,7 +138,12 @@ struct RetroDisplayTests {
         }
     }
 
+    @Test func onlyDotsAndSegmentsAreBuiltFigures() {
+        #expect(RetroDisplay.Style.allCases.filter(\.isType) == [.off, .smooth])
+    }
+
     @Test func onlyOffIsOff() {
+        #expect(RetroDisplay(style: .smooth, tint: .amber, glow: .off).isOn)
         #expect(!RetroDisplay(style: .off, tint: .amber, glow: .strong).isOn)
         #expect(RetroDisplay(style: .dotMatrix, tint: .amber, glow: .off).isOn)
         #expect(RetroDisplay(style: .segments, tint: .amber, glow: .off).isOn)

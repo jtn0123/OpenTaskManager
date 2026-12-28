@@ -26,11 +26,11 @@ struct InstrumentLightsTests {
         for region in Region.allCases {
             let inks = lights[region]
             for light in [inks.first, inks.second, inks.third] {
-                #expect(ColorContrast.ratio(light.lit, inks.glass) >= (preset == .highContrast ? 7 : 3.29), "\(region)")
-                #expect(ColorContrast.ratio(light.lit, light.mid) >= 1.5, "\(region)")
-                #expect(ColorContrast.ratio(light.mid, inks.off) >= 1.5, "\(region)")
+                #expect(ColorContrast.displayP3Ratio(light.lit, inks.glass) >= (preset == .highContrast ? 7 : 3.29), "\(region)")
+                #expect(ColorContrast.displayP3Ratio(light.lit, light.mid) >= 1.5, "\(region)")
+                #expect(ColorContrast.displayP3Ratio(light.mid, inks.off) >= 1.5, "\(region)")
             }
-            #expect(ColorContrast.ratio(inks.off, inks.glass) < 1.5)
+            #expect(ColorContrast.displayP3Ratio(inks.off, inks.glass) < 1.5)
         }
     }
 
@@ -42,6 +42,16 @@ struct InstrumentLightsTests {
                                (.disk, .disk), (.network, .network), (.storage, .disk)] {
             let turn = abs(Self.hue(lights[region].lit) - Self.hue(palette[role].tone))
             #expect(min(turn, 360 - turn) < 4, "\(region)")
+        }
+    }
+
+    /// By night a colour goes toward where its hue is purest, so none is a pastel of itself.
+    @Test func nightColoursAreNearTheirPurest() {
+        let lights = Self.lights(dark: true)
+        for region in Region.allCases {
+            let lit = lights[region].lit, purest = PerceptualColor.purestLightness(of: lit)
+            let most = PerceptualColor.lab(PerceptualColor.mostVivid(lit, atLightness: purest)).chroma
+            #expect(PerceptualColor.lab(lit).chroma >= most * 0.75, "\(region)")
         }
     }
 
@@ -62,11 +72,11 @@ struct InstrumentLightsTests {
         let lights = Self.lights(preset, dark: dark)
         for region in Region.allCases {
             #expect(lights[region].warn == lights.panel.warn)
-            for reading in InstrumentLights.readings(region, lights[region]) + [lights.panel.lit] {
+            for reading in InstrumentLights.readings(lights[region]) + [lights.panel.lit] {
                 #expect(OKLab.distance(lights.panel.warn, reading) >= 0.12, "\(region)")
             }
         }
-        #expect(ColorContrast.ratio(lights.panel.warn, lights.panel.glass) >= 4.5)
+        #expect(ColorContrast.displayP3Ratio(lights.panel.warn, lights.panel.glass) >= 4.5)
     }
 
     /// Nor in red, for someone whose memory or disk is red.
@@ -76,11 +86,11 @@ struct InstrumentLightsTests {
             let lights = Self.lights(dark: dark, own: [role: RGB(hex)])
             for region in Region.allCases {
                 #expect(lights[region].warn == lights.panel.warn)
-                for reading in InstrumentLights.readings(region, lights[region]) {
+                for reading in InstrumentLights.readings(lights[region]) {
                     #expect(OKLab.distance(lights.panel.warn, reading) >= 0.1, "\(role), \(region)")
                 }
             }
-            #expect(ColorContrast.ratio(lights.panel.warn, lights.panel.glass) >= 4.5)
+            #expect(ColorContrast.displayP3Ratio(lights.panel.warn, lights.panel.glass) >= 4.5)
         }
     }
 
@@ -98,9 +108,9 @@ struct InstrumentLightsTests {
     @Test(arguments: [0x000000, 0xFFFFFF, 0x808080, 0x0000FF, 0xFFFF00, 0x00FF00, 0xFF00FF, 0x203010], [true, false])
     func anyColourPickedReads(hex: UInt32, dark: Bool) {
         let inks = Self.lights(dark: dark, own: [.cpu: RGB(hex)])[.cpu]
-        #expect(ColorContrast.ratio(inks.lit, inks.glass) >= 3.29)
-        #expect(ColorContrast.ratio(inks.lit, inks.mid) >= 1.5)
-        #expect(ColorContrast.ratio(inks.mid, inks.glass) >= 1.5)
+        #expect(ColorContrast.displayP3Ratio(inks.lit, inks.glass) >= 3.29)
+        #expect(ColorContrast.displayP3Ratio(inks.lit, inks.mid) >= 1.5)
+        #expect(ColorContrast.displayP3Ratio(inks.mid, inks.glass) >= 1.5)
     }
 
     @Test(arguments: RetroDisplay.Tint.allCases.filter { !$0.isMulticolor }, [true, false])

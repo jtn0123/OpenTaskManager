@@ -2,8 +2,8 @@ import AppKit
 import OTMKit
 import SwiftUI
 
-/// Settings' retro display look: off, or live graphs on dark panels in one
-/// colour with figures as lit dots or bars; its colour and glow; Color's
+/// Settings' retro display look: off, or live graphs on dark panels with
+/// figures in smooth type, lit dots or bars; its colour and glow; Color's
 /// instrument panels; and a still preview. Every change goes through
 /// `GraphColors`, which saves it and redraws the graphs and figures at once.
 struct RetroDisplaySettings: View {
@@ -34,20 +34,20 @@ struct RetroDisplaySettings: View {
                     : "Instrument panels are drawn in Color only")
             VStack(alignment: .leading, spacing: 10) {
                 Text(retro.isOn
-                    ? "Live graphs are display panels, dark in either appearance, and figures are lit "
-                        + (retro.style == .dotMatrix ? "dots. " : "bars. ")
+                    ? "Live graphs are display panels, dark in either appearance, and figures are "
+                        + (retro.style.isType ? "smooth type. " : retro.style == .dotMatrix ? "lit dots. " : "lit bars. ")
                         + (retro.tint.isMulticolor ? "Each resource keeps its color from the palette above, made as vivid as it goes."
                             + (retro.instrument ? " Instrument panels flood each graph and card with its color, and rule it finely." : "")
                             : "Graphs use the display's color in place of the palette; your own colors come back when it's off.")
                     : "Draws live graphs on dark display panels, each resource in its own vivid color or all in one, "
-                        + "and figures as lit dots or bars. "
+                        + "with figures in smooth type or as lit dots or bars. "
                         + "Off, graphs and figures look as usual.")
                     .font(.explanation)
                     .foregroundStyle(.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
-                // Off, the preview shows what Dot matrix would look like.
+                // Off, the preview shows what Smooth would look like.
                 RetroDisplayPreview(retro: retro.isOn ? retro
-                    : RetroDisplay(style: .dotMatrix, tint: retro.tint, glow: retro.glow, instrument: retro.instrument))
+                    : RetroDisplay(style: .smooth, tint: retro.tint, glow: retro.glow, instrument: retro.instrument))
                     .opacity(retro.isOn ? 1 : 0.55)
             }
         }

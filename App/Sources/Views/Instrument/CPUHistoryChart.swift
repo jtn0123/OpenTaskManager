@@ -168,7 +168,7 @@ final class CPUHistoryView: InstrumentLayerView {
         let before = drawnTop.flatMap { $0 == content.top ? nil : traces(top: $0) }
         drawnTop = content.top
         let drawn = now.enumerated().map { index, trace in
-            index == 0 ? GlidingCurves.Curve(trace: trace, light: ink.lit, width: 2, wash: ink.loadWash, dot: Self.endDot)
+            index == 0 ? GlidingCurves.Curve(trace: trace, light: ink.lit, width: 2.5, wash: ink.loadWash, dot: Self.endDot, bloom: look.bloom)
                 : .init(trace: trace, light: ink.lit, width: 1, wash: ink.leaderWash)
         }
         curves.show(drawn, in: .init(rect: chart, step: pitch, interval: stamp.interval, glides: stamp.glides,

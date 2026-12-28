@@ -18,6 +18,8 @@ final class GlidingCurves {
         var wash: InstrumentInk.Wash
         /// The newest point's dot.
         var dot: CGFloat?
+        /// How strong the light round its line is.
+        var bloom = 0.0
     }
 
     /// Where the chart stands and how it moves.
@@ -34,12 +36,17 @@ final class GlidingCurves {
 
     @MainActor private final class Layers {
         let wash = CAGradientLayer(), washMask = StillLayer.shape(), line = StillLayer.shape(), dot = StillLayer.plain()
+        /// A wide faint stroke under the line, which costs far less than a blur.
+        let bloom = StillLayer.shape()
+        /// Back to front.
+        var all: [CALayer] { [wash, bloom, line, dot] }
         private var colored: Colors?
 
         private struct Colors: Equatable {
             var light: ColorContrast.RGB
             var wash: InstrumentInk.Wash
             var width: CGFloat
+            var bloom: Double
         }
 
         init() {
@@ -48,18 +55,23 @@ final class GlidingCurves {
             // From the top down.
             wash.startPoint = CGPoint(x: 0.5, y: 1)
             wash.endPoint = CGPoint(x: 0.5, y: 0)
-            line.fillColor = nil
-            line.lineJoin = .round
-            line.lineCap = .round
+            for stroke in [line, bloom] {
+                stroke.fillColor = nil
+                stroke.lineJoin = .round
+                stroke.lineCap = .round
+            }
         }
 
         /// Sets what a new sample doesn't change, when something has.
         func color(_ curve: Curve) {
-            let next = Colors(light: curve.light, wash: curve.wash, width: curve.width)
+            let next = Colors(light: curve.light, wash: curve.wash, width: curve.width, bloom: curve.bloom)
             guard next != colored else { return }
             colored = next
             line.strokeColor = curve.light.cgColor
             line.lineWidth = curve.width
+            bloom.strokeColor = curve.light.cgColor.copy(alpha: curve.bloom)
+            bloom.lineWidth = curve.width + GlidingCurves.bloomSpread
+            bloom.isHidden = curve.bloom == 0
             wash.colors = [curve.wash.top, curve.wash.foot].compactMap { curve.light.cgColor.copy(alpha: $0) }
             dot.backgroundColor = curve.light.cgColor
         }
@@ -76,6 +88,7 @@ final class GlidingCurves {
     private var series: [Layers] = []
     private var step: CGFloat = 0
     private static let rescale = "rescale"
+    private static let bloomSpread: CGFloat = 5
 
     init() {
         layer.masksToBounds = true
@@ -113,13 +126,13 @@ final class GlidingCurves {
             let paths = paths(of: curve.trace, floor: curve.floor, width: size.width)
             if rescales, let before, before.indices.contains(index) {
                 let old = self.paths(of: before[index], floor: curve.floor, width: size.width)
-                ease(layers.line, from: old.line)
+                for stroke in [layers.line, layers.bloom] { ease(stroke, from: old.line) }
                 ease(layers.washMask, from: old.area)
                 ease(layers.dot, from: before[index], to: curve.trace, isMoving: isMoving)
             } else if restep || calm {
-                for layer in [layers.line, layers.washMask, layers.dot] { layer.removeAnimation(forKey: Self.rescale) }
+                for layer in [layers.line, layers.bloom, layers.washMask, layers.dot] { layer.removeAnimation(forKey: Self.rescale) }
             }
-            (layers.line.path, layers.washMask.path) = (paths.line, paths.area)
+            (layers.line.path, layers.bloom.path, layers.washMask.path) = (paths.line, paths.line, paths.area)
             if layers.wash.frame != room { (layers.wash.frame, layers.washMask.frame) = (room, room) }
             layers.color(curve)
             place(layers.dot, on: curve, at: size.width, isMoving: isMoving)
@@ -174,19 +187,18 @@ final class GlidingCurves {
         let isJoining = fading && !series.isEmpty
         while series.count < count {
             let layers = Layers()
-            scroller.insertSublayer(layers.wash, below: riders)
-            scroller.insertSublayer(layers.line, below: riders)
+            for layer in [layers.wash, layers.bloom, layers.line] { scroller.insertSublayer(layer, below: riders) }
             dots.addSublayer(layers.dot)
             series.append(layers)
             guard isJoining else { continue }
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = 0
             fade.duration = InstrumentEase.seconds
-            for layer in [layers.wash, layers.line, layers.dot] { layer.add(fade, forKey: "join") }
+            for layer in layers.all { layer.add(fade, forKey: "join") }
         }
         while series.count > count {
             let layers = series.removeLast()
-            for layer in [layers.wash, layers.line, layers.dot] { layer.removeFromSuperlayer() }
+            for layer in layers.all { layer.removeFromSuperlayer() }
         }
     }
 }

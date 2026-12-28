@@ -45,7 +45,7 @@ enum PanelFigures {
     static func width(of text: String, figure: PanelFigure, style: RetroDisplay.Style) -> CGFloat {
         guard figure.cut == .readout else { return CGFloat(HeroGlyphs.columns) * figure.pitch }
         let cells = cells(of: text)
-        let digits = cells.reduce(0) { $0 + advance($1, figure, style) } - gap(figure, style)
+        let digits = cells.reduce(0) { $0 + advance($1, figure, style) } - figure.pitch
         guard let unit = unit(of: text) else { return max(digits, 0) }
         return digits + unitGap + (unit as NSString).size(withAttributes: [.font: unitFont]).width
     }
@@ -68,21 +68,18 @@ enum PanelFigures {
         return rest.isEmpty ? nil : rest
     }
 
-    /// A character's room and the gap after it, in points.
+    /// A character's room and the gap of one pitch after it, which the last one's leaves out, in points.
     private static func advance(_ character: Character, _ figure: PanelFigure, _ style: RetroDisplay.Style) -> CGFloat {
         if character == "." || character == "," { return 2.4 * figure.pitch }
         // Type's percent sign is wider than its figures, unlike the dots'.
-        if style == .off, character == "%" {
-            return ("%" as NSString).size(withAttributes: [.font: type(for: figure)]).width
+        if style.isType, character == "%" {
+            return ("%" as NSString).size(withAttributes: [.font: type(for: figure)]).width + figure.pitch
         }
         return CGFloat((ReadoutGlyphs.dotColumns(for: character) ?? 5) + 1) * figure.pitch
     }
 
-    /// The gap after the last character, which the width leaves out.
-    private static func gap(_ figure: PanelFigure, _ style: RetroDisplay.Style) -> CGFloat { style == .off ? 0 : figure.pitch }
-
     /// Rounded type whose figures are six dots apart, as the dots' are.
-    private static func type(for figure: PanelFigure) -> NSFont { .numeric(size: figure.pitch * 9.6, weight: .semibold, rounded: true) }
+    private static func type(for figure: PanelFigure) -> NSFont { .numeric(size: figure.pitch * 9.6, weight: .bold, rounded: true) }
 
     private static func readout(_ text: String, _ figure: PanelFigure, _ style: RetroDisplay.Style, _ color: NSColor,
                                 _ scale: CGFloat) -> [Piece] {
@@ -90,8 +87,8 @@ enum PanelFigures {
         var pieces: [Piece] = []
         for character in cells(of: text) {
             let advance = advance(character, figure, style)
-            if style == .off {
-                pieces += typed(String(character), in: x..<(x + advance), font: type(for: figure), color: color, scale: scale)
+            if style.isType {
+                pieces += typed(String(character), in: x..<(x + advance - figure.pitch), font: type(for: figure), color: color, scale: scale)
             } else if let glyph = GlyphCache.glyph(.init(text: String(character), width: advance, figure: figure, style: style, color: color,
                                                               scale: scale)) {
                 pieces.append(Piece(glyph: glyph, x: x))
@@ -99,7 +96,7 @@ enum PanelFigures {
             x += advance
         }
         if let unit = unit(of: text), let glyph = GlyphCache.glyph(unit, font: unitFont, color: figure.unit.nsColor, scale: scale, look: nil) {
-            pieces.append(Piece(glyph: glyph, x: x - gap(figure, style) + unitGap, y: baseline(unitFont, scale)))
+            pieces.append(Piece(glyph: glyph, x: x - figure.pitch + unitGap, y: baseline(unitFont, scale)))
         }
         return pieces
     }
@@ -109,7 +106,7 @@ enum PanelFigures {
     /// The field's characters where `HeroGlyphs` has them.
     private static func hero(_ text: String, _ figure: PanelFigure, _ style: RetroDisplay.Style, _ color: NSColor,
                              _ scale: CGFloat) -> [Piece] {
-        guard style != .off else { return heroType(text, figure, color, scale) }
+        guard !style.isType else { return heroType(text, figure, color, scale) }
         var pieces: [Piece] = []
         for slot in HeroGlyphs.slots(for: text) ?? [] {
             guard let glyph = GlyphCache.glyph(.init(text: String(slot.character), width: CGFloat(slot.width) * figure.pitch, figure: figure,
@@ -128,7 +125,7 @@ enum PanelFigures {
         let signWidth = 10.5 * pitch
         let field = CGFloat(HeroGlyphs.columns) * pitch - signWidth
         let cell = field / CGFloat(max(digits.count, 2))
-        let font = NSFont.numeric(size: cell / 0.63, weight: .medium, rounded: true)
+        let font = NSFont.numeric(size: cell / 0.65, weight: .semibold, rounded: true)
         // The type's own margin would set its first digit in from the page's.
         var x = field - cell * CGFloat(digits.count) - cell * 0.1
         var pieces: [Piece] = []
@@ -137,7 +134,7 @@ enum PanelFigures {
             x += cell
         }
         if text.hasSuffix("%") {
-            pieces += typed("%", in: field..<(field + signWidth), font: .numeric(size: pitch * 11.5, weight: .medium, rounded: true),
+            pieces += typed("%", in: field..<(field + signWidth), font: .numeric(size: pitch * 11.5, weight: .bold, rounded: true),
                             color: color, scale: scale)
         }
         return pieces

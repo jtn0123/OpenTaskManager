@@ -794,7 +794,9 @@ The incident sheet queries only on a window change, never on a timer or tick.
   (`CurveHeights.smoothed`, never a centred average: a drawn point mustn't change). Bars, peak ticks and the live
   labels ease for 0.45 s in the render server (`InstrumentEase`). The peak's note
   rides with the curve. With Reduce Motion on, or streaming off, they move a step at a time.
-  Figures are dots that all but touch, with no unlit ones behind them.
+  Figures and the verdict are smooth type by default (`RetroDisplay.Style.isType`: Smooth, and Off).
+  Dots that all but touch, with no unlit ones behind them, are Settings' Dot matrix, an opt-in.
+  Curves have a light round them at night (`InstrumentLook.bloom`), a wide faint stroke, as Settings' Glow says.
   Their representables' updates do nothing without a new sample or a changed
   `InstrumentLook`, which `ContentView` sets once at its root with `.instrumentLook()`
   (and on the live badge: toolbar items don't inherit it).
@@ -805,7 +807,10 @@ The incident sheet queries only on a window change, never on a timer or tick.
   own picks included, with a region's other parts in theirs (writes, sends, wired, compressed,
   slower cores: `second` and `third`); the verdict and the plate keep the panel's own light.
   A one-colour tint gives every region that one. Colour is never the only sign: the parts
-  differ by form too. By day an ink is as deep as
+  differ by form too. At night a colour goes most of the
+  way to the lightness its hue is purest at (`PerceptualColor.purestLightness`), never under 0.64, so blue and
+  purple stay rich rather than pastel; the glass's shares are of Display P3's primaries (`RGB.nsColor` in
+  InstrumentLook.swift, `InstrumentBitmap`, `GlyphCache`), further out than sRGB. By day an ink is as deep as
   its palette asks (High contrast's 7:1), and in the usual palette pale hues (yellow, lime,
   amber) stay lighter, down to 3.3:1, for bars, curves and figures, never type. Attention is red
   there, or the first colour clear of every reading for someone who picked red.
@@ -1296,8 +1301,8 @@ Comparison refusals and figure-specific timing warnings remain explicit beside t
   contrast keep their shades, already at their limits), grid and fills
   fainter; the unrecorded look keeps its weight. The retro display look
   (`RetroDisplay` in OTMKit, Settings' Retro display, `-retroDisplayStyle
-  dotMatrix|segments`, `-retroDisplayTint`, `-retroDisplayGlow`,
-  `-retroDisplayInstrument`), on by default as Dot matrix in Color. Color keeps the preset and the user's
+  smooth|dotMatrix|segments`, `-retroDisplayTint`, `-retroDisplayGlow`,
+  `-retroDisplayInstrument`), on by default as Smooth in Color. Color keeps the preset and the user's
   colours, made vivid (`GraphPalette.vivid`: each tone at the sRGB gamut edge
   in its own OKLCh hue, 0.05 deeper, via `PerceptualColor`), and each graph's
   panel takes its first line's colour: smoked glass (`RetroDisplay.smokedGlass`)
@@ -1313,7 +1318,7 @@ Comparison refusals and figure-specific timing warnings remain explicit beside t
   put their palette (`GraphPalette.retro`) in place of the preset and the
   user's colours while on. Live graphs draw as dark panels in either
   appearance (the view's layer background and border, forced dark, grid and
-  labels in the panel's light, `RetroDisplay.panel(lit:)`), and `AnimatedNumber` draws figures as
+  labels in the panel's light, `RetroDisplay.panel(lit:)`), and `AnimatedNumber` draws figures in type (Smooth) or as
   `ReadoutGlyphs`' dots or bars (`RetroFigures`) into the same cached glyph
   bitmaps, glow baked in and only in dark mode, so ticks cost what they did.
   A one-colour palette is the tint's hue only, lines that share a chart told apart by

@@ -76,35 +76,35 @@ public struct InstrumentInk: Sendable, Hashable {
     }
 
     /// The wash under a trace's line, in `lit`, and the fuller one of the series below it, in `second`.
-    public var traceWash: Wash { isDark ? Wash(top: 0.34, foot: 0.05) : Wash(top: 0.30, foot: 0.07) }
-    public var secondWash: Wash { Wash(top: 0.42, foot: 0.42) }
+    public var traceWash: Wash { isDark ? Wash(top: 0.62, foot: 0.14) : Wash(top: 0.46, foot: 0.12) }
+    public var secondWash: Wash { Wash(top: 0.6, foot: 0.6) }
     /// The CPU's: all of the load, and over it the top app's part, much the fuller, so the
     /// two stay apart without colour.
-    public var loadWash: Wash { isDark ? Wash(top: 0.42, foot: 0.12) : Wash(top: 0.34, foot: 0.12) }
-    public var leaderWash: Wash { isDark ? Wash(top: 0.72, foot: 0.34) : Wash(top: 0.70, foot: 0.36) }
+    public var loadWash: Wash { isDark ? Wash(top: 0.6, foot: 0.2) : Wash(top: 0.42, foot: 0.16) }
+    public var leaderWash: Wash { isDark ? Wash(top: 0.92, foot: 0.55) : Wash(top: 0.84, foot: 0.5) }
 
     public static let night = InstrumentInk(
         isDark: true,
-        glass: RGB(0x0A0E0D), rule: RGB(0x24302C), edge: RGB(0x000000), edgeLight: RGB(0x41423E),
-        ink: RGB(0xD3DAD5), ink2: RGB(0x93A09A),
-        lit: RGB(0x9CEFD8), mid: RGB(0x438C7D), low: RGB(0x26564C), off: RGB(0x151F1C),
-        second: Light(lit: RGB(0x9CEFD8), mid: RGB(0x438C7D)), third: Light(lit: RGB(0x9CEFD8), mid: RGB(0x438C7D)),
+        glass: RGB(0x0A0B0D), rule: RGB(0x272B30), edge: RGB(0x000000), edgeLight: RGB(0x3C3E43),
+        ink: RGB(0xF0F3F4), ink2: RGB(0xA2A9B0),
+        lit: RGB(0x2BEFB0), mid: RGB(0x0B8D66), low: RGB(0x07573F), off: RGB(0x0C1C19),
+        second: Light(lit: RGB(0x2BEFB0), mid: RGB(0x0B8D66)), third: Light(lit: RGB(0x2BEFB0), mid: RGB(0x0B8D66)),
         warn: RGB(0xFF8A3D), shade: nil,
-        plate: RGB(0x262725), plate2: RGB(0x212220), plateEdge: RGB(0x3A3B38), plateCut: RGB(0x151614),
-        print: RGB(0xD9D7CD), print2: RGB(0xA5A399),
-        selection: RGB(0x151614), lamp: RGB(0x9CEFD8), key: RGB(0x30312E), keyTop: RGB(0x454641)
+        plate: RGB(0x212226), plate2: RGB(0x1C1D21), plateEdge: RGB(0x36373C), plateCut: RGB(0x111215),
+        print: RGB(0xE4E6E9), print2: RGB(0xA6A9AF),
+        selection: RGB(0x111215), lamp: RGB(0x2BEFB0), key: RGB(0x2C2D32), keyTop: RGB(0x43454B)
     )
 
     public static let day = InstrumentInk(
         isDark: false,
-        glass: RGB(0xE0DCCD), rule: RGB(0xBDB9A9), edge: RGB(0x9A9685), edgeLight: RGB(0xFBFAF6),
-        ink: RGB(0x23221B), ink2: RGB(0x514E42),
-        lit: RGB(0x1A1B16), mid: RGB(0x6D6A5A), low: RGB(0xA5A18F), off: RGB(0xD2CEBF),
-        second: Light(lit: RGB(0x1A1B16), mid: RGB(0x6D6A5A)), third: Light(lit: RGB(0x1A1B16), mid: RGB(0x6D6A5A)),
-        warn: RGB(0xA23205), shade: RGB(0xC2BEAE),
+        glass: RGB(0xF7F6F1), rule: RGB(0xD9D6CB), edge: RGB(0xA9A698), edgeLight: RGB(0xFFFFFF),
+        ink: RGB(0x1B1B18), ink2: RGB(0x55534B),
+        lit: RGB(0x007A58), mid: RGB(0x3FA583), low: RGB(0x94C9B3), off: RGB(0xE4EDE6),
+        second: Light(lit: RGB(0x007A58), mid: RGB(0x3FA583)), third: Light(lit: RGB(0x007A58), mid: RGB(0x3FA583)),
+        warn: RGB(0xA23205), shade: RGB(0xDDDACF),
         plate: RGB(0xE4E1D8), plate2: RGB(0xDAD7CC), plateEdge: RGB(0xF7F5EF), plateCut: RGB(0xBAB6A9),
         print: RGB(0x282620), print2: RGB(0x5C594E),
-        selection: RGB(0xCFCBBE), lamp: RGB(0x1A1B16), key: RGB(0xF2F0E9), keyTop: RGB(0xFFFFFF)
+        selection: RGB(0xCFCBBE), lamp: RGB(0x007A58), key: RGB(0xF2F0E9), keyTop: RGB(0xFFFFFF)
     )
 
     /// The inks for an appearance under a retro tint. `.color` is the
@@ -151,13 +151,13 @@ public struct InstrumentInk: Sendable, Hashable {
 
     /// `ink` as far toward the glass as `own` stands from the panel's own lit ink.
     private func step(of ink: RGB, like own: RGB, shade: (Double) -> RGB) -> RGB {
-        let share = log(ColorContrast.ratio(own, glass)) / log(ColorContrast.ratio(lit, glass))
-        let target = pow(ColorContrast.ratio(ink, glass), share)
+        let share = log(ColorContrast.displayP3Ratio(own, glass)) / log(ColorContrast.displayP3Ratio(lit, glass))
+        let target = pow(ColorContrast.displayP3Ratio(ink, glass), share)
         // Contrast grows steadily from the glass's lightness to the lit ink's, so bisect for it.
         var (near, far) = (glass.lightness, ink.lightness)
         for _ in 0..<20 {
             let middle = (near + far) / 2
-            if ColorContrast.ratio(shade(middle), glass) < target { near = middle } else { far = middle }
+            if ColorContrast.displayP3Ratio(shade(middle), glass) < target { near = middle } else { far = middle }
         }
         return shade(far)
     }

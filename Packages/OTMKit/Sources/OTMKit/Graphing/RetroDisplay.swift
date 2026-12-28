@@ -2,8 +2,8 @@ import Foundation
 
 /// The retro display look Settings offers: live graphs on dark display
 /// panels, each resource lit in its own colour or all in one, and figures
-/// drawn as lit dots or bars, the way instrument panels and old terminals
-/// showed them, instead of as type. On by default, in Color, which can
+/// in smooth type or, the way instrument panels and old terminals showed
+/// them, as lit dots or bars. On by default, in Color and smooth type, which can
 /// also flood each panel with its colour as an instrument's (`instrument`).
 /// This is the data and the maths; the app draws it (`GraphColors`,
 /// `StreamGraphView`, `GlyphCache`).
@@ -14,6 +14,8 @@ public struct RetroDisplay: Sendable, Hashable {
     public enum Style: String, CaseIterable, Sendable, Identifiable {
         /// The app's usual graphs and type.
         case off
+        /// The panels, with figures in type.
+        case smooth
         /// Figures as round dots on a grid five wide and seven high.
         case dotMatrix
         /// Figures as seven bars each, the unlit bars faintly showing.
@@ -24,10 +26,14 @@ public struct RetroDisplay: Sendable, Hashable {
         public var name: String {
             switch self {
             case .off: "Off"
+            case .smooth: "Smooth"
             case .dotMatrix: "Dot matrix"
             case .segments: "Segments"
             }
         }
+
+        /// Whether figures are set in type, not built from dots or bars.
+        public var isType: Bool { self == .off || self == .smooth }
     }
 
     /// The colour the panels light up in: each resource in its own, or

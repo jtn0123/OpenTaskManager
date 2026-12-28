@@ -13,7 +13,7 @@ enum GlyphCache {
         var inset: CGFloat = 0
     }
 
-    /// The retro display look figures are drawn in; nil for type. `dark`
+    /// The retro display look figures are drawn in; nil when it's off. `dark`
     /// is the window's appearance, which their glow and unlit parts follow.
     struct Look: Hashable {
         let style: RetroDisplay.Style
@@ -73,7 +73,7 @@ enum GlyphCache {
         if let width = widths[key] { return width }
         // Figures come and go; a cap keeps the cache to recent ones.
         if widths.count >= 4_096 { widths.removeAll(keepingCapacity: true) }
-        let width = if let look {
+        let width = if let look, !look.style.isType {
             pieces(of: text).reduce(0) { $0 + RetroFigures.advance(of: $1, font: font, style: look.style) }
         } else {
             (text as NSString).size(withAttributes: [.font: font]).width
@@ -83,13 +83,13 @@ enum GlyphCache {
     }
 
     static func glyph(_ text: String, font: NSFont, color: NSColor, scale: CGFloat, look: Look?) -> Glyph? {
-        let rgba = color.usingColorSpace(.sRGB)
+        let rgba = color.usingColorSpace(.displayP3)
         let components = [rgba?.redComponent ?? 1, rgba?.greenComponent ?? 1, rgba?.blueComponent ?? 1, rgba?.alphaComponent ?? 1]
         let key = Key(text: text, font: font, color: components, scale: scale, look: look)
         if let cached = glyphs[key] { return cached }
         // Values and units vary, but not without bound; start over rather than grow forever.
         if glyphs.count > 2_000 { glyphs.removeAll() }
-        if let look {
+        if let look, !look.style.isType {
             let glyph = retroGlyph(text, font: font, color: rgba ?? color, scale: scale, look: look)
             glyphs[key] = glyph
             return glyph
@@ -100,7 +100,7 @@ enum GlyphCache {
         let height = lineHeight(font)
         let width = Int(ceil((advance + 1) * scale))
         guard width > 0,
-              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let space = CGColorSpace(name: CGColorSpace.displayP3),
               let context = CGContext(data: nil, width: width, height: Int(ceil(height * scale)), bitsPerComponent: 8,
                                       bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }
@@ -156,7 +156,7 @@ enum GlyphCache {
         let width = Int(ceil((advance + 1 + 2 * inset) * scale))
         let height = Int(ceil((lineHeight(font) + 2 * inset) * scale))
         guard width > 0, height > 0,
-              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let space = CGColorSpace(name: CGColorSpace.displayP3),
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
                                       bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }
@@ -179,7 +179,7 @@ enum GlyphCache {
         let width = Int(ceil((advance + 1 + 2 * inset) * scale))
         let height = Int(ceil((lineHeight(font) + 2 * inset) * scale))
         guard width > 0, height > 0,
-              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let space = CGColorSpace(name: CGColorSpace.displayP3),
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
                                       bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }

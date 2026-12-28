@@ -48,6 +48,13 @@ struct InstrumentVerdictTests {
         #expect(InstrumentVerdict(nil, isPaused: true).words == "PAUSED")
     }
 
+    /// Type says them as a sentence would, and "Cpu" is not a word.
+    @Test func typeSetsTheWordsInSentenceCase() {
+        #expect(InstrumentVerdict(report()).title == "Running easy")
+        #expect(InstrumentVerdict(nil).title == "Measuring")
+        #expect(InstrumentVerdict(report(cpu: 0.95)).title == "CPU busy")
+    }
+
     @Test func everyVerdictCanBeSpelledInDots() {
         let words = SystemPressureReport.Resource.allCases.map { InstrumentVerdict.words(for: $0) }
             + ["CORES BUSY", "RUNNING EASY", "MEASURING", "PAUSED"]

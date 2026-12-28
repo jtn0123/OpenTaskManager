@@ -40,63 +40,60 @@ struct InstrumentFigure: NSViewRepresentable {
     }
 }
 
-/// The verdict's capitals, on dots whatever the figures' style: seven bars
-/// can't spell. With the retro display off they are type like the rest.
+/// The verdict, set in type, or in capitals of dots where figures are dots or
+/// bars: seven bars can't spell.
 struct InstrumentWordsView: NSViewRepresentable {
-    enum Tone { case lit, warn, mid }
-
-    var words: String
+    var verdict: InstrumentVerdict
     var pitch: CGFloat
-    var tone = Tone.lit
     @Environment(\.instrumentLook) private var look
 
     func makeNSView(context: Context) -> InstrumentWordsNSView { InstrumentWordsNSView() }
 
     func updateNSView(_ view: InstrumentWordsNSView, context: Context) {
-        view.update(words, pitch: pitch, tone: tone, look: look)
+        view.update(verdict, pitch: pitch, look: look)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: InstrumentWordsNSView, context: Context) -> CGSize? {
-        CGSize(width: CGFloat(InstrumentVerdict.columns(words)) * pitch, height: CGFloat(ReadoutGlyphs.rows) * pitch)
+        CGSize(width: CGFloat(verdict.columns) * pitch, height: CGFloat(ReadoutGlyphs.rows) * pitch)
     }
 }
 
 final class InstrumentWordsNSView: InstrumentLayerView {
-    private var words = ""
+    private var verdict = InstrumentVerdict(nil)
     private var pitch: CGFloat = 6
-    private var tone = InstrumentWordsView.Tone.lit
     private let bitmap = StillLayer.plain()
 
     override var parts: [CALayer] { [bitmap] }
 
-    func update(_ words: String, pitch: CGFloat, tone: InstrumentWordsView.Tone, look: InstrumentLook) {
-        let changed = words != self.words || pitch != self.pitch || tone != self.tone
-        (self.words, self.pitch, self.tone) = (words, pitch, tone)
+    func update(_ verdict: InstrumentVerdict, pitch: CGFloat, look: InstrumentLook) {
+        // Not the finding's own figure, which moves every sample and isn't drawn.
+        let changed = verdict.words != self.verdict.words || verdict.tone != self.verdict.tone || pitch != self.pitch
+        (self.verdict, self.pitch) = (verdict, pitch)
         updateLayers(look: look, changed: changed)
     }
 
     private var color: NSColor {
-        switch tone {
+        switch verdict.tone {
         case .lit: look.ink.lit.nsColor
-        case .warn: look.ink.warn.nsColor
-        case .mid: look.ink.mid.nsColor
+        case .attention: look.ink.warn.nsColor
+        case .quiet: look.ink.mid.nsColor
         }
     }
 
     override func rebuild() {
-        let image = look.style == .off ? type() : dots()
+        let image = look.style.isType ? type() : dots()
         bitmap.contents = image
         bitmap.contentsScale = scale
         let size = CGSize(width: CGFloat(image?.width ?? 0) / scale, height: CGFloat(image?.height ?? 0) / scale)
-        bitmap.frame = CGRect(origin: CGPoint(x: 0, y: look.style == .off ? -Self.overshoot : 0), size: size)
+        bitmap.frame = CGRect(origin: CGPoint(x: 0, y: look.style.isType ? -overhang : 0), size: size)
     }
 
     private func dots() -> CGImage? {
         let rows = ReadoutGlyphs.rows
-        let size = CGSize(width: CGFloat(InstrumentVerdict.columns(words)) * pitch, height: CGFloat(rows) * pitch)
+        let size = CGSize(width: CGFloat(verdict.columns) * pitch, height: CGFloat(rows) * pitch)
         return InstrumentBitmap.image(size: size, scale: scale) { context in
             context.setFillColor(color.cgColor)
-            for (index, character) in words.enumerated() {
+            for (index, character) in verdict.words.enumerated() {
                 let pattern = ReadoutGlyphs.titleDots(for: character)
                 for row in 0..<rows {
                     let line = pattern.map { Array($0[row]) }
@@ -110,20 +107,21 @@ final class InstrumentWordsNSView: InstrumentLayerView {
         }
     }
 
-    /// Round letters stand a little over and under the flat ones.
-    private static let overshoot: CGFloat = 2
+    /// Room over and under the dots' height for tails and round tops, in points.
+    private var overhang: CGFloat { (pitch * 2).rounded(.up) }
 
-    /// Capitals as tall as the dots', in their room.
+    /// In sentence case, capitals a little under the dots' height and in the
+    /// middle of it, in the dots' room.
     private func type() -> CGImage? {
         let height = CGFloat(ReadoutGlyphs.rows) * pitch
-        let font = NSFont.numeric(size: height / 0.715, weight: .semibold, rounded: true)
-        let string = NSAttributedString(string: words, attributes: [.font: font, .foregroundColor: color])
+        let font = NSFont.numeric(size: height * 0.86 / 0.705, weight: .bold, rounded: true)
+        let string = NSAttributedString(string: verdict.title, attributes: [.font: font, .foregroundColor: color])
         let line = CTLineCreateWithAttributedString(string)
         // Never wider than the dots would be: the sentence starts after them.
-        let room = CGFloat(InstrumentVerdict.columns(words)) * pitch
+        let room = CGFloat(verdict.columns) * pitch
         let squeeze = min(room / max(CTLineGetTypographicBounds(line, nil, nil, nil), 1), 1)
-        return InstrumentBitmap.image(size: CGSize(width: room, height: height + 2 * Self.overshoot), scale: scale) { context in
-            context.translateBy(x: 0, y: Self.overshoot)
+        return InstrumentBitmap.image(size: CGSize(width: room, height: height + 2 * overhang), scale: scale) { context in
+            context.translateBy(x: 0, y: overhang + (height - font.capHeight * squeeze) / 2)
             context.scaleBy(x: squeeze, y: squeeze)
             CTLineDraw(line, context)
         }

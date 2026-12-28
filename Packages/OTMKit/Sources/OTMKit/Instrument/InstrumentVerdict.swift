@@ -1,7 +1,7 @@
 import Foundation
 
-/// The Overview's first line: how the Mac is doing, in two or three words
-/// spelled in dots. It repeats what `SystemPressureReport` observed and
+/// The Overview's first line: how the Mac is doing, in two or three words,
+/// set in type (`title`) or spelled in capitals of dots (`words`). It repeats what `SystemPressureReport` observed and
 /// judges nothing itself, so it agrees with the sheet a click opens.
 public struct InstrumentVerdict: Sendable, Equatable {
     public enum Tone: Sendable, Equatable {
@@ -49,8 +49,15 @@ public struct InstrumentVerdict: Sendable, Equatable {
         }
     }
 
+    /// The words as type sets them: "Running easy", "One core busy", "CPU busy".
+    public var title: String {
+        let parts = words.split(separator: " ").map { ["CPU", "GPU"].contains($0) ? String($0) : $0.lowercased() }
+        let line = parts.joined(separator: " ")
+        return line.prefix(1).uppercased() + line.dropFirst()
+    }
+
     /// Dots across `words` in five-dot letters a dot apart: what the
-    /// banner's pitch is fitted to.
+    /// banner's pitch is fitted to, and the room `title` is kept within.
     public var columns: Int { Self.columns(words) }
     /// The longest verdict's, which the banner always leaves room for.
     public static let mostColumns = SystemPressureReport.Resource.allCases.map { columns(words(for: $0)) }.max() ?? 0

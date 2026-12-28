@@ -13,12 +13,12 @@ struct InstrumentInkTests {
     func typeReadsOnTheGlassAndThePlate(dark: Bool, tint: RetroDisplay.Tint) {
         let inks = InstrumentInk.inks(dark: dark, tint: tint)
         for ink in [inks.ink, inks.ink2, inks.warn] {
-            #expect(ColorContrast.ratio(ink, inks.glass) >= 4.5)
+            #expect(ColorContrast.displayP3Ratio(ink, inks.glass) >= 4.5)
         }
         for plate in [inks.plate, inks.plate2, inks.selection, inks.key] {
-            #expect(ColorContrast.ratio(inks.print, plate) >= 4.5)
+            #expect(ColorContrast.displayP3Ratio(inks.print, plate) >= 4.5)
         }
-        #expect(ColorContrast.ratio(inks.print2, inks.plate) >= 4.5)
+        #expect(ColorContrast.displayP3Ratio(inks.print2, inks.plate) >= 4.5)
     }
 
     /// A lit cell, a dim one, a deep one and a ghost are told apart by
@@ -27,12 +27,12 @@ struct InstrumentInkTests {
     func eachStepOfLightStandsClearOfTheNext(dark: Bool, tint: RetroDisplay.Tint) {
         let inks = InstrumentInk.inks(dark: dark, tint: tint)
         for (stronger, weaker) in zip([inks.lit, inks.mid, inks.low], [inks.mid, inks.low, inks.off]) {
-            #expect(ColorContrast.ratio(stronger, weaker) >= 1.5)
-            #expect(ColorContrast.ratio(stronger, inks.glass) > ColorContrast.ratio(weaker, inks.glass))
+            #expect(ColorContrast.displayP3Ratio(stronger, weaker) >= 1.5)
+            #expect(ColorContrast.displayP3Ratio(stronger, inks.glass) > ColorContrast.displayP3Ratio(weaker, inks.glass))
         }
         // Figures and the leader's dots carry readings; ghosts only hint at the cells.
-        #expect(ColorContrast.ratio(inks.lit, inks.glass) >= 4.5)
-        #expect(ColorContrast.ratio(inks.off, inks.glass) < 1.5)
+        #expect(ColorContrast.displayP3Ratio(inks.lit, inks.glass) >= 4.5)
+        #expect(ColorContrast.displayP3Ratio(inks.off, inks.glass) < 1.5)
         #expect(inks.off != inks.glass)
     }
 
@@ -68,14 +68,14 @@ struct InstrumentInkTests {
     /// The approved palette, so a change to it is a decision.
     @Test func thePanelsOwnColours() {
         let (night, day) = (InstrumentInk.inks(dark: true), InstrumentInk.inks(dark: false))
-        #expect([night.glass, night.rule, night.ink, night.ink2] == [RGB(0x0A0E0D), RGB(0x24302C), RGB(0xD3DAD5), RGB(0x93A09A)])
-        #expect([night.lit, night.mid, night.low, night.off] == [RGB(0x9CEFD8), RGB(0x438C7D), RGB(0x26564C), RGB(0x151F1C)])
+        #expect([night.glass, night.rule, night.ink, night.ink2] == [RGB(0x0A0B0D), RGB(0x272B30), RGB(0xF0F3F4), RGB(0xA2A9B0)])
+        #expect([night.lit, night.mid, night.low, night.off] == [RGB(0x2BEFB0), RGB(0x0B8D66), RGB(0x07573F), RGB(0x0C1C19)])
         #expect(night.warn == RGB(0xFF8A3D))
         #expect(night.shade == nil)
-        #expect([day.glass, day.rule, day.ink, day.ink2] == [RGB(0xE0DCCD), RGB(0xBDB9A9), RGB(0x23221B), RGB(0x514E42)])
-        #expect([day.lit, day.mid, day.low, day.off] == [RGB(0x1A1B16), RGB(0x6D6A5A), RGB(0xA5A18F), RGB(0xD2CEBF)])
+        #expect([day.glass, day.rule, day.ink, day.ink2] == [RGB(0xF7F6F1), RGB(0xD9D6CB), RGB(0x1B1B18), RGB(0x55534B)])
+        #expect([day.lit, day.mid, day.low, day.off] == [RGB(0x007A58), RGB(0x3FA583), RGB(0x94C9B3), RGB(0xE4EDE6)])
         #expect(day.warn == RGB(0xA23205))
-        #expect(day.shade == RGB(0xC2BEAE))
+        #expect(day.shade == RGB(0xDDDACF))
         #expect(night.isDark && !day.isDark)
     }
 

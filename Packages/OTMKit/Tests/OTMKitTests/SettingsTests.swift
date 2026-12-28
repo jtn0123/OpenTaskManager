@@ -67,7 +67,7 @@ struct SettingsTests {
         "spikesSeen": .date(.distantPast),
         "systemReportFormat": .string("markdown"),
         "graphPalette": .string("standard"),
-        "retroDisplayStyle": .string("dotMatrix"),
+        "retroDisplayStyle": .string("smooth"),
         "retroDisplayTint": .string("color"),
         "retroDisplayGlow": .string("soft"),
         "retroDisplayInstrument": .bool(false),

@@ -49,11 +49,23 @@ public enum ColorContrast {
 
     /// Relative luminance as WCAG defines it: 0 for black, 1 for white.
     public static func luminance(_ color: RGB) -> Double {
+        luminance(color, shares: RGB(red: 0.2126, green: 0.7152, blue: 0.0722))
+    }
+
+    /// The contrast of two colours whose shares are of Display P3's primaries, as the instrument
+    /// glass draws them: its red and blue are a little brighter than sRGB's, its green dimmer.
+    public static func displayP3Ratio(_ first: RGB, _ second: RGB) -> Double {
+        let shares = RGB(red: 0.228_975, green: 0.691_739, blue: 0.079_287)
+        let (a, b) = (luminance(first, shares: shares), luminance(second, shares: shares))
+        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    }
+
+    private static func luminance(_ color: RGB, shares: RGB) -> Double {
         func linear(_ component: Double) -> Double {
             let value = min(max(component, 0), 1)
             return value <= 0.040_45 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
         }
-        return 0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
+        return shares.red * linear(color.red) + shares.green * linear(color.green) + shares.blue * linear(color.blue)
     }
 
     /// Contrast ratio between two colours, from 1 (the same) to 21 (black on white).

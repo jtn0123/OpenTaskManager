@@ -2,7 +2,7 @@ import AppKit
 import OTMKit
 import SwiftUI
 
-/// Memory as one bar: apps' solid, wired dimmer with a wire along it, compressed outlined, and what
+/// Memory as one bar: apps' solid, wired with a wire along it, compressed outlined, and what
 /// remains unlit, on a foot in the attention ink when memory is tight. The kinds differ
 /// by form and by their order, which is the key's, not by colour alone. Its marks in
 /// gigabytes stand under it, and each stretch eases to its new length in the render server.
@@ -56,8 +56,8 @@ struct MemoryForm {
     init(_ kind: MemoryBar.Kind, _ ink: InstrumentInk) {
         switch kind {
         case .app: fill = ink.lit
-        case .wired: (fill, isWired) = (ink.second.mid, true)
-        case .compressed: (fill, opacity, isOutlined) = (ink.third.lit, 0.2, true)
+        case .wired: (fill, isWired) = (ink.second.lit, true)
+        case .compressed: (fill, opacity, isOutlined) = (ink.third.lit, ink.isDark ? 0.42 : 0.55, true)
         case .remaining: fill = ink.off
         }
     }
