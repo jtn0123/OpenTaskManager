@@ -20,9 +20,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -41,32 +47,36 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jtn.opentaskmanager.data.CompanionProcess
 import com.jtn.opentaskmanager.ui.CompanionUiState
+import com.jtn.opentaskmanager.ui.components.InstrumentTab
 import com.jtn.opentaskmanager.ui.components.OtmFormat
+import com.jtn.opentaskmanager.ui.components.PanelNotice
+import com.jtn.opentaskmanager.ui.components.processMeter
 import com.jtn.opentaskmanager.ui.theme.GlassCard
 import com.jtn.opentaskmanager.ui.theme.GlassRule
 import com.jtn.opentaskmanager.ui.theme.OtmInk
@@ -78,77 +88,65 @@ import com.jtn.opentaskmanager.ui.theme.RecessedPlateBox
 @Composable
 fun ProcessesScreen(
     ui: CompanionUiState,
+    onRetry: () -> Unit,
     onFilterChange: (sort: String?, search: String?, includeSystem: Boolean?) -> Unit,
-    onProcessAction: (pid: Int, startTimeMs: Long?, action: String) -> Unit,
-    onSampleProcess: (pid: Int, startTimeMs: Long?) -> Unit,
+    onProcessAction: (process: CompanionProcess, action: String) -> Unit,
+    onSampleProcess: (process: CompanionProcess) -> Unit,
     onDismissSample: () -> Unit,
 ) {
     val ink = OtmTheme.ink
     val list = ui.processes
     var selectedProcess by remember { mutableStateOf<CompanionProcess?>(null) }
-    var confirmForceQuit by remember { mutableStateOf<CompanionProcess?>(null) }
+    var pendingQuit by remember { mutableStateOf<CompanionProcess?>(null) }
+    var forceQuit by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val listState = key(ui.processSort, ui.processSearch, ui.includeSystemProcesses) {
+        rememberLazyListState()
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Spacer(Modifier.height(2.dp))
-
-        // Recessed search field on the plate
-        RecessedPlateBox(radius = 10.dp, modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null,
-                    tint = ink.ink2,
-                    modifier = Modifier.size(18.dp),
-                )
-                Box(modifier = Modifier.weight(1f)) {
-                    if (ui.processSearch.isEmpty()) {
-                        Text(
-                            text = "Search process, PID, or user…",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = ink.ink2,
-                        )
-                    }
-                    BasicTextField(
-                        value = ui.processSearch,
-                        onValueChange = { onFilterChange(null, it, null) },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = ink.ink),
-                        cursorBrush = SolidColor(ink.lamp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (ui.processSearch.isNotEmpty()) {
-                    IconButton(
-                        onClick = { onFilterChange(null, "", null) },
-                        modifier = Modifier.size(22.dp),
+        RecessedPlateBox(radius = 10.dp, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            BasicTextField(
+                value = ui.processSearch,
+                onValueChange = { onFilterChange(null, it, null) },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = ink.ink),
+                cursorBrush = SolidColor(ink.lamp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search processes" },
+                decorationBox = { field ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Clear search",
-                            tint = ink.ink2,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        Icon(Icons.Default.Search, null, tint = ink.ink2, modifier = Modifier.size(19.dp))
+                        Box(Modifier.weight(1f)) {
+                            if (ui.processSearch.isEmpty()) {
+                                Text("Search by name, PID or user", style = MaterialTheme.typography.bodyMedium, color = ink.ink2)
+                            }
+                            field()
+                        }
+                        if (ui.processSearch.isNotEmpty()) {
+                            IconButton(onClick = { onFilterChange(null, "", null) }) {
+                                Icon(Icons.Default.Close, "Clear search", tint = ink.ink2, modifier = Modifier.size(19.dp))
+                            }
+                        }
                     }
-                }
-            }
+                },
+            )
         }
 
-        // Recessed sort tabs with resource-coloured lamp bars (matching macOS Benchmarks & Sidebar)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(rememberScrollState()).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             val sorts = listOf(
@@ -159,11 +157,14 @@ fun ProcessesScreen(
                 Triple("name", "Name", ink.lamp),
             )
             sorts.forEach { (key, label, accent) ->
-                SortTab(
+                InstrumentTab(
                     label = label,
                     selected = ui.processSort == key,
                     accent = accent,
-                    onClick = { onFilterChange(key, null, null) },
+                    onClick = {
+                        focus.clearFocus()
+                        onFilterChange(key, null, null)
+                    },
                 )
             }
         }
@@ -175,32 +176,48 @@ fun ProcessesScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val summaryText = if (list != null) {
-                "${list.processes.size} of ${list.totalCount} processes" +
-                    if (list.controlsAllowed) " · Tap to inspect" else " · Read-only"
-            } else {
-                "Loading processes…"
+            val summaryText = when {
+                ui.processesFailed -> "Processes unavailable"
+                ui.connectionError != null -> if (list == null) "List unavailable" else "Saved process list"
+                list == null -> "Searching…"
+                ui.processSearch.isNotBlank() || !ui.includeSystemProcesses -> "${list.processes.size} shown"
+                else -> "${list.processes.size} of ${list.totalCount}"
             }
-            Text(
-                text = summaryText,
-                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = ink.ink2,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 8.dp),
-            )
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    summaryText,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = ink.ink2,
+                )
+                if (list != null && !ui.processesFailed) {
+                    Text("100% = one CPU core", style = MaterialTheme.typography.labelSmall, color = ink.ink2)
+                }
+            }
             SystemToggleChip(
                 checked = ui.includeSystemProcesses,
                 onClick = { onFilterChange(null, null, !ui.includeSystemProcesses) },
             )
         }
 
-        if (list == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = ink.lamp)
+        if (ui.processesFailed && ui.connectionError == null) {
+            PanelNotice("Couldn’t refresh processes", "Check the Mac and try again.", "Retry", onRetry)
+        } else if (list == null) {
+            if (ui.connectionError == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = ink.lamp)
+                }
             }
+        } else if (list.processes.isEmpty()) {
+            val filtered = ui.processSearch.isNotEmpty() || !ui.includeSystemProcesses
+            PanelNotice(
+                title = if (filtered) "No matches" else "No processes reported",
+                message = if (filtered) "Try a different name, user or PID." else "Waiting for a process list from your Mac.",
+                action = if (filtered) "Reset" else "Retry",
+                onClick = {
+                    focus.clearFocus()
+                    if (filtered) onFilterChange(null, "", true) else onRetry()
+                },
+            )
         } else {
             val cpuCeiling = remember(list.processes) {
                 maxOf(100.0, list.processes.maxOfOrNull { it.cpuPercent } ?: 100.0)
@@ -221,7 +238,7 @@ fun ProcessesScreen(
                     .weight(1f)
                     .padding(bottom = 10.dp),
             ) {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     itemsIndexed(list.processes, key = { _, it -> it.pid }) { index, proc ->
                         if (index > 0) GlassRule()
                         val (meterFraction, meterColor) = processMeterSpec(
@@ -238,7 +255,10 @@ fun ProcessesScreen(
                             sort = ui.processSort,
                             meterFraction = meterFraction,
                             meterColor = meterColor,
-                            onClick = { selectedProcess = proc },
+                            onClick = {
+                                focus.clearFocus()
+                                selectedProcess = proc
+                            },
                         )
                     }
                 }
@@ -246,8 +266,20 @@ fun ProcessesScreen(
         }
     }
 
-    selectedProcess?.let { proc ->
-        val controlsAllowed = list?.controlsAllowed ?: ui.overview?.controlsAllowed ?: false
+    selectedProcess?.let { original ->
+        val live = ui.currentProcess(original)
+        val proc = live ?: original
+        val blockedReason = when {
+            ui.connectionError != null || !ui.receivedOverview ->
+                "These are saved readings. Reconnect to use process actions."
+            ui.processesFailed -> "Couldn’t refresh the process list. Actions will return when the list updates."
+            !ui.receivedProcesses -> "Checking the current process list…"
+            live == null -> "This process is no longer in the current list. Showing its last readings."
+            proc.pid <= 1 -> "This system process is protected."
+            ui.sendingAction -> "Waiting for your Mac…"
+            !ui.canActOn(original) -> "Turn on “Allow remote actions” in Settings → Phone on your Mac to quit or sample processes."
+            else -> null
+        }
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { selectedProcess = null },
@@ -257,41 +289,53 @@ fun ProcessesScreen(
         ) {
             ProcessDetailSheetContent(
                 proc = proc,
-                controlsAllowed = controlsAllowed,
+                blockedReason = blockedReason,
                 onSample = {
                     selectedProcess = null
-                    onSampleProcess(proc.pid, proc.startTimeMs)
+                    onSampleProcess(proc)
                 },
-                onQuit = {
-                    selectedProcess = null
-                    onProcessAction(proc.pid, proc.startTimeMs, "quit")
-                },
-                onForceQuit = {
-                    selectedProcess = null
-                    confirmForceQuit = proc
+                onQuit = { force ->
+                    forceQuit = force
+                    pendingQuit = proc
                 },
             )
         }
     }
 
-    confirmForceQuit?.let { proc ->
+    pendingQuit?.let { proc ->
+        val allowed = ui.canActOn(proc)
+        val action = if (forceQuit) "Force quit" else "Quit"
         AlertDialog(
-            onDismissRequest = { confirmForceQuit = null },
+            onDismissRequest = { pendingQuit = null },
             containerColor = ink.sheetSurface,
             icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = ink.healthProblem) },
-            title = { Text("Force Quit ${proc.displayName}?", color = ink.ink) },
-            text = { Text("PID ${proc.pid} will be terminated immediately with SIGKILL and unsaved work may be lost.", color = ink.ink2) },
+            title = { Text("$action ${proc.displayName}?", color = ink.ink) },
+            text = {
+                Text(
+                    when {
+                        !allowed -> "The process or connection changed. Return to the list and check again."
+                        forceQuit -> "This immediately stops PID ${proc.pid} on your Mac. Unsaved work may be lost."
+                        else -> "Ask PID ${proc.pid} to stop on your Mac. Unsaved work may be lost."
+                    },
+                    color = ink.ink2,
+                )
+            },
             confirmButton = {
                 Button(
+                    enabled = allowed,
                     onClick = {
-                        confirmForceQuit = null
-                        onProcessAction(proc.pid, proc.startTimeMs, "forceQuit")
+                        pendingQuit = null
+                        selectedProcess = null
+                        onProcessAction(proc, if (forceQuit) "forceQuit" else "quit")
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ink.healthProblem, contentColor = Color.White),
-                ) { Text("Force Quit") }
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ink.healthProblem,
+                        contentColor = if (ink.isDark) Color.Black else Color.White,
+                    ),
+                ) { Text(action) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmForceQuit = null }) { Text("Cancel", color = ink.ink) }
+                TextButton(onClick = { pendingQuit = null }) { Text("Cancel", color = ink.ink) }
             },
         )
     }
@@ -300,7 +344,7 @@ fun ProcessesScreen(
         AlertDialog(
             onDismissRequest = {},
             containerColor = ink.sheetSurface,
-            title = { Text("Sampling Process…", color = ink.ink) },
+            title = { Text("Sampling process…", color = ink.ink) },
             text = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp, color = ink.lamp)
@@ -327,70 +371,19 @@ fun ProcessesScreen(
                         .verticalScroll(rememberScrollState())
                         .padding(10.dp),
                 ) {
-                    Text(
-                        text = sample.output,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = ink.ink,
-                    )
+                    SelectionContainer {
+                        Text(
+                            text = sample.output,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = ink.ink,
+                        )
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = onDismissSample) { Text("Done", color = ink.lamp) }
             },
         )
-    }
-}
-
-@Composable
-private fun SortTab(
-    label: String,
-    selected: Boolean,
-    accent: Color,
-    onClick: () -> Unit,
-) {
-    val ink = OtmTheme.ink
-    if (selected) {
-        RecessedPlateBox(radius = 7.dp, onClick = onClick) {
-            Row(
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(1.5.dp))
-                        .background(accent),
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = ink.ink,
-                )
-            }
-        }
-    } else {
-        val chipShape = RoundedCornerShape(7.dp)
-        Box(
-            modifier = Modifier
-                .clip(chipShape)
-                .background(if (ink.isDark) ink.glass else ink.plate2)
-                .then(if (ink.isDark) Modifier.border(1.dp, ink.edge, chipShape) else Modifier)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 11.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = ink.ink2,
-            )
-        }
     }
 }
 
@@ -413,10 +406,12 @@ private fun SystemToggleChip(
     }
     Row(
         modifier = Modifier
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onClick() })
+            .padding(vertical = 7.dp)
             .clip(RoundedCornerShape(7.dp))
             .background(bg)
             .border(1.dp, borderColor, RoundedCornerShape(7.dp))
-            .clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -430,7 +425,7 @@ private fun SystemToggleChip(
             )
         }
         Text(
-            text = "System",
+            text = "Include system",
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             color = contentColor,
@@ -438,10 +433,6 @@ private fun SystemToggleChip(
     }
 }
 
-/**
- * Process row on smoked glass with uniform soft resource wash and crisp 2dp
- * bottom meter bar — matching macOS Processes ValueCell cleanly.
- */
 @Composable
 private fun ProcessGlassRow(
     proc: CompanionProcess,
@@ -454,20 +445,8 @@ private fun ProcessGlassRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .drawBehind {
-                if (meterFraction >= 0.015f) {
-                    val washAlpha = 0.05f + 0.13f * meterFraction
-                    drawRect(color = meterColor.copy(alpha = washAlpha))
-                    val barW = (size.width * meterFraction.coerceIn(0f, 1f)).coerceAtLeast(4.dp.toPx())
-                    drawRoundRect(
-                        color = meterColor.copy(alpha = 0.82f),
-                        topLeft = Offset(0f, size.height - 2.dp.toPx()),
-                        size = Size(barW, 2.dp.toPx()),
-                        cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx()),
-                    )
-                }
-            }
+            .clickable(role = Role.Button, onClickLabel = "Inspect process", onClick = onClick)
+            .processMeter(meterFraction, meterColor)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -524,11 +503,7 @@ private fun ProcessGlassRow(
             )
             else -> Triple(
                 OtmFormat.processCpu(proc.cpuPercent),
-                when {
-                    proc.cpuPercent >= 100.0 -> ink.healthProblem
-                    proc.cpuPercent >= 50.0 -> ink.healthWarning
-                    else -> ink.cpu
-                },
+                ink.cpu,
                 OtmFormat.bytes(proc.memoryBytes),
             )
         }
@@ -573,10 +548,9 @@ private fun ProcessKindBadge(label: String, color: Color) {
 @Composable
 private fun ProcessDetailSheetContent(
     proc: CompanionProcess,
-    controlsAllowed: Boolean,
+    blockedReason: String?,
     onSample: () -> Unit,
-    onQuit: () -> Unit,
-    onForceQuit: () -> Unit,
+    onQuit: (force: Boolean) -> Unit,
 ) {
     val ink = OtmTheme.ink
     Column(
@@ -609,7 +583,8 @@ private fun ProcessDetailSheetContent(
                 }
             }
             Text(
-                text = "PID ${proc.pid} · Parent ${proc.parentPid} · ${proc.userName} · ${proc.state.replaceFirstChar { it.uppercase() }}",
+                text = "PID ${proc.pid} · Parent ${proc.parentPid} · ${proc.userName} · " +
+                    proc.state.replaceFirstChar { it.uppercase() },
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = ink.ink2,
             )
@@ -623,19 +598,14 @@ private fun ProcessDetailSheetContent(
                 ProcessStatTile(
                     label = "CPU",
                     value = OtmFormat.processCpu(proc.cpuPercent),
-                    detail = proc.gpuFraction?.let { "GPU ${OtmFormat.percent(it)}" }
-                        ?: proc.state.replaceFirstChar { it.uppercase() },
-                    accent = when {
-                        proc.cpuPercent >= 100.0 -> ink.healthProblem
-                        proc.cpuPercent >= 50.0 -> ink.healthWarning
-                        else -> ink.cpu
-                    },
+                    detail = "100% = one core",
+                    accent = ink.cpu,
                     modifier = Modifier.weight(1f),
                 )
                 ProcessStatTile(
                     label = "Memory",
                     value = OtmFormat.bytes(proc.memoryBytes),
-                    detail = "Resident footprint",
+                    detail = "Memory footprint",
                     accent = ink.memory,
                     modifier = Modifier.weight(1f),
                 )
@@ -661,6 +631,9 @@ private fun ProcessDetailSheetContent(
             }
         }
 
+        proc.gpuFraction?.let {
+            Text("GPU · ${OtmFormat.percent(it)}", style = MaterialTheme.typography.bodyMedium, color = ink.gpu)
+        }
         proc.executablePath?.takeIf { it.isNotBlank() }?.let { path ->
             GlassCard(radius = 10.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(
@@ -672,23 +645,23 @@ private fun ProcessDetailSheetContent(
                         style = MaterialTheme.typography.labelSmall,
                         color = ink.ink2,
                     )
-                    Text(
-                        text = path,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = ink.ink,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    SelectionContainer {
+                        Text(
+                            text = path,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = ink.ink,
+                        )
+                    }
                 }
             }
         }
 
         PlateCut()
 
-        if (!controlsAllowed) {
+        if (blockedReason != null) {
             GlassCard(radius = 10.dp, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Enable \"Allow remote actions\" in OpenTaskManager Settings on your Mac to quit or sample processes.",
+                    text = blockedReason,
                     style = MaterialTheme.typography.bodySmall,
                     color = ink.ink2,
                     modifier = Modifier.padding(12.dp),
@@ -703,36 +676,36 @@ private fun ProcessDetailSheetContent(
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = ink.ink),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 44.dp),
+                        .heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Sample Process (2s)")
+                    Text("Sample process (2s)")
                 }
                 OutlinedButton(
-                    onClick = onQuit,
+                    onClick = { onQuit(false) },
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, ink.rule),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = ink.ink),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 44.dp),
+                        .heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Default.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Quit (SIGTERM)")
+                    Text("Quit…")
                 }
-                Button(
-                    onClick = onForceQuit,
+                TextButton(
+                    onClick = { onQuit(true) },
                     shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ink.healthProblem, contentColor = Color.White),
+                    colors = ButtonDefaults.textButtonColors(contentColor = ink.healthProblem),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 44.dp),
+                        .heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Force Quit (SIGKILL)")
+                    Text("Force quit…")
                 }
             }
         }
@@ -764,15 +737,11 @@ private fun ProcessStatTile(
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
                 color = accent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = detail,
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = ink.ink2,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -802,11 +771,6 @@ private fun processMeterSpec(
     }
     else -> {
         val frac = (proc.cpuPercent / cpuCeiling).coerceIn(0.0, 1.0).toFloat()
-        val color = when {
-            proc.cpuPercent >= 100.0 -> ink.healthProblem
-            proc.cpuPercent >= 50.0 -> ink.healthWarning
-            else -> ink.cpu
-        }
-        frac to color
+        frac to ink.cpu
     }
 }

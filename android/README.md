@@ -1,24 +1,30 @@
 # OpenTaskManager for Android
 
-Native Android companion app for [OpenTaskManager](../README.md) on macOS, modeled after your PVE Monitor and dsdr apps.
+Monitor your Mac from Android with the [OpenTaskManager](../README.md) companion.
 
 ## Connect
 
-1. On your Mac, open **OpenTaskManager → Settings → Phone / Remote Companion**.
-2. Turn on **Allow Android companion access** (and optionally **Allow remote actions** for Quit/Force Quit, Sample Process, and Benchmarks/Speed Tests).
-3. In the Android app, tap **Scan QR Code from Mac**, share the pairing link to OpenTaskManager, or paste it directly.
+1. On your Mac, open **OpenTaskManager → Settings → Phone**.
+2. Turn on **Allow Android companion access**. Leave **Allow remote actions** off for read-only access.
+3. On your phone, tap **Scan QR code**. You can also share a link directly to the app, paste it under **Pairing link** using **Copy Link** on your Mac, or choose **Manual** to enter the host, port, and token.
 
 The QR code includes both the bearer token and the Mac's self-signed TLS certificate SHA-256 fingerprint, so Android pins the certificate automatically without installing system CAs. The token and any imported WireGuard `.conf` are encrypted at rest with Android Keystore and excluded from backups.
 
-## Features
+## Find a reading
 
-- **Overview:** Glanceable Mac health banner, active pressure findings, CPU/Memory/GPU/Power live sparklines, per-core bars, disk/network rates, battery status, and top processes.
-- **Performance & Benchmarks:** Full live graphs plus remote Start/Stop controls for CPU Benchmark, GPU Benchmark, Disk Speed Test, and Internet Quality.
-- **Processes:** Live searchable & sortable process list with remote Quit, Force Quit (PID + start-time verified on the Mac), and live `/usr/bin/sample` stack traces.
-- **Sensors & System:** Hardware temperatures, fans, power rails (with session min/max), volumes, and Mac specs.
-- **Away from home (WireGuard):** Import a `.conf` file in Settings for an app-only WireGuard tunnel.
-- **Background Health Checks & Alerts:** Periodic WorkManager checks with high-CPU, memory pressure, thermal pressure, and Mac-offline/recovery notifications.
-- **Glance Widget & Hub Integration:** Home-screen Mac health widget + `HubStatusProvider` (`com.jtn.opentaskmanager.hubstatus`) authorized for `com.jtn.hub`.
+- **Overview** shows Mac health and six resource readings. Tap one to open its chart. The top process shows its share of the Mac’s total CPU capacity.
+- **Charts** opens Performance. Use **Metrics** for live values, **History** for recorded activity and events, or **Tests** for benchmark results. Tap or drag on a history chart to inspect a time. Gaps indicate missing readings. With remote actions enabled, you can start and stop CPU, GPU, disk speed, and internet quality tests.
+- **Processes** lets you search by name, PID, or user. Here 100% CPU means one core. Tap a row for its details. With remote actions enabled, you can take a sample, quit, or force quit. Both quit options require confirmation.
+- **Sensors** groups hardware readings and their recorded lows and highs. Choose **System** for Mac specifications, volumes, and data source health.
+- **Settings** includes appearance, optional WireGuard access, background alerts, and the disconnect action. Import a `.conf` file for an app-only WireGuard tunnel.
+
+Tap the status badge to refresh. **Saved** and **Offline** indicate that live readings are unavailable. Remote controls wait for fresh readings. On small screens or with large text, **Overview** and **Processes** may appear as **Home** and **Tasks**.
+
+## Monitor in the background
+
+Enable **Periodic background checks** for alerts about CPU usage, memory pressure, thermal pressure, or your Mac going offline and coming back. Android schedules these checks through WorkManager.
+
+The home screen widget and Hub launcher can display a Mac health summary. The read-only `HubStatusProvider` uses `com.jtn.opentaskmanager.hubstatus` in release builds and checks the identity of the `com.jtn.hub` launcher.
 
 ## Build & Test
 

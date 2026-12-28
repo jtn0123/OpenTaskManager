@@ -2,14 +2,16 @@ package com.jtn.opentaskmanager.ui.screens
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
+import android.content.Intent
 import android.os.Build
 import android.provider.OpenableColumns
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,12 +20,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Notifications
@@ -55,29 +59,35 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.jtn.opentaskmanager.data.AlertSettings
 import com.jtn.opentaskmanager.data.MacConnectionSettings
 import com.jtn.opentaskmanager.data.ThemeMode
 import com.jtn.opentaskmanager.data.TlsPinning
 import com.jtn.opentaskmanager.data.WireGuardSettings
 import com.jtn.opentaskmanager.remote.TunnelRuntimeStatus
+import com.jtn.opentaskmanager.ui.components.InstrumentTab
 import com.jtn.opentaskmanager.ui.components.OtmFormat
+import com.jtn.opentaskmanager.ui.components.ToggleRow
 import com.jtn.opentaskmanager.ui.theme.GlassCard
 import com.jtn.opentaskmanager.ui.theme.GlassRule
 import com.jtn.opentaskmanager.ui.theme.OtmTheme
-import com.jtn.opentaskmanager.ui.theme.RecessedPlateBox
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
     connection: MacConnectionSettings,
+    controlsAllowed: Boolean?,
     alerts: AlertSettings,
     wireGuard: WireGuardSettings,
     tunnelStatus: TunnelRuntimeStatus,
@@ -99,9 +109,16 @@ fun SettingsScreen(
         mutableFloatStateOf(alerts.cpuThresholdPercent.toFloat())
     }
 
+    val manager = remember(context) { context.getSystemService(NotificationManager::class.java) }
+    var notificationsEnabled by remember { mutableStateOf(manager.areNotificationsEnabled()) }
+    var fileError by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(manager) {
+        notificationsEnabled = manager.areNotificationsEnabled()
+        onPauseOrDispose { }
+    }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { _ -> }
+    ) { notificationsEnabled = manager.areNotificationsEnabled() }
 
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -126,6 +143,7 @@ fun SettingsScreen(
                     name to content
                 }.getOrNull()
             }
+            fileError = loaded == null || loaded.second.isBlank()
             if (loaded != null && loaded.second.isNotBlank()) {
                 onImportWireGuard(loaded.first, loaded.second)
             }
@@ -139,57 +157,53 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(10.dp))
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SettingsSectionHeader(
                         icon = Icons.Default.Computer,
                         tint = ink.cpu,
-                        title = "Paired Mac",
+                        title = connection.hostName.ifBlank { "Paired Mac" },
                         trailing = {
                             SettingsStatusPill(
-                                label = "Paired",
-                                color = ink.healthOk,
+                                label = when (controlsAllowed) {
+                                    true -> "Controls on"
+                                    false -> "Read-only"
+                                    null -> "Paired"
+                                },
+                                color = if (controlsAllowed == true) ink.lamp else ink.ink2,
+                                showDot = controlsAllowed == true,
                             )
                         },
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = connection.hostName.ifBlank { connection.baseUrl },
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ink.ink,
-                        )
+                    SelectionContainer {
                         Text(
                             text = connection.baseUrl,
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             color = ink.ink2,
                         )
                     }
-                    if (connection.certSha256.isNotBlank()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(ink.insetTile)
-                                .border(0.75.dp, ink.insetTileBorder, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                        ) {
-                            Text(
-                                text = "Pinned TLS: ${TlsPinning.formatFingerprint(connection.certSha256).take(23)}…",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                color = ink.ink2,
-                            )
-                        }
+                    if (controlsAllowed == false) {
+                        Text(
+                            "Manage remote actions in Settings → Phone on your Mac.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ink.ink2,
+                        )
                     }
-                    OutlinedButton(
-                        onClick = { confirmDisconnect = true },
-                        shape = RoundedCornerShape(9.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ink.healthProblem),
-                        border = BorderStroke(1.dp, ink.healthProblem.copy(alpha = 0.45f)),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Disconnect This Phone")
+                    if (connection.certSha256.isNotBlank()) {
+                        var expanded by remember { mutableStateOf(false) }
+                        TextButton(onClick = { expanded = !expanded }) {
+                            Text(if (expanded) "Hide fingerprint" else "Show certificate fingerprint", color = ink.cpu)
+                        }
+                        if (expanded) {
+                            SelectionContainer {
+                                Text(
+                                    text = TlsPinning.formatFingerprint(connection.certSha256),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = ink.ink,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -204,11 +218,11 @@ fun SettingsScreen(
                         title = "Appearance",
                     )
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         ThemeMode.entries.forEach { mode ->
-                            SettingsOptionTab(
+                            InstrumentTab(
                                 label = mode.label,
                                 selected = theme == mode,
                                 accent = ink.lamp,
@@ -223,7 +237,7 @@ fun SettingsScreen(
 
         item {
             val (tunnelLabel, tunnelColor) = when {
-                !wireGuard.hasConfig -> "Not Set" to ink.ink2
+                !wireGuard.hasConfig -> "Not set" to ink.ink2
                 tunnelStatus.isUp -> "Connected" to ink.healthOk
                 !tunnelStatus.lastError.isNullOrBlank() -> "Error" to ink.healthProblem
                 wireGuard.enabled -> "Standby" to ink.healthWarning
@@ -234,7 +248,7 @@ fun SettingsScreen(
                     SettingsSectionHeader(
                         icon = Icons.Default.VpnKey,
                         tint = ink.networkDown,
-                        title = "Remote Access (WireGuard)",
+                        title = "Remote access",
                         trailing = {
                             SettingsStatusPill(
                                 label = tunnelLabel,
@@ -243,10 +257,17 @@ fun SettingsScreen(
                         },
                     )
                     Text(
-                        "Import a WireGuard .conf file from your router so OpenTaskManager can reach your Mac when away from home Wi-Fi.",
+                        "Use a WireGuard profile to reach your Mac away from your home network.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ink.ink2,
                     )
+                    if (fileError) {
+                        Text(
+                            "Couldn’t read that file. Choose a WireGuard .conf file.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ink.healthProblem,
+                        )
+                    }
                     if (wireGuard.hasConfig) {
                         GlassRule()
                         Row(
@@ -269,7 +290,8 @@ fun SettingsScreen(
                                 )
                                 Text(
                                     if (tunnelStatus.isUp) {
-                                        "Connected · ↑ ${OtmFormat.bytes(tunnelStatus.sentBytes)} ↓ ${OtmFormat.bytes(tunnelStatus.receivedBytes)}"
+                                        "Connected · ↑ ${OtmFormat.bytes(tunnelStatus.sentBytes)} " +
+                                            "↓ ${OtmFormat.bytes(tunnelStatus.receivedBytes)}"
                                     } else {
                                         tunnelStatus.lastError ?: "Tunnel standby"
                                     },
@@ -282,6 +304,7 @@ fun SettingsScreen(
                                 )
                             }
                             Switch(
+                                modifier = Modifier.semantics { contentDescription = "Use WireGuard" },
                                 checked = wireGuard.enabled,
                                 onCheckedChange = { wantOn ->
                                     if (wantOn) {
@@ -314,12 +337,13 @@ fun SettingsScreen(
                             ) { Text("Remove") }
                         }
                     } else {
-                        Button(
+                        OutlinedButton(
                             onClick = { wireGuardFilePicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
                             shape = RoundedCornerShape(9.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = ink.cpu, contentColor = Color.White),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Import WireGuard .conf") }
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ink.ink),
+                            border = BorderStroke(1.dp, ink.edge),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) { Text("Import WireGuard profile") }
                     }
                 }
             }
@@ -331,7 +355,7 @@ fun SettingsScreen(
                     SettingsSectionHeader(
                         icon = Icons.Default.Notifications,
                         tint = ink.power,
-                        title = "Background Alerts",
+                        title = "Background alerts",
                         trailing = {
                             SettingsStatusPill(
                                 label = if (alerts.backgroundChecksEnabled) "${alerts.checkIntervalMinutes}m" else "Off",
@@ -347,12 +371,28 @@ fun SettingsScreen(
                         onSaveAlerts(alerts.copy(backgroundChecksEnabled = enabled))
                     }
                     if (alerts.backgroundChecksEnabled) {
+                        if (!notificationsEnabled) {
+                            Text(
+                                "Checks are running, but Android has notifications turned off for this app.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ink.ink2,
+                            )
+                            TextButton(
+                                onClick = {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                                    )
+                                },
+                            ) { Text("Open notification settings", color = ink.cpu) }
+                        }
+                        Text("Check interval", style = MaterialTheme.typography.labelMedium, color = ink.ink2)
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().selectableGroup(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             listOf(15, 30, 60).forEach { minutes ->
-                                SettingsOptionTab(
+                                InstrumentTab(
                                     label = "${minutes}m",
                                     selected = alerts.checkIntervalMinutes == minutes,
                                     accent = ink.cpu,
@@ -383,13 +423,13 @@ fun SettingsScreen(
                                 ),
                             )
                         }
-                        ToggleRow("Memory pressure warning/critical", alerts.alertOnMemoryPressure) {
+                        ToggleRow("Memory pressure warnings", alerts.alertOnMemoryPressure) {
                             onSaveAlerts(alerts.copy(alertOnMemoryPressure = it))
                         }
-                        ToggleRow("Thermal pressure serious/critical", alerts.alertOnThermalPressure) {
+                        ToggleRow("Serious thermal pressure", alerts.alertOnThermalPressure) {
                             onSaveAlerts(alerts.copy(alertOnThermalPressure = it))
                         }
-                        ToggleRow("Mac unreachable & recovery", alerts.alertOnOffline) {
+                        ToggleRow("Mac offline and back online", alerts.alertOnOffline) {
                             onSaveAlerts(alerts.copy(alertOnOffline = it))
                         }
                     }
@@ -403,11 +443,11 @@ fun SettingsScreen(
                     SettingsSectionHeader(
                         icon = Icons.Default.Widgets,
                         tint = ink.gpu,
-                        title = "Hub & Home-Screen Widget",
+                        title = "Home screen widget",
                     )
                     Text(
-                        "Add the OpenTaskManager widget from your launcher's widget picker. " +
-                            "Your com.jtn.hub launcher is also authorized to read the one-line Mac health status automatically.",
+                        "Touch and hold your home screen, then open Widgets and choose OpenTaskManager. " +
+                            "Hub can also read a one-line summary of your Mac’s health.",
                         style = MaterialTheme.typography.bodySmall,
                         color = ink.ink2,
                     )
@@ -415,7 +455,12 @@ fun SettingsScreen(
             }
         }
 
-        item { Spacer(Modifier.height(10.dp)) }
+        item {
+            TextButton(
+                onClick = { confirmDisconnect = true },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            ) { Text("Disconnect this phone", color = ink.healthProblem) }
+        }
     }
 
     if (confirmDisconnect) {
@@ -424,11 +469,11 @@ fun SettingsScreen(
             onDismissRequest = { confirmDisconnect = false },
             containerColor = ink.sheetSurface,
             icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = ink.healthProblem) },
-            title = { Text("Disconnect This Phone?", color = ink.ink) },
+            title = { Text("Disconnect this phone?", color = ink.ink) },
             text = {
                 Text(
-                    "This removes the paired connection to $targetHost, stops background health checks, " +
-                        "and requires scanning the QR code again to reconnect.",
+                    "This removes the connection to $targetHost and stops background checks. " +
+                        "You’ll need to pair again to reconnect.",
                     color = ink.ink2,
                 )
             },
@@ -438,7 +483,10 @@ fun SettingsScreen(
                         confirmDisconnect = false
                         onDisconnect()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ink.healthProblem, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ink.healthProblem,
+                        contentColor = if (ink.isDark) Color.Black else Color.White,
+                    ),
                 ) { Text("Disconnect") }
             },
             dismissButton = {
@@ -453,7 +501,7 @@ fun SettingsScreen(
             onDismissRequest = { confirmRemoveWireGuard = false },
             containerColor = ink.sheetSurface,
             icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = ink.healthProblem) },
-            title = { Text("Remove WireGuard Profile?", color = ink.ink) },
+            title = { Text("Remove WireGuard profile?", color = ink.ink) },
             text = {
                 Text(
                     "This stops the active tunnel and deletes \"$profileName\" from encrypted storage on this phone.",
@@ -466,67 +514,16 @@ fun SettingsScreen(
                         confirmRemoveWireGuard = false
                         onRemoveWireGuard()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ink.healthProblem, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ink.healthProblem,
+                        contentColor = if (ink.isDark) Color.Black else Color.White,
+                    ),
                 ) { Text("Remove") }
             },
             dismissButton = {
                 TextButton(onClick = { confirmRemoveWireGuard = false }) { Text("Cancel", color = ink.ink) }
             },
         )
-    }
-}
-
-@Composable
-private fun SettingsOptionTab(
-    label: String,
-    selected: Boolean,
-    accent: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val ink = OtmTheme.ink
-    if (selected) {
-        RecessedPlateBox(radius = 7.dp, onClick = onClick, modifier = modifier) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(1.5.dp))
-                        .background(accent),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = ink.ink,
-                )
-            }
-        }
-    } else {
-        val tabShape = RoundedCornerShape(7.dp)
-        Box(
-            modifier = modifier
-                .clip(tabShape)
-                .background(if (ink.isDark) ink.plate else ink.insetTile)
-                .then(if (ink.isDark) Modifier.border(1.dp, ink.rule, tabShape) else Modifier)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 8.dp, vertical = 7.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = ink.ink2,
-            )
-        }
     }
 }
 
@@ -554,9 +551,7 @@ private fun SettingsSectionHeader(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = ink.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).semantics { heading() },
         )
         trailing?.invoke()
     }
@@ -592,25 +587,5 @@ private fun SettingsStatusPill(
             fontWeight = FontWeight.SemiBold,
             color = color,
         )
-    }
-}
-
-@Composable
-private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val ink = OtmTheme.ink
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-            color = ink.ink,
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 8.dp),
-        )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

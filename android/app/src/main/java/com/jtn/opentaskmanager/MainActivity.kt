@@ -5,38 +5,40 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,12 +54,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,7 +73,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jtn.opentaskmanager.ui.CompanionTab
 import com.jtn.opentaskmanager.ui.CompanionUiState
 import com.jtn.opentaskmanager.ui.CompanionViewModel
+import com.jtn.opentaskmanager.ui.ConnectionIssue
+import com.jtn.opentaskmanager.ui.MonitorStatus
 import com.jtn.opentaskmanager.ui.components.OtmFormat
+import com.jtn.opentaskmanager.ui.components.PanelNotice
+import com.jtn.opentaskmanager.ui.components.lastReading
 import com.jtn.opentaskmanager.ui.screens.OverviewScreen
 import com.jtn.opentaskmanager.ui.screens.PairingScreen
 import com.jtn.opentaskmanager.ui.screens.PerformanceScreen
@@ -77,7 +87,6 @@ import com.jtn.opentaskmanager.ui.screens.SettingsScreen
 import com.jtn.opentaskmanager.ui.theme.OpenTaskManagerTheme
 import com.jtn.opentaskmanager.ui.theme.OtmTheme
 import com.jtn.opentaskmanager.ui.theme.PlateCut
-import com.jtn.opentaskmanager.ui.theme.RecessedPlateBox
 
 class MainActivity : ComponentActivity() {
     private val viewModel: CompanionViewModel by viewModels()
@@ -145,7 +154,7 @@ private fun SyncSystemBarIcons() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CompanionRoot(viewModel: CompanionViewModel) {
-    val connection by viewModel.connection.collectAsStateWithLifecycle()
+    val connection = viewModel.connection.collectAsStateWithLifecycle().value
     val alerts by viewModel.alerts.collectAsStateWithLifecycle()
     val wireGuard by viewModel.wireGuard.collectAsStateWithLifecycle()
     val tunnelStatus by viewModel.tunnelStatus.collectAsStateWithLifecycle()
@@ -162,12 +171,16 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
         }
     }
 
+    if (connection == null) {
+        Box(Modifier.fillMaxSize().background(ink.plate))
+        return
+    }
     if (!connection.isPaired) {
         Scaffold(
             containerColor = ink.plate,
             snackbarHost = { InstrumentSnackbarHost(snackbarHostState) },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
                 PairingScreen(
                     ui = ui,
                     onPairLink = viewModel::pairWithRawLink,
@@ -175,12 +188,17 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
                     onTrustCert = viewModel::confirmPendingCertTrust,
                     onDismissTrust = viewModel::dismissPendingCertTrust,
                     onConsumeSharedText = viewModel::consumeSharedText,
+                    onClearError = viewModel::clearPairingError,
                 )
             }
         }
         return
     }
 
+    val tabStates = rememberSaveableStateHolder()
+    BackHandler(enabled = ui.activeTab != CompanionTab.OVERVIEW) {
+        viewModel.selectTab(CompanionTab.OVERVIEW)
+    }
     Scaffold(
         containerColor = ink.plate,
         topBar = {
@@ -188,6 +206,9 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
                 val overview = ui.overview
                 val showMacHeader = ui.activeTab == CompanionTab.OVERVIEW && overview != null
                 TopAppBar(
+                    expandedHeight = if (showMacHeader) {
+                        64.dp + 24.dp * (LocalDensity.current.fontScale - 1.25f).coerceAtLeast(0f)
+                    } else 64.dp,
                     title = {
                         if (showMacHeader) {
                             Column {
@@ -228,7 +249,7 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
                         LiveStatusBadge(
                             ui = ui,
                             onClick = viewModel::refreshNow,
-                            modifier = Modifier.padding(end = 14.dp),
+                            modifier = Modifier.padding(end = 12.dp),
                         )
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -247,42 +268,77 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
             )
         },
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            when (ui.activeTab) {
-                CompanionTab.OVERVIEW -> OverviewScreen(
-                    ui = ui,
-                    onRefresh = viewModel::refreshNow,
-                    onTogglePause = viewModel::setMacPaused,
-                    onOpenProcesses = { viewModel.selectTab(CompanionTab.PROCESSES) },
-                    onOpenPerformance = { viewModel.selectTab(CompanionTab.PERFORMANCE) },
+        Column(
+            modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding).imePadding(),
+        ) {
+            val error = ui.connectionError
+            if (ui.activeTab != CompanionTab.SETTINGS && error != null) {
+                val lastSample = ui.overview?.timestampMs?.takeIf { it > 0L } ?: ui.lastUpdatedMs
+                PanelNotice(
+                    title = if (ui.overview == null) error.title else lastReading(lastSample),
+                    message = error.message,
+                    action = "Retry",
+                    onClick = viewModel::refreshNow,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    offline = error == ConnectionIssue.UNREACHABLE,
                 )
-                CompanionTab.PERFORMANCE -> PerformanceScreen(
-                    ui = ui,
-                    onSelectHistoryRange = viewModel::selectHistoryRange,
-                    onTriggerBenchmark = viewModel::triggerBenchmark,
-                )
-                CompanionTab.PROCESSES -> ProcessesScreen(
-                    ui = ui,
-                    onFilterChange = viewModel::updateProcessFilter,
-                    onProcessAction = viewModel::sendProcessAction,
-                    onSampleProcess = viewModel::sampleProcess,
-                    onDismissSample = viewModel::dismissSampleResult,
-                )
-                CompanionTab.SENSORS -> SensorsSystemScreen(ui = ui)
-                CompanionTab.SETTINGS -> SettingsScreen(
-                    connection = connection,
-                    alerts = alerts,
-                    wireGuard = wireGuard,
-                    tunnelStatus = tunnelStatus,
-                    theme = theme,
-                    prepareVpnIntent = viewModel::prepareVpnIntent,
-                    onSaveAlerts = viewModel::saveAlerts,
-                    onImportWireGuard = viewModel::importWireGuardConfig,
-                    onToggleWireGuard = viewModel::setWireGuardEnabled,
-                    onRemoveWireGuard = viewModel::removeWireGuardConfig,
-                    onSelectTheme = viewModel::saveTheme,
-                    onDisconnect = viewModel::disconnect,
-                )
+            }
+            if (ui.overview == null && ui.activeTab != CompanionTab.SETTINGS) {
+                if (ui.connectionError == null) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = ink.lamp)
+                    }
+                }
+                return@Scaffold
+            }
+            tabStates.SaveableStateProvider(ui.activeTab.name) {
+                when (ui.activeTab) {
+                    CompanionTab.OVERVIEW -> OverviewScreen(
+                        ui = ui,
+                        onTogglePause = viewModel::setMacPaused,
+                        onOpenProcesses = {
+                            tabStates.removeState(CompanionTab.PROCESSES.name)
+                            viewModel.openTopProcesses()
+                        },
+                        onOpenPerformance = viewModel::openMetric,
+                    )
+                    CompanionTab.PERFORMANCE -> PerformanceScreen(
+                        ui = ui,
+                        onSelectPage = viewModel::selectPerformancePage,
+                        onMetricOpened = viewModel::metricOpened,
+                        onRetry = viewModel::refreshNow,
+                        onSelectHistoryRange = viewModel::selectHistoryRange,
+                        onTriggerBenchmark = viewModel::triggerBenchmark,
+                    )
+                    CompanionTab.PROCESSES -> ProcessesScreen(
+                        ui = ui,
+                        onRetry = viewModel::refreshNow,
+                        onFilterChange = viewModel::updateProcessFilter,
+                        onProcessAction = viewModel::sendProcessAction,
+                        onSampleProcess = viewModel::sampleProcess,
+                        onDismissSample = viewModel::dismissSampleResult,
+                    )
+                    CompanionTab.SENSORS -> SensorsSystemScreen(
+                        ui = ui,
+                        onSelectPage = viewModel::selectSensorPage,
+                        onRetry = viewModel::refreshNow,
+                    )
+                    CompanionTab.SETTINGS -> SettingsScreen(
+                        connection = connection,
+                        controlsAllowed = ui.controlsAllowed,
+                        alerts = alerts,
+                        wireGuard = wireGuard,
+                        tunnelStatus = tunnelStatus,
+                        theme = theme,
+                        prepareVpnIntent = viewModel::prepareVpnIntent,
+                        onSaveAlerts = viewModel::saveAlerts,
+                        onImportWireGuard = viewModel::importWireGuardConfig,
+                        onToggleWireGuard = viewModel::setWireGuardEnabled,
+                        onRemoveWireGuard = viewModel::removeWireGuardConfig,
+                        onSelectTheme = viewModel::saveTheme,
+                        onDisconnect = viewModel::disconnect,
+                    )
+                }
             }
         }
     }
@@ -306,9 +362,6 @@ private fun InstrumentSnackbarHost(hostState: SnackbarHostState) {
     }
 }
 
-/**
- * Recessed live-metrics badge with a vertical lamp matching macOS LiveBadge.
- */
 @Composable
 private fun LiveStatusBadge(
     ui: CompanionUiState,
@@ -316,70 +369,40 @@ private fun LiveStatusBadge(
     modifier: Modifier = Modifier,
 ) {
     val ink = OtmTheme.ink
-    val isOffline = ui.connectionError != null
-    val isPaused = !isOffline && ui.overview?.isPaused == true
-    val isConnecting = !isOffline && !isPaused && ui.overview == null
-
-    val lampColor = when {
-        isOffline -> ink.healthProblem
-        isPaused -> ink.healthWarning
-        isConnecting -> ink.cpu
-        else -> ink.lamp
+    val status = ui.monitorStatus
+    val indicator = when (status) {
+        MonitorStatus.OFFLINE, MonitorStatus.UNAVAILABLE -> ink.healthProblem
+        MonitorStatus.PAUSED, MonitorStatus.CACHED -> ink.healthWarning
+        MonitorStatus.CONNECTING -> ink.cpu
+        MonitorStatus.LIVE -> ink.lamp
     }
-    val primaryLabel = when {
-        isOffline -> "Offline"
-        isPaused -> "Paused"
-        isConnecting -> "Connecting"
-        else -> "Live"
-    }
-    val suffix = if (!isOffline && !isPaused && !isConnecting) "· 2s" else null
-
-    val lampAlpha = if (!isOffline && !isPaused) {
-        val transition = rememberInfiniteTransition(label = "liveLampPulse")
-        val animated by transition.animateFloat(
-            initialValue = 1.0f,
-            targetValue = 0.45f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1200, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "lampAlpha",
-        )
-        animated
-    } else {
-        1.0f
-    }
-
-    RecessedPlateBox(
-        radius = 8.dp,
-        onClick = onClick,
-        modifier = modifier,
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .clickable(role = Role.Button, onClickLabel = "Refresh readings", onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier
+                .background(ink.selection, shape)
+                .border(1.dp, ink.insetTileBorder, shape)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(11.dp)
-                    .alpha(lampAlpha)
-                    .clip(RoundedCornerShape(1.5.dp))
-                    .background(lampColor),
-            )
+            Box(Modifier.size(7.dp).background(indicator, RoundedCornerShape(50)))
             Text(
-                text = primaryLabel,
+                text = status.label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = if (isOffline || isPaused) lampColor else ink.ink,
+                color = ink.ink,
             )
-            if (suffix != null) {
-                Text(
-                    text = suffix,
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = ink.ink2,
-                )
+            if (ui.isRefreshing || ui.sendingAction) {
+                CircularProgressIndicator(Modifier.size(16.dp), color = ink.lamp, strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.Default.Refresh, contentDescription = null, tint = ink.ink2, modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -404,7 +427,7 @@ private fun InstrumentBottomBar(
     val tabs = remember {
         listOf(
             NavTabSpec(CompanionTab.OVERVIEW, "Overview", Icons.Default.Dashboard),
-            NavTabSpec(CompanionTab.PERFORMANCE, "Perf", Icons.AutoMirrored.Filled.ShowChart),
+            NavTabSpec(CompanionTab.PERFORMANCE, "Charts", Icons.AutoMirrored.Filled.ShowChart),
             NavTabSpec(CompanionTab.PROCESSES, "Processes", Icons.AutoMirrored.Filled.List),
             NavTabSpec(CompanionTab.SENSORS, "Sensors", Icons.Default.Sensors),
             NavTabSpec(CompanionTab.SETTINGS, "Settings", Icons.Default.Settings),
@@ -421,15 +444,15 @@ private fun InstrumentBottomBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .selectableGroup()
                 .padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEach { spec ->
                 val selected = activeTab == spec.tab
-                val interaction = remember { MutableInteractionSource() }
                 val tabShape = RoundedCornerShape(8.dp)
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .clip(tabShape)
@@ -444,14 +467,24 @@ private fun InstrumentBottomBar(
                                 Modifier
                             },
                         )
-                        .clickable(
-                            interactionSource = interaction,
-                            indication = null,
+                        .selectable(
+                            selected = selected,
+                            role = Role.Tab,
                             onClick = { onSelect(spec.tab) },
                         )
                         .padding(vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
+                    // Keep every destination readable in one row, including on small phones.
+                    val density = LocalDensity.current
+                    val labelSize = with(density) { minOf(11.sp.toDp(), maxWidth / 4.5f).toSp() }
+                    val label = if (with(density) { 11.sp.toDp() } > maxWidth / 5.4f) {
+                        when (spec.tab) {
+                            CompanionTab.OVERVIEW -> "Home"
+                            CompanionTab.PROCESSES -> "Tasks"
+                            else -> spec.label
+                        }
+                    } else spec.label
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -471,10 +504,14 @@ private fun InstrumentBottomBar(
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
-                            text = spec.label,
+                            text = label,
+                            modifier = Modifier.clearAndSetSemantics {
+                                contentDescription = if (label == spec.tab.label) label else "$label, ${spec.tab.label}"
+                            },
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.sp,
-                                lineHeight = 13.sp,
+                                fontSize = labelSize,
+                                lineHeight = labelSize * 1.2f,
+                                letterSpacing = 0.sp,
                             ),
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (selected) ink.ink else ink.ink2,

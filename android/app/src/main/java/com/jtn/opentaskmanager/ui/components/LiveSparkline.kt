@@ -7,9 +7,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +36,9 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -46,6 +52,7 @@ data class ChartLegendItem(
     val label: String,
     val value: String = "",
     val color: Color,
+    val dashed: Boolean = false,
 )
 
 /**
@@ -54,8 +61,8 @@ data class ChartLegendItem(
 @Composable
 fun GraphKeySquare(
     color: Color,
-    size: Dp = 8.dp,
     modifier: Modifier = Modifier,
+    size: Dp = 8.dp,
 ) {
     Box(
         modifier = modifier
@@ -156,7 +163,6 @@ fun LiveSparkline(
     topAxisLabel: String? = null,
     midAxisLabel: String? = null,
     bottomAxisLabel: String? = null,
-    trailingAxis: Boolean = false,
 ) {
     val ink = OtmTheme.ink
     val ruleColor = ink.rule
@@ -173,8 +179,8 @@ fun LiveSparkline(
         return
     }
 
-    Box(modifier = modifier) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+    Row(modifier = modifier) {
+        Canvas(modifier = Modifier.weight(1f).fillMaxHeight()) {
             val w = size.width
             val h = size.height
             val padTop = 5.dp.toPx()
@@ -313,61 +319,20 @@ fun LiveSparkline(
             }
         }
 
-        val alignTop = if (trailingAxis) Alignment.TopEnd else Alignment.TopStart
-        val alignMid = if (trailingAxis) Alignment.CenterEnd else Alignment.CenterStart
-        val alignBot = if (trailingAxis) Alignment.BottomEnd else Alignment.BottomStart
-        if (!topAxisLabel.isNullOrBlank()) {
-            AxisMarkLabel(
-                text = topAxisLabel,
-                color = axisColor,
-                modifier = Modifier
-                    .align(alignTop)
-                    .padding(horizontal = 2.dp, vertical = 2.dp),
-            )
-        }
-        if (!midAxisLabel.isNullOrBlank()) {
-            AxisMarkLabel(
-                text = midAxisLabel,
-                color = axisColor,
-                modifier = Modifier
-                    .align(alignMid)
-                    .padding(horizontal = 2.dp),
-            )
-        }
-        if (!bottomAxisLabel.isNullOrBlank()) {
-            AxisMarkLabel(
-                text = bottomAxisLabel,
-                color = axisColor,
-                modifier = Modifier
-                    .align(alignBot)
-                    .padding(horizontal = 2.dp, vertical = 2.dp),
-            )
+        // Keep the scale outside the plot so the newest sample is always visible.
+        if (topAxisLabel != null || bottomAxisLabel != null) {
+            Column(
+                modifier = Modifier.fillMaxHeight().padding(start = 6.dp).clearAndSetSemantics {},
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                val style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                Text(topAxisLabel.orEmpty(), color = axisColor, style = style)
+                if (midAxisLabel != null) Text(midAxisLabel, color = axisColor, style = style)
+                Text(bottomAxisLabel.orEmpty(), color = axisColor, style = style)
+            }
         }
     }
-}
-
-@Composable
-private fun AxisMarkLabel(
-    text: String,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    val glass = OtmTheme.ink.glass
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall.copy(
-            fontFeatureSettings = "tnum",
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
-            fontWeight = FontWeight.Medium,
-        ),
-        color = color.copy(alpha = 0.88f),
-        maxLines = 1,
-        modifier = modifier
-            .clip(RoundedCornerShape(3.dp))
-            .background(glass.copy(alpha = 0.78f))
-            .padding(horizontal = 3.dp, vertical = 0.5.dp),
-    )
 }
 
 /**
@@ -420,18 +385,27 @@ fun ChartLegendRow(
 ) {
     if (items.isEmpty()) return
     val ink = OtmTheme.ink
-    Row(
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items.forEach { item ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.semantics(mergeDescendants = true) {},
             ) {
-                GraphKeySquare(color = item.color, size = 8.dp)
+                if (item.dashed) {
+                    Canvas(Modifier.size(width = 14.dp, height = 8.dp)) {
+                        drawLine(
+                            item.color, Offset(0f, center.y), Offset(size.width, center.y), 2.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx())),
+                        )
+                    }
+                } else {
+                    GraphKeySquare(color = item.color, size = 8.dp)
+                }
                 Text(
                     text = item.label,
                     style = MaterialTheme.typography.labelSmall,
@@ -462,8 +436,8 @@ fun ChartLegendRow(
 fun CoreUsageBars(
     coreUsage: List<Double>,
     color: Color,
-    tiers: List<CompanionCPUTier> = emptyList(),
     modifier: Modifier = Modifier,
+    tiers: List<CompanionCPUTier> = emptyList(),
     height: Dp = 44.dp,
 ) {
     if (coreUsage.isEmpty()) return
@@ -526,10 +500,10 @@ fun CoreUsageBars(
 
         if (tiers.size >= 2) {
             val ordered = tiers.sortedBy { it.level }
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 ordered.forEachIndexed { idx, tier ->
                     Row(
@@ -561,9 +535,9 @@ fun MemoryBreakdownBar(
     cachedBytes: Long,
     freeBytes: Long,
     physicalBytes: Long,
+    modifier: Modifier = Modifier,
     showCached: Boolean = true,
     swapUsedBytes: Long = 0L,
-    modifier: Modifier = Modifier,
 ) {
     val ink = OtmTheme.ink
     val app = appBytes.coerceAtLeast(0L)
@@ -574,10 +548,9 @@ fun MemoryBreakdownBar(
     val accounted = app + wired + compressed + cached
     val total = maxOf(physicalBytes, accounted + explicitFree, 1L)
     val free = if (explicitFree > 0L) explicitFree else (total - accounted).coerceAtLeast(0L)
-    val denom = maxOf(physicalBytes, accounted + free, 1L).toDouble()
+    val denom = total.toDouble()
 
     val trackColor = ink.rule.copy(alpha = if (ink.isDark) 0.45f else 0.65f)
-    val dividerColor = ink.glass
     val barShape = RoundedCornerShape(4.dp)
 
     val coloredSegments = buildList {
@@ -599,50 +572,35 @@ fun MemoryBreakdownBar(
                 val gapPx = 1.5.dp.toPx()
                 var cursorX = 0f
                 coloredSegments.forEachIndexed { idx, (bytes, segColor) ->
-                    val rawW = ((bytes.toDouble() / denom) * size.width).toFloat()
-                    val segW = rawW.coerceAtLeast(2.dp.toPx()).coerceAtMost((size.width - cursorX).coerceAtLeast(0f))
-                    if (segW > 0f) {
-                        drawRect(
-                            color = segColor,
-                            topLeft = Offset(cursorX, 0f),
-                            size = Size(segW, size.height),
-                        )
-                        cursorX += segW
-                        if (idx < coloredSegments.lastIndex && cursorX < size.width) {
-                            drawRect(
-                                color = dividerColor,
-                                topLeft = Offset(cursorX, 0f),
-                                size = Size(gapPx, size.height),
-                            )
-                            cursorX += gapPx
-                        }
-                    }
+                    val width = (bytes / denom * size.width).toFloat()
+                    val gap = if (idx == coloredSegments.lastIndex) 0f else gapPx.coerceAtMost(width / 2)
+                    drawRect(
+                        color = segColor,
+                        topLeft = Offset(cursorX, 0f),
+                        size = Size(width - gap, size.height),
+                    )
+                    cursorX += width
                 }
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                MemorySegmentStat("App", app, ink.memory, Modifier.weight(1f))
-                MemorySegmentStat("Wired", wired, ink.memoryWired, Modifier.weight(1f))
-                MemorySegmentStat("Compressed", compressed, ink.memoryCompressed, Modifier.weight(1f))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = (maxWidth / (92.dp * LocalDensity.current.fontScale)).toInt().coerceIn(1, 3)
+            val segments = buildList {
+                add(Triple("App", app, ink.memory))
+                add(Triple("Wired", wired, ink.memoryWired))
+                add(Triple("Compressed", compressed, ink.memoryCompressed))
+                if (showCached) add(Triple("Cached", cached, ink.memoryCached))
+                add(Triple("Free", free, ink.ink2.copy(alpha = 0.5f)))
+                if (swapUsedBytes > 0L) add(Triple("Swap", swapUsedBytes, ink.memorySwap))
             }
-            if (showCached || swapUsedBytes > 0L) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (showCached) {
-                        MemorySegmentStat("Cached", cached, ink.memoryCached, Modifier.weight(1f))
-                    }
-                    MemorySegmentStat("Free", free, ink.ink2.copy(alpha = 0.5f), Modifier.weight(1f))
-                    if (swapUsedBytes > 0L) {
-                        MemorySegmentStat("Swap", swapUsedBytes, ink.memorySwap, Modifier.weight(1f))
-                    } else {
-                        Spacer(Modifier.weight(1f))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                segments.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (label, bytes, color) ->
+                            MemorySegmentStat(label, bytes, color, Modifier.weight(1f))
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -658,7 +616,7 @@ private fun MemorySegmentStat(
     modifier: Modifier = Modifier,
 ) {
     val ink = OtmTheme.ink
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+    Column(modifier = modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(1.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),

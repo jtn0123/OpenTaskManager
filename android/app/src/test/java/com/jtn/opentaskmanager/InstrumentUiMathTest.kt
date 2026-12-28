@@ -40,7 +40,7 @@ class InstrumentUiMathTest {
             ink.healthOk, ink.healthWarning, ink.healthProblem,
         )
         for (color in resources) {
-            assertTrue("Night resource $color >= 4.0:1 on glass", contrast(color, ink.glass) >= 4.0)
+            assertTrue("Night resource $color >= 4.5:1 on glass", contrast(color, ink.glass) >= 4.5)
         }
     }
 
@@ -55,7 +55,7 @@ class InstrumentUiMathTest {
             ink.healthOk, ink.healthWarning, ink.healthProblem,
         )
         for (color in resources) {
-            assertTrue("Day resource $color >= 3.3:1 on glass", contrast(color, ink.glass) >= 3.3)
+            assertTrue("Day resource $color >= 4.5:1 on glass", contrast(color, ink.glass) >= 4.5)
         }
     }
 }

@@ -15,6 +15,13 @@ object OtmFormat {
         return if (pct >= 10.0) "${pct.roundToInt()}%" else String.format(Locale.US, "%.1f%%", pct)
     }
 
+    // The process API reports 100% per core. The Overview always shows the whole Mac.
+    fun systemCpuShare(cpuPercent: Double, logicalCores: Int): String {
+        if (logicalCores <= 0 || !cpuPercent.isFinite()) return "—"
+        val percentOfSystem = cpuPercent / logicalCores
+        return if (percentOfSystem > 0.0 && percentOfSystem < 0.05) "<0.1%" else percent(percentOfSystem / 100.0)
+    }
+
     fun processCpu(cpuPercent: Double): String =
         if (cpuPercent >= 100.0) "${cpuPercent.roundToInt()}%" else String.format(Locale.US, "%.1f%%", cpuPercent)
 
@@ -45,9 +52,10 @@ object OtmFormat {
         val hours = (total % 86400) / 3600
         val mins = (total % 3600) / 60
         return when {
-            days > 0 -> "${days}d ${hours}h"
-            hours > 0 -> "${hours}h ${mins}m"
-            else -> "${mins}m"
+            days > 0 -> if (hours == 0L) "${days}d" else "${days}d ${hours}h"
+            hours > 0 -> if (mins == 0L) "${hours}h" else "${hours}h ${mins}m"
+            mins > 0 -> "${mins}m"
+            else -> "${total}s"
         }
     }
 
