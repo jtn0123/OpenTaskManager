@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -14,6 +15,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +41,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -81,7 +84,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+            ),
+            navigationBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+            ),
+        )
         handleIntent(intent)
 
         setContent {
@@ -122,6 +134,7 @@ private fun SyncSystemBarIcons() {
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
+            window.isNavigationBarContrastEnforced = false
             val controller = WindowCompat.getInsetsController(window, view)
             controller.isAppearanceLightStatusBars = !dark
             controller.isAppearanceLightNavigationBars = !dark
@@ -152,7 +165,7 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
     if (!connection.isPaired) {
         Scaffold(
             containerColor = ink.plate,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = { InstrumentSnackbarHost(snackbarHostState) },
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
                 PairingScreen(
@@ -226,7 +239,7 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
                 PlateCut()
             }
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { InstrumentSnackbarHost(snackbarHostState) },
         bottomBar = {
             InstrumentBottomBar(
                 activeTab = ui.activeTab,
@@ -272,6 +285,24 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
                 )
             }
         }
+    }
+}
+
+/**
+ * Instrument-styled snackbar so status banners stay dark on OLED instead of
+ * flashing Material3's default light-grey inverse surface.
+ */
+@Composable
+private fun InstrumentSnackbarHost(hostState: SnackbarHostState) {
+    val ink = OtmTheme.ink
+    SnackbarHost(hostState = hostState) { data ->
+        Snackbar(
+            snackbarData = data,
+            shape = RoundedCornerShape(10.dp),
+            containerColor = if (ink.isDark) ink.selection else ink.glass,
+            contentColor = ink.ink,
+            actionColor = ink.lamp,
+        )
     }
 }
 
@@ -397,11 +428,22 @@ private fun InstrumentBottomBar(
             tabs.forEach { spec ->
                 val selected = activeTab == spec.tab
                 val interaction = remember { MutableInteractionSource() }
+                val tabShape = RoundedCornerShape(8.dp)
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .then(if (selected) Modifier.background(ink.selection) else Modifier)
+                        .clip(tabShape)
+                        .then(
+                            if (selected) {
+                                Modifier
+                                    .background(ink.selection)
+                                    .then(
+                                        if (ink.isDark) Modifier.border(1.dp, ink.edge, tabShape) else Modifier,
+                                    )
+                            } else {
+                                Modifier
+                            },
+                        )
                         .clickable(
                             interactionSource = interaction,
                             indication = null,

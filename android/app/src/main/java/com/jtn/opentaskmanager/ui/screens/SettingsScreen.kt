@@ -422,7 +422,7 @@ fun SettingsScreen(
         val targetHost = connection.hostName.ifBlank { connection.baseUrl }
         AlertDialog(
             onDismissRequest = { confirmDisconnect = false },
-            containerColor = ink.plate,
+            containerColor = ink.sheetSurface,
             icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = ink.healthProblem) },
             title = { Text("Disconnect This Phone?", color = ink.ink) },
             text = {
@@ -451,7 +451,7 @@ fun SettingsScreen(
         val profileName = wireGuard.configName.ifBlank { "WireGuard profile" }
         AlertDialog(
             onDismissRequest = { confirmRemoveWireGuard = false },
-            containerColor = ink.plate,
+            containerColor = ink.sheetSurface,
             icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = ink.healthProblem) },
             title = { Text("Remove WireGuard Profile?", color = ink.ink) },
             text = {
@@ -511,10 +511,12 @@ private fun SettingsOptionTab(
             }
         }
     } else {
+        val tabShape = RoundedCornerShape(7.dp)
         Box(
             modifier = modifier
-                .clip(RoundedCornerShape(7.dp))
-                .background(ink.insetTile)
+                .clip(tabShape)
+                .background(if (ink.isDark) ink.plate else ink.insetTile)
+                .then(if (ink.isDark) Modifier.border(1.dp, ink.rule, tabShape) else Modifier)
                 .clickable(onClick = onClick)
                 .padding(horizontal = 8.dp, vertical = 7.dp),
             contentAlignment = Alignment.Center,

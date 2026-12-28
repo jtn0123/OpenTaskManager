@@ -55,8 +55,8 @@ class MacHealthWidgetReceiver : GlanceAppWidgetReceiver() {
 @Composable
 private fun WidgetBody(isPaired: Boolean, cached: CachedOverviewSnapshot) {
     val overview = cached.overview
-    val border = ColorProvider(OtmInk.Night.edgeLight)
-    val bg = ColorProvider(OtmInk.Night.glass)
+    val border = ColorProvider(OtmInk.Night.edge)
+    val bg = ColorProvider(OtmInk.Night.plate)
     val primary = ColorProvider(OtmInk.Night.ink)
     val muted = ColorProvider(OtmInk.Night.ink2)
 
@@ -187,7 +187,7 @@ private fun WidgetStatusPill(
 private fun MetricChip(label: String, value: String, accent: Color, modifier: GlanceModifier) {
     Column(
         modifier = modifier
-            .background(ColorProvider(OtmInk.Night.plate2))
+            .background(ColorProvider(OtmInk.Night.selection))
             .cornerRadius(10.dp)
             .padding(horizontal = 9.dp, vertical = 7.dp),
     ) {

@@ -2,6 +2,7 @@ package com.jtn.opentaskmanager.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -745,10 +746,12 @@ private fun RangeTab(
             }
         }
     } else {
+        val tabShape = RoundedCornerShape(7.dp)
         Box(
             modifier = modifier
-                .clip(RoundedCornerShape(7.dp))
-                .background(ink.insetTile)
+                .clip(tabShape)
+                .background(if (ink.isDark) ink.plate else ink.insetTile)
+                .then(if (ink.isDark) Modifier.border(1.dp, ink.rule, tabShape) else Modifier)
                 .clickable(onClick = onClick)
                 .padding(horizontal = 8.dp, vertical = 7.dp),
             contentAlignment = Alignment.Center,

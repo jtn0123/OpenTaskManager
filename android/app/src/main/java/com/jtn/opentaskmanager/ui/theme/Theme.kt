@@ -49,6 +49,7 @@ data class OtmInk(
     val plateEdge: Color,
     val plateCut: Color,
     val glass: Color,
+    val sheetSurface: Color,
     val rule: Color,
     val edge: Color,
     val edgeLight: Color,
@@ -81,20 +82,21 @@ data class OtmInk(
     companion object {
         val Night = OtmInk(
             isDark = true,
-            plate = Color(0xFF212226),
-            plate2 = Color(0xFF1C1D21),
-            plateEdge = Color(0xFF36373C),
-            plateCut = Color(0xFF111215),
-            glass = Color(0xFF0A0B0D),
-            rule = Color(0xFF272B30),
-            edge = Color(0xFF000000),
-            edgeLight = Color(0xFF3C3E43),
+            plate = Color(0xFF000000),
+            plate2 = Color(0xFF000000),
+            plateEdge = Color(0xFF171A21),
+            plateCut = Color(0xFF000000),
+            glass = Color(0xFF0B0D11),
+            sheetSurface = Color(0xFF0E1117),
+            rule = Color(0xFF1D212A),
+            edge = Color(0xFF1E232D),
+            edgeLight = Color(0xFF000000),
             ink = Color(0xFFF0F3F4),
             ink2 = Color(0xFFA2A9B0),
-            selection = Color(0xFF111215),
+            selection = Color(0xFF131720),
             lamp = Color(0xFF2BEFB0),
             insetTile = Color(0x0DFFFFFF),
-            insetTileBorder = Color(0x1CFFFFFF),
+            insetTileBorder = Color(0xFF262C38),
             cpu = Color(0xFF1C8BFF),
             slowerTier = Color(0xFF1AD6DB),
             memory = Color(0xFFB36BFF),
@@ -121,6 +123,7 @@ data class OtmInk(
             plateEdge = Color(0xFFF7F5EF),
             plateCut = Color(0xFFBAB6A9),
             glass = Color(0xFFF7F6F1),
+            sheetSurface = Color(0xFFE4E1D8),
             rule = Color(0xFFD9D6CB),
             edge = Color(0xFFA9A698),
             edgeLight = Color(0xFFFFFFFF),
@@ -233,15 +236,21 @@ fun GlassCard(
 
     Box(
         modifier = modifier
-            .drawBehind {
-                val r = radius.toPx()
-                drawRoundRect(
-                    color = ink.edgeLight,
-                    topLeft = Offset(0f, 1.dp.toPx()),
-                    size = size,
-                    cornerRadius = CornerRadius(r, r),
-                )
-            }
+            .then(
+                if (!ink.isDark) {
+                    Modifier.drawBehind {
+                        val r = radius.toPx()
+                        drawRoundRect(
+                            color = ink.edgeLight,
+                            topLeft = Offset(0f, 1.dp.toPx()),
+                            size = size,
+                            cornerRadius = CornerRadius(r, r),
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .clip(shape)
             .background(ink.glass)
             .border(1.dp, edgeColor, shape)
@@ -252,8 +261,8 @@ fun GlassCard(
 }
 
 /**
- * Recessed control or selected tab pressed into the faceplate: darker fill with
- * a top inner shadow and light along the bottom edge, matching macOS Recess.
+ * Recessed control or selected tab pressed into the faceplate: crisp hairline rim
+ * on OLED dark mode, or darker recessed fill with bottom catch-light by day.
  */
 @Composable
 fun RecessedPlateBox(
@@ -264,27 +273,35 @@ fun RecessedPlateBox(
 ) {
     val ink = OtmTheme.ink
     val shape = RoundedCornerShape(radius)
+    val borderColor = if (ink.isDark) ink.insetTileBorder else Color.Black.copy(alpha = 0.24f)
     Box(
         modifier = modifier
-            .drawBehind {
-                val r = radius.toPx()
-                drawRoundRect(
-                    color = ink.plateEdge,
-                    topLeft = Offset(0f, 1.dp.toPx()),
-                    size = size,
-                    cornerRadius = CornerRadius(r, r),
-                )
-            }
+            .then(
+                if (!ink.isDark) {
+                    Modifier.drawBehind {
+                        val r = radius.toPx()
+                        drawRoundRect(
+                            color = ink.plateEdge,
+                            topLeft = Offset(0f, 1.dp.toPx()),
+                            size = size,
+                            cornerRadius = CornerRadius(r, r),
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .clip(shape)
             .background(ink.selection)
-            .border(1.dp, Color.Black.copy(alpha = if (ink.isDark) 0.55f else 0.24f), shape)
+            .border(1.dp, borderColor, shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         content = content,
     )
 }
 
 /**
- * A seam scored into the faceplate: dark cut above light lip, matching macOS PlateCut.
+ * A seam scored into the faceplate: quiet 1dp hairline on OLED night black,
+ * or dark cut above light lip by day matching macOS PlateCut.
  */
 @Composable
 fun PlateCut(
@@ -292,6 +309,14 @@ fun PlateCut(
     vertical: Boolean = false,
 ) {
     val ink = OtmTheme.ink
+    if (ink.isDark) {
+        if (vertical) {
+            Box(modifier.width(1.dp).fillMaxHeight().background(ink.plateEdge))
+        } else {
+            Box(modifier.fillMaxWidth().height(1.dp).background(ink.plateEdge))
+        }
+        return
+    }
     if (vertical) {
         androidx.compose.foundation.layout.Row(modifier = modifier.fillMaxHeight()) {
             Box(Modifier.width(1.dp).fillMaxHeight().background(ink.plateCut))
@@ -336,14 +361,17 @@ private val DarkScheme = darkColorScheme(
     onBackground = OtmInk.Night.ink,
     surface = OtmInk.Night.glass,
     onSurface = OtmInk.Night.ink,
-    surfaceVariant = OtmInk.Night.plate2,
+    surfaceVariant = OtmInk.Night.sheetSurface,
     onSurfaceVariant = OtmInk.Night.ink2,
     surfaceContainer = OtmInk.Night.glass,
-    surfaceContainerLow = OtmInk.Night.plate2,
-    surfaceContainerHigh = Color(0xFF282A2F),
-    surfaceContainerHighest = Color(0xFF313339),
-    outline = OtmInk.Night.rule,
-    outlineVariant = OtmInk.Night.plateCut,
+    surfaceContainerLow = OtmInk.Night.plate,
+    surfaceContainerHigh = Color(0xFF141820),
+    surfaceContainerHighest = Color(0xFF1D222C),
+    inverseSurface = OtmInk.Night.sheetSurface,
+    inverseOnSurface = OtmInk.Night.ink,
+    inversePrimary = OtmInk.Night.lamp,
+    outline = Color(0xFF3A4150),
+    outlineVariant = OtmInk.Night.rule,
     error = OtmInk.Night.healthProblem,
     onError = Color.White,
 )

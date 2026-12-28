@@ -3,6 +3,8 @@ package com.jtn.opentaskmanager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.jtn.opentaskmanager.ui.theme.OtmInk
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,6 +15,18 @@ class InstrumentUiMathTest {
         val hi = maxOf(la, lb)
         val lo = minOf(la, lb)
         return (hi + 0.05) / (lo + 0.05)
+    }
+
+    @Test
+    fun nightOuterEdgesArePureOledBlack() {
+        val ink = OtmInk.Night
+        assertEquals("Night outer plate is pure OLED black", Color.Black, ink.plate)
+        assertEquals("Night outer chrome/bottom bar is pure OLED black", Color.Black, ink.plate2)
+        assertEquals("Night plateCut is pure OLED black", Color.Black, ink.plateCut)
+        assertNotEquals("Night glass cards subtly separate from pure black", Color.Black, ink.glass)
+        assertNotEquals("Night glass border defines card silhouette on pure black", Color.Black, ink.edge)
+        assertNotEquals("Night sheets/dialogs separate from dimmed OLED black", Color.Black, ink.sheetSurface)
+        assertNotEquals("Night recessed/active tiles separate from OLED black", Color.Black, ink.selection)
     }
 
     @Test

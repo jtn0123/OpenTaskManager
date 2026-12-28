@@ -352,7 +352,7 @@ fun PairingScreen(
     ui.pendingTrust?.let { pending ->
         AlertDialog(
             onDismissRequest = onDismissTrust,
-            containerColor = ink.plate,
+            containerColor = ink.sheetSurface,
             icon = { Icon(Icons.Default.Security, contentDescription = null, tint = ink.cpu) },
             title = { Text("Trust Mac Certificate?", color = ink.ink) },
             text = {

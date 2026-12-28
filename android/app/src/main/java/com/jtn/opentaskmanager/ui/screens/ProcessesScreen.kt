@@ -252,7 +252,7 @@ fun ProcessesScreen(
         ModalBottomSheet(
             onDismissRequest = { selectedProcess = null },
             sheetState = sheetState,
-            containerColor = ink.plate,
+            containerColor = ink.sheetSurface,
             contentColor = ink.ink,
         ) {
             ProcessDetailSheetContent(
@@ -277,7 +277,7 @@ fun ProcessesScreen(
     confirmForceQuit?.let { proc ->
         AlertDialog(
             onDismissRequest = { confirmForceQuit = null },
-            containerColor = ink.plate,
+            containerColor = ink.sheetSurface,
             icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = ink.healthProblem) },
             title = { Text("Force Quit ${proc.displayName}?", color = ink.ink) },
             text = { Text("PID ${proc.pid} will be terminated immediately with SIGKILL and unsaved work may be lost.", color = ink.ink2) },
@@ -299,7 +299,7 @@ fun ProcessesScreen(
     if (ui.isSamplingProcess) {
         AlertDialog(
             onDismissRequest = {},
-            containerColor = ink.plate,
+            containerColor = ink.sheetSurface,
             title = { Text("Sampling Process…", color = ink.ink) },
             text = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -314,7 +314,7 @@ fun ProcessesScreen(
     ui.sampleResult?.let { sample ->
         AlertDialog(
             onDismissRequest = onDismissSample,
-            containerColor = ink.plate,
+            containerColor = ink.sheetSurface,
             title = { Text("Sample · ${sample.processName} (${sample.pid})", color = ink.ink) },
             text = {
                 Box(
@@ -375,10 +375,12 @@ private fun SortTab(
             }
         }
     } else {
+        val chipShape = RoundedCornerShape(7.dp)
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(7.dp))
-                .background(ink.plate2)
+                .clip(chipShape)
+                .background(if (ink.isDark) ink.glass else ink.plate2)
+                .then(if (ink.isDark) Modifier.border(1.dp, ink.edge, chipShape) else Modifier)
                 .clickable(onClick = onClick)
                 .padding(horizontal = 11.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
@@ -399,12 +401,21 @@ private fun SystemToggleChip(
 ) {
     val ink = OtmTheme.ink
     val contentColor = if (checked) ink.ink else ink.ink2
-    val bg = if (checked) ink.selection else ink.plate2
+    val bg = when {
+        checked -> ink.selection
+        ink.isDark -> ink.glass
+        else -> ink.plate2
+    }
+    val borderColor = when {
+        checked -> if (ink.isDark) ink.insetTileBorder else ink.rule
+        ink.isDark -> ink.edge
+        else -> Color.Transparent
+    }
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(7.dp))
             .background(bg)
-            .border(1.dp, if (checked) ink.rule else Color.Transparent, RoundedCornerShape(7.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(7.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
