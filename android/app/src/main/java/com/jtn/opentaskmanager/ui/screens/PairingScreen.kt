@@ -8,6 +8,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,16 +37,13 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,10 +55,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -75,7 +73,10 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.jtn.opentaskmanager.ui.CompanionUiState
-import com.jtn.opentaskmanager.ui.theme.OtmColors
+import com.jtn.opentaskmanager.ui.components.buildMonotoneCurvePaths
+import com.jtn.opentaskmanager.ui.theme.GlassCard
+import com.jtn.opentaskmanager.ui.theme.GlassRule
+import com.jtn.opentaskmanager.ui.theme.OtmTheme
 
 @Composable
 fun PairingScreen(
@@ -86,6 +87,7 @@ fun PairingScreen(
     onDismissTrust: () -> Unit,
     onConsumeSharedText: () -> Unit,
 ) {
+    val ink = OtmTheme.ink
     val context = LocalContext.current
     var linkText by remember { mutableStateOf("") }
     var hostText by remember { mutableStateOf("") }
@@ -105,15 +107,13 @@ fun PairingScreen(
         }
     }
 
-    val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 18.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Spacer(Modifier.height(6.dp))
 
@@ -121,26 +121,22 @@ fun PairingScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            GlowingPulseBadge()
+            InstrumentPulseBadge()
             Text(
                 text = "OpenTaskManager",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
+                color = ink.ink,
             )
             Text(
                 text = "Connect to your Mac companion",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = ink.ink2,
                 textAlign = TextAlign.Center,
             )
         }
 
-        Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = cardBorder,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -175,8 +171,11 @@ fun PairingScreen(
                             }
                     },
                     enabled = !ui.isConnecting,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ink.cpu, contentColor = Color.White),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Default.QrCodeScanner, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
@@ -188,19 +187,13 @@ fun PairingScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    HorizontalDivider(
-                        modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                    )
+                    GlassRule(modifier = Modifier.weight(1f))
                     Text(
                         text = "or paste link",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = ink.ink2,
                     )
-                    HorizontalDivider(
-                        modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                    )
+                    GlassRule(modifier = Modifier.weight(1f))
                 }
 
                 OutlinedTextField(
@@ -210,18 +203,22 @@ fun PairingScreen(
                     placeholder = { Text("https://192.168.1.50:8847/?t=…&ca=…") },
                     leadingIcon = { Icon(Icons.Default.Link, contentDescription = null) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
 
                 OutlinedButton(
                     onClick = { onPairLink(linkText) },
                     enabled = linkText.isNotBlank() && !ui.isConnecting,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, ink.rule),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ink.ink),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 46.dp),
                 ) {
                     if (ui.isConnecting) {
-                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp), color = ink.lamp)
                         Spacer(Modifier.width(8.dp))
                         Text("Connecting…")
                     } else {
@@ -231,12 +228,7 @@ fun PairingScreen(
             }
         }
 
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        GlassCard(radius = 10.dp, modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -245,28 +237,26 @@ fun PairingScreen(
                 Icon(
                     imageVector = Icons.Default.Lock,
                     contentDescription = null,
-                    tint = OtmColors.HealthOk,
+                    tint = ink.healthOk,
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
                     text = "Pinned SHA-256 TLS · Android Keystore encrypted · No cloud",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = ink.ink2,
                 )
             }
         }
 
         TextButton(onClick = { showManual = !showManual }) {
-            Text(if (showManual) "Hide manual host & token entry" else "Enter host, port and token manually")
+            Text(
+                text = if (showManual) "Hide manual host & token entry" else "Enter host, port and token manually",
+                color = ink.cpu,
+            )
         }
 
         if (showManual) {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = hostText,
@@ -274,7 +264,7 @@ fun PairingScreen(
                         label = { Text("Mac IP or .local hostname") },
                         placeholder = { Text("192.168.1.50 or MacBook.local") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
@@ -283,7 +273,7 @@ fun PairingScreen(
                         label = { Text("Port") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
@@ -301,7 +291,7 @@ fun PairingScreen(
                             }
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
@@ -309,14 +299,17 @@ fun PairingScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Use HTTPS (pinned TLS)", style = MaterialTheme.typography.bodyMedium)
+                        Text("Use HTTPS (pinned TLS)", style = MaterialTheme.typography.bodyMedium, color = ink.ink)
                         Switch(checked = useHttps, onCheckedChange = { useHttps = it })
                     }
                     Button(
                         onClick = { onPairManual(hostText, portText, tokenText, useHttps) },
                         enabled = hostText.isNotBlank() && tokenText.isNotBlank() && !ui.isConnecting,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ink.cpu, contentColor = Color.White),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 46.dp),
                     ) {
                         Text("Connect Manually", fontWeight = FontWeight.SemiBold)
                     }
@@ -325,26 +318,28 @@ fun PairingScreen(
         }
 
         (ui.pairingError ?: scanError)?.let { error ->
-            Card(
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+            GlassCard(
+                radius = 10.dp,
+                accentEdge = ink.healthProblem.copy(alpha = 0.6f),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ink.healthProblem.copy(alpha = 0.10f))
+                        .padding(14.dp),
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Default.ErrorOutline,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        tint = ink.healthProblem,
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
                         text = error,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        color = ink.ink,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -357,143 +352,128 @@ fun PairingScreen(
     ui.pendingTrust?.let { pending ->
         AlertDialog(
             onDismissRequest = onDismissTrust,
-            icon = { Icon(Icons.Default.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("Trust Mac Certificate?") },
+            containerColor = ink.plate,
+            icon = { Icon(Icons.Default.Security, contentDescription = null, tint = ink.cpu) },
+            title = { Text("Trust Mac Certificate?", color = ink.ink) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         "Compare this SHA-256 fingerprint with OpenTaskManager → Settings → Phone / Remote Companion on your Mac:",
                         style = MaterialTheme.typography.bodyMedium,
+                        color = ink.ink2,
                     )
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                        modifier = Modifier.fillMaxWidth(),
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(ink.glass)
+                            .border(1.dp, ink.edge, RoundedCornerShape(8.dp))
+                            .padding(10.dp),
                     ) {
                         Text(
                             text = pending.probe.formattedFingerprint,
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            modifier = Modifier.padding(10.dp),
+                            color = ink.ink,
                         )
                     }
                     Text(
                         "Your token has not been sent yet. Only trust on your own network.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = ink.ink2,
                     )
                 }
             },
             confirmButton = {
-                Button(onClick = onTrustCert) { Text("Trust & Pair") }
+                Button(
+                    onClick = onTrustCert,
+                    colors = ButtonDefaults.buttonColors(containerColor = ink.cpu, contentColor = Color.White),
+                ) { Text("Trust & Pair") }
             },
             dismissButton = {
-                TextButton(onClick = onDismissTrust) { Text("Cancel") }
+                TextButton(onClick = onDismissTrust) { Text("Cancel", color = ink.ink) }
             },
         )
     }
 }
 
 @Composable
-private fun GlowingPulseBadge() {
+private fun InstrumentPulseBadge() {
+    val ink = OtmTheme.ink
     val transition = rememberInfiniteTransition(label = "pairingGlow")
     val glowAlpha by transition.animateFloat(
-        initialValue = 0.24f,
-        targetValue = 0.42f,
+        initialValue = 0.20f,
+        targetValue = 0.45f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = LinearEasing),
+            animation = tween(durationMillis = 1600, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "glowAlpha",
     )
 
-    Box(
-        modifier = Modifier.size(92.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        OtmColors.Cpu.copy(alpha = glowAlpha),
-                        OtmColors.Network.copy(alpha = glowAlpha * 0.35f),
-                        Color.Transparent,
-                    ),
-                    center = center,
-                    radius = size.minDimension / 2f,
-                ),
-            )
-        }
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = Color(0xFF0E1525),
-            border = BorderStroke(1.25.dp, OtmColors.Cpu.copy(alpha = 0.55f)),
-            modifier = Modifier.size(64.dp),
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val sx = size.width / 108f
-                val sy = size.height / 108f
-                val wave = Path().apply {
-                    moveTo(22f * sx, 68f * sy)
-                    lineTo(35f * sx, 68f * sy)
-                    lineTo(44f * sx, 43f * sy)
-                    lineTo(54f * sx, 75f * sy)
-                    lineTo(64f * sx, 33f * sy)
-                    lineTo(73f * sx, 58f * sy)
-                    lineTo(86f * sx, 58f * sy)
+    GlassCard(radius = 16.dp, modifier = Modifier.size(68.dp)) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+                val w = size.width
+                val h = size.height
+                drawLine(ink.rule.copy(alpha = 0.7f), Offset(0f, h * 0.5f), Offset(w, h * 0.5f), strokeWidth = 1.dp.toPx())
+                val pts = listOf(
+                    Offset(0f, h * 0.62f),
+                    Offset(w * 0.22f, h * 0.58f),
+                    Offset(w * 0.36f, h * 0.22f),
+                    Offset(w * 0.52f, h * 0.78f),
+                    Offset(w * 0.70f, h * 0.36f),
+                    Offset(w * 0.85f, h * 0.52f),
+                    Offset(w, h * 0.46f),
+                )
+                val (linePath, _) = buildMonotoneCurvePaths(pts, h)
+                if (ink.isDark) {
+                    drawPath(
+                        path = linePath,
+                        color = ink.lamp.copy(alpha = glowAlpha),
+                        style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
                 }
                 drawPath(
-                    path = wave,
-                    color = OtmColors.Cpu.copy(alpha = 0.30f),
-                    style = Stroke(width = 11f * sx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    path = linePath,
+                    color = ink.lamp,
+                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
-                drawPath(
-                    path = wave,
-                    color = OtmColors.Cpu,
-                    style = Stroke(width = 5.5f * sx, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                )
-                drawCircle(
-                    color = OtmColors.HealthOk.copy(alpha = 0.35f),
-                    radius = 9f * sx,
-                    center = Offset(79f * sx, 33f * sy),
-                )
-                drawCircle(
-                    color = OtmColors.HealthOk,
-                    radius = 5f * sx,
-                    center = Offset(79f * sx, 33f * sy),
-                )
+                drawCircle(color = ink.lamp, radius = 2.8.dp.toPx(), center = pts.last())
             }
         }
     }
 }
 
 @Composable
-private fun StepBadgeRow(number: Int, text: String) {
+private fun StepBadgeRow(
+    number: Int,
+    text: String,
+) {
+    val ink = OtmTheme.ink
     Row(
-        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)),
+        Box(
             modifier = Modifier
                 .padding(top = 1.dp)
-                .size(24.dp),
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(ink.insetTile)
+                .border(0.75.dp, ink.insetTileBorder, CircleShape),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = number.toString(),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
+            Text(
+                text = number.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = ink.cpu,
+            )
         }
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
+            color = ink.ink2,
             modifier = Modifier.weight(1f),
         )
     }

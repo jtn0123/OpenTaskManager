@@ -1,7 +1,19 @@
 package com.jtn.opentaskmanager.ui.theme
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
@@ -9,46 +21,188 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.jtn.opentaskmanager.data.ThemeMode
 
+/**
+ * Palette matching the macOS instrument-panel redesign:
+ * vivid P3-inspired tones on smoked black glass by night, and
+ * contrast-deepened inks on warm reflective paper glass by day.
+ */
+@Immutable
+data class OtmInk(
+    val isDark: Boolean,
+    // Plate & glass surfaces (1:1 with macOS InstrumentInk)
+    val plate: Color,
+    val plate2: Color,
+    val plateEdge: Color,
+    val plateCut: Color,
+    val glass: Color,
+    val rule: Color,
+    val edge: Color,
+    val edgeLight: Color,
+    val ink: Color,
+    val ink2: Color,
+    val selection: Color,
+    val lamp: Color,
+    val insetTile: Color,
+    val insetTileBorder: Color,
+    // Unified resource colours (matching macOS Overview & Performance)
+    val cpu: Color,
+    val slowerTier: Color,
+    val memory: Color,
+    val memoryWired: Color,
+    val memoryCompressed: Color,
+    val memoryCached: Color,
+    val memorySwap: Color,
+    val gpu: Color,
+    val power: Color,
+    val diskRead: Color,
+    val diskWrite: Color,
+    val networkDown: Color,
+    val networkUp: Color,
+    val thermal: Color,
+    // Semantic state colours (attention red kept clear of network orange)
+    val healthOk: Color,
+    val healthWarning: Color,
+    val healthProblem: Color,
+) {
+    companion object {
+        val Night = OtmInk(
+            isDark = true,
+            plate = Color(0xFF212226),
+            plate2 = Color(0xFF1C1D21),
+            plateEdge = Color(0xFF36373C),
+            plateCut = Color(0xFF111215),
+            glass = Color(0xFF0A0B0D),
+            rule = Color(0xFF272B30),
+            edge = Color(0xFF000000),
+            edgeLight = Color(0xFF3C3E43),
+            ink = Color(0xFFF0F3F4),
+            ink2 = Color(0xFFA2A9B0),
+            selection = Color(0xFF111215),
+            lamp = Color(0xFF2BEFB0),
+            insetTile = Color(0x0DFFFFFF),
+            insetTileBorder = Color(0x1CFFFFFF),
+            cpu = Color(0xFF1C8BFF),
+            slowerTier = Color(0xFF1AD6DB),
+            memory = Color(0xFFB36BFF),
+            memoryWired = Color(0xFFFF2D87),
+            memoryCompressed = Color(0xFFFF9626),
+            memoryCached = Color(0xFF2AB8FF),
+            memorySwap = Color(0xFFFF5B4D),
+            gpu = Color(0xFF00E5F5),
+            power = Color(0xFFFFB800),
+            diskRead = Color(0xFF00E676),
+            diskWrite = Color(0xFFA6F028),
+            networkDown = Color(0xFFFF7B1C),
+            networkUp = Color(0xFFFFD926),
+            thermal = Color(0xFFFF4F38),
+            healthOk = Color(0xFF2BEFB0),
+            healthWarning = Color(0xFFFFB800),
+            healthProblem = Color(0xFFFF3B30),
+        )
+
+        val Day = OtmInk(
+            isDark = false,
+            plate = Color(0xFFE4E1D8),
+            plate2 = Color(0xFFDAD7CC),
+            plateEdge = Color(0xFFF7F5EF),
+            plateCut = Color(0xFFBAB6A9),
+            glass = Color(0xFFF7F6F1),
+            rule = Color(0xFFD9D6CB),
+            edge = Color(0xFFA9A698),
+            edgeLight = Color(0xFFFFFFFF),
+            ink = Color(0xFF1B1B18),
+            ink2 = Color(0xFF55534B),
+            selection = Color(0xFFCFCBBE),
+            lamp = Color(0xFF007A58),
+            insetTile = Color(0x0B000000),
+            insetTileBorder = Color(0x1A000000),
+            cpu = Color(0xFF0062D1),
+            slowerTier = Color(0xFF00767D),
+            memory = Color(0xFF7B30D9),
+            memoryWired = Color(0xFFC4005A),
+            memoryCompressed = Color(0xFFB55800),
+            memoryCached = Color(0xFF006FA8),
+            memorySwap = Color(0xFFBF2419),
+            gpu = Color(0xFF007B88),
+            power = Color(0xFF9E6E00),
+            diskRead = Color(0xFF007F3F),
+            diskWrite = Color(0xFF598000),
+            networkDown = Color(0xFFC24E00),
+            networkUp = Color(0xFF997700),
+            thermal = Color(0xFFC42212),
+            healthOk = Color(0xFF007A58),
+            healthWarning = Color(0xFF9E6E00),
+            healthProblem = Color(0xFFBC0024),
+        )
+    }
+}
+
+val LocalOtmInk = staticCompositionLocalOf { OtmInk.Night }
+
+/**
+ * Static vivid Night-palette constants kept for non-composable callers (widgets, helpers).
+ * Composable screens should read [OtmTheme.ink] so day mode gets its deepened inks.
+ */
 object OtmColors {
-    val Cpu = Color(0xFF38BDF8)
-    val Memory = Color(0xFFA78BFA)
-    val Gpu = Color(0xFF34D399)
-    val Disk = Color(0xFFFBBF24)
-    val Network = Color(0xFF22D3EE)
-    val Power = Color(0xFFFB7185)
+    val Cpu = OtmInk.Night.cpu
+    val SlowerTier = OtmInk.Night.slowerTier
+    val Memory = OtmInk.Night.memory
+    val Gpu = OtmInk.Night.gpu
+    val Disk = OtmInk.Night.diskRead
+    val DiskWrite = OtmInk.Night.diskWrite
+    val Network = OtmInk.Night.networkDown
+    val NetworkUp = OtmInk.Night.networkUp
+    val Power = OtmInk.Night.power
+    val Thermal = OtmInk.Night.thermal
 
-    val HealthOk = Color(0xFF22C55E)
-    val HealthWarning = Color(0xFFF59E0B)
-    val HealthProblem = Color(0xFFEF4444)
+    val HealthOk = OtmInk.Night.healthOk
+    val HealthWarning = OtmInk.Night.healthWarning
+    val HealthProblem = OtmInk.Night.healthProblem
 
-    val MemoryApp = Color(0xFFA78BFA)
-    val MemoryWired = Color(0xFFFB7185)
-    val MemoryCompressed = Color(0xFFFBBF24)
-    val MemoryCached = Color(0xFF38BDF8)
-    val MemoryFree = Color(0xFF334155)
+    val MemoryApp = OtmInk.Night.memory
+    val MemoryWired = OtmInk.Night.memoryWired
+    val MemoryCompressed = OtmInk.Night.memoryCompressed
+    val MemoryCached = OtmInk.Night.memoryCached
+    val MemoryFree = OtmInk.Night.rule
+}
+
+object OtmTheme {
+    val ink: OtmInk
+        @Composable get() = LocalOtmInk.current
 }
 
 object OtmCardDefaults {
-    val Shape = RoundedCornerShape(16.dp)
-    val CompactShape = RoundedCornerShape(14.dp)
+    val Radius = 12.dp
+    val Shape = RoundedCornerShape(Radius)
+    val CompactShape = RoundedCornerShape(10.dp)
 
     @Composable
     fun border(
         accent: Color? = null,
-        alpha: Float = 0.5f,
+        alpha: Float = 1f,
     ): BorderStroke = BorderStroke(
         width = 1.dp,
-        color = (accent ?: MaterialTheme.colorScheme.outline).copy(alpha = alpha),
+        color = (accent ?: OtmTheme.ink.edge).copy(alpha = alpha),
     )
 
     @Composable
     fun colors(): CardColors = CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = OtmTheme.ink.glass,
+        contentColor = OtmTheme.ink.ink,
     )
 
     @Composable
@@ -56,61 +210,168 @@ object OtmCardDefaults {
         tint: Color,
         alpha: Float = 0.08f,
     ): CardColors = CardDefaults.cardColors(
-        containerColor = tint.copy(alpha = alpha).compositeOver(MaterialTheme.colorScheme.surface),
+        containerColor = tint.copy(alpha = alpha).compositeOver(OtmTheme.ink.glass),
+        contentColor = OtmTheme.ink.ink,
     )
 }
 
+/**
+ * Smoked glass (by night) or warm paper glass (by day) let into the faceplate:
+ * crisp dark lip round it, and a 1dp catch-light along its foot, matching macOS GlassEdge.
+ */
+@Composable
+fun GlassCard(
+    modifier: Modifier = Modifier,
+    radius: Dp = OtmCardDefaults.Radius,
+    accentEdge: Color? = null,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val ink = OtmTheme.ink
+    val shape = RoundedCornerShape(radius)
+    val edgeColor = accentEdge ?: ink.edge
+
+    Box(
+        modifier = modifier
+            .drawBehind {
+                val r = radius.toPx()
+                drawRoundRect(
+                    color = ink.edgeLight,
+                    topLeft = Offset(0f, 1.dp.toPx()),
+                    size = size,
+                    cornerRadius = CornerRadius(r, r),
+                )
+            }
+            .clip(shape)
+            .background(ink.glass)
+            .border(1.dp, edgeColor, shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth(), content = content)
+    }
+}
+
+/**
+ * Recessed control or selected tab pressed into the faceplate: darker fill with
+ * a top inner shadow and light along the bottom edge, matching macOS Recess.
+ */
+@Composable
+fun RecessedPlateBox(
+    modifier: Modifier = Modifier,
+    radius: Dp = 8.dp,
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val ink = OtmTheme.ink
+    val shape = RoundedCornerShape(radius)
+    Box(
+        modifier = modifier
+            .drawBehind {
+                val r = radius.toPx()
+                drawRoundRect(
+                    color = ink.plateEdge,
+                    topLeft = Offset(0f, 1.dp.toPx()),
+                    size = size,
+                    cornerRadius = CornerRadius(r, r),
+                )
+            }
+            .clip(shape)
+            .background(ink.selection)
+            .border(1.dp, Color.Black.copy(alpha = if (ink.isDark) 0.55f else 0.24f), shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        content = content,
+    )
+}
+
+/**
+ * A seam scored into the faceplate: dark cut above light lip, matching macOS PlateCut.
+ */
+@Composable
+fun PlateCut(
+    modifier: Modifier = Modifier,
+    vertical: Boolean = false,
+) {
+    val ink = OtmTheme.ink
+    if (vertical) {
+        androidx.compose.foundation.layout.Row(modifier = modifier.fillMaxHeight()) {
+            Box(Modifier.width(1.dp).fillMaxHeight().background(ink.plateCut))
+            Box(Modifier.width(1.dp).fillMaxHeight().background(ink.plateEdge))
+        }
+    } else {
+        Column(modifier = modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(ink.plateCut))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(ink.plateEdge))
+        }
+    }
+}
+
+/**
+ * Crisp 1dp hairline rule separating regions inside a sheet of glass.
+ */
+@Composable
+fun GlassRule(
+    modifier: Modifier = Modifier,
+    vertical: Boolean = false,
+) {
+    val rule = OtmTheme.ink.rule
+    if (vertical) {
+        Box(modifier.width(1.dp).fillMaxHeight().background(rule))
+    } else {
+        Box(modifier.fillMaxWidth().height(1.dp).background(rule))
+    }
+}
+
 private val DarkScheme = darkColorScheme(
-    primary = Color(0xFF38BDF8),
+    primary = OtmInk.Night.cpu,
     onPrimary = Color(0xFF04131E),
-    primaryContainer = Color(0xFF0D2C42),
-    onPrimaryContainer = Color(0xFFBAE6FD),
-    secondary = Color(0xFFA78BFA),
+    primaryContainer = Color(0xFF122338),
+    onPrimaryContainer = Color(0xFFCDE6FF),
+    secondary = OtmInk.Night.memory,
     onSecondary = Color(0xFF1A0F35),
-    secondaryContainer = Color(0xFF241B44),
-    onSecondaryContainer = Color(0xFFDDD6FE),
-    tertiary = Color(0xFF34D399),
+    secondaryContainer = Color(0xFF23183A),
+    onSecondaryContainer = Color(0xFFE6D4FF),
+    tertiary = OtmInk.Night.lamp,
     onTertiary = Color(0xFF032318),
-    background = Color(0xFF090E1A),
-    onBackground = Color(0xFFF1F5F9),
-    surface = Color(0xFF101829),
-    onSurface = Color(0xFFF1F5F9),
-    surfaceVariant = Color(0xFF172236),
-    onSurfaceVariant = Color(0xFF94A3B8),
-    surfaceContainer = Color(0xFF101829),
-    surfaceContainerLow = Color(0xFF0C1322),
-    surfaceContainerHigh = Color(0xFF162034),
-    surfaceContainerHighest = Color(0xFF1D2A42),
-    outline = Color(0xFF283854),
-    outlineVariant = Color(0xFF1B2840),
-    error = Color(0xFFEF4444),
+    background = OtmInk.Night.plate,
+    onBackground = OtmInk.Night.ink,
+    surface = OtmInk.Night.glass,
+    onSurface = OtmInk.Night.ink,
+    surfaceVariant = OtmInk.Night.plate2,
+    onSurfaceVariant = OtmInk.Night.ink2,
+    surfaceContainer = OtmInk.Night.glass,
+    surfaceContainerLow = OtmInk.Night.plate2,
+    surfaceContainerHigh = Color(0xFF282A2F),
+    surfaceContainerHighest = Color(0xFF313339),
+    outline = OtmInk.Night.rule,
+    outlineVariant = OtmInk.Night.plateCut,
+    error = OtmInk.Night.healthProblem,
     onError = Color.White,
 )
 
 private val LightScheme = lightColorScheme(
-    primary = Color(0xFF0284C7),
+    primary = OtmInk.Day.cpu,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE0F2FE),
-    onPrimaryContainer = Color(0xFF075985),
-    secondary = Color(0xFF7C3AED),
+    primaryContainer = Color(0xFFDCEBFF),
+    onPrimaryContainer = Color(0xFF003B82),
+    secondary = OtmInk.Day.memory,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFEDE9FE),
-    onSecondaryContainer = Color(0xFF4C1D95),
-    tertiary = Color(0xFF059669),
+    secondaryContainer = Color(0xFFEDE2FF),
+    onSecondaryContainer = Color(0xFF47168A),
+    tertiary = OtmInk.Day.lamp,
     onTertiary = Color.White,
-    background = Color(0xFFF1F5FA),
-    onBackground = Color(0xFF0F172A),
-    surface = Color.White,
-    onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFE6EDF6),
-    onSurfaceVariant = Color(0xFF475569),
-    surfaceContainer = Color.White,
-    surfaceContainerLow = Color(0xFFF8FAFC),
-    surfaceContainerHigh = Color(0xFFEEF3F9),
-    surfaceContainerHighest = Color(0xFFE2E8F0),
-    outline = Color(0xFFCBD5E1),
-    outlineVariant = Color(0xFFE2E8F0),
-    error = Color(0xFFDC2626),
+    background = OtmInk.Day.plate,
+    onBackground = OtmInk.Day.ink,
+    surface = OtmInk.Day.glass,
+    onSurface = OtmInk.Day.ink,
+    surfaceVariant = OtmInk.Day.plate2,
+    onSurfaceVariant = OtmInk.Day.ink2,
+    surfaceContainer = OtmInk.Day.glass,
+    surfaceContainerLow = OtmInk.Day.plate2,
+    surfaceContainerHigh = Color(0xFFDCD8CC),
+    surfaceContainerHighest = Color(0xFFD1CCC0),
+    outline = OtmInk.Day.rule,
+    outlineVariant = OtmInk.Day.plateCut,
+    error = OtmInk.Day.healthProblem,
     onError = Color.White,
 )
 
@@ -124,8 +385,11 @@ fun OpenTaskManagerTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
-    MaterialTheme(
-        colorScheme = if (dark) DarkScheme else LightScheme,
-        content = content,
-    )
+    val ink = if (dark) OtmInk.Night else OtmInk.Day
+    CompositionLocalProvider(LocalOtmInk provides ink) {
+        MaterialTheme(
+            colorScheme = if (dark) DarkScheme else LightScheme,
+            content = content,
+        )
+    }
 }

@@ -8,6 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,15 +34,11 @@ import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,7 +66,10 @@ import com.jtn.opentaskmanager.data.TlsPinning
 import com.jtn.opentaskmanager.data.WireGuardSettings
 import com.jtn.opentaskmanager.remote.TunnelRuntimeStatus
 import com.jtn.opentaskmanager.ui.components.OtmFormat
-import com.jtn.opentaskmanager.ui.theme.OtmColors
+import com.jtn.opentaskmanager.ui.theme.GlassCard
+import com.jtn.opentaskmanager.ui.theme.GlassRule
+import com.jtn.opentaskmanager.ui.theme.OtmTheme
+import com.jtn.opentaskmanager.ui.theme.RecessedPlateBox
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -88,6 +90,7 @@ fun SettingsScreen(
     onSelectTheme: (ThemeMode) -> Unit,
     onDisconnect: () -> Unit,
 ) {
+    val ink = OtmTheme.ink
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var confirmDisconnect by remember { mutableStateOf(false) }
@@ -129,31 +132,24 @@ fun SettingsScreen(
         }
     }
 
-    val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Spacer(Modifier.height(4.dp))
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            Spacer(Modifier.height(2.dp))
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SettingsSectionHeader(
                         icon = Icons.Default.Computer,
-                        tint = OtmColors.Cpu,
+                        tint = ink.cpu,
                         title = "Paired Mac",
                         trailing = {
                             SettingsStatusPill(
                                 label = "Paired",
-                                color = OtmColors.HealthOk,
+                                color = ink.healthOk,
                             )
                         },
                     )
@@ -162,33 +158,35 @@ fun SettingsScreen(
                             text = connection.hostName.ifBlank { connection.baseUrl },
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.SemiBold,
+                            color = ink.ink,
                         )
                         Text(
                             text = connection.baseUrl,
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = ink.ink2,
                         )
                     }
                     if (connection.certSha256.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
-                            modifier = Modifier.fillMaxWidth(),
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(ink.insetTile)
+                                .border(0.75.dp, ink.insetTileBorder, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
                         ) {
                             Text(
                                 text = "Pinned TLS: ${TlsPinning.formatFingerprint(connection.certSha256).take(23)}…",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                color = ink.ink2,
                             )
                         }
                     }
                     OutlinedButton(
                         onClick = { confirmDisconnect = true },
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(9.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ink.healthProblem),
+                        border = BorderStroke(1.dp, ink.healthProblem.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Disconnect This Phone")
@@ -198,23 +196,44 @@ fun SettingsScreen(
         }
 
         item {
-            val (tunnelLabel, tunnelColor) = when {
-                !wireGuard.hasConfig -> "Not Set" to MaterialTheme.colorScheme.onSurfaceVariant
-                tunnelStatus.isUp -> "Connected" to OtmColors.HealthOk
-                !tunnelStatus.lastError.isNullOrBlank() -> "Error" to OtmColors.HealthProblem
-                wireGuard.enabled -> "Standby" to OtmColors.HealthWarning
-                else -> "Off" to MaterialTheme.colorScheme.onSurfaceVariant
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SettingsSectionHeader(
+                        icon = Icons.Default.Palette,
+                        tint = ink.memory,
+                        title = "Appearance",
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ThemeMode.entries.forEach { mode ->
+                            SettingsOptionTab(
+                                label = mode.label,
+                                selected = theme == mode,
+                                accent = ink.lamp,
+                                onClick = { onSelectTheme(mode) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
             }
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+        }
+
+        item {
+            val (tunnelLabel, tunnelColor) = when {
+                !wireGuard.hasConfig -> "Not Set" to ink.ink2
+                tunnelStatus.isUp -> "Connected" to ink.healthOk
+                !tunnelStatus.lastError.isNullOrBlank() -> "Error" to ink.healthProblem
+                wireGuard.enabled -> "Standby" to ink.healthWarning
+                else -> "Off" to ink.ink2
+            }
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SettingsSectionHeader(
                         icon = Icons.Default.VpnKey,
-                        tint = OtmColors.Network,
+                        tint = ink.networkDown,
                         title = "Remote Access (WireGuard)",
                         trailing = {
                             SettingsStatusPill(
@@ -226,20 +245,25 @@ fun SettingsScreen(
                     Text(
                         "Import a WireGuard .conf file from your router so OpenTaskManager can reach your Mac when away from home Wi-Fi.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = ink.ink2,
                     )
                     if (wireGuard.hasConfig) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        GlassRule()
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
+                            ) {
                                 Text(
                                     wireGuard.configName.ifBlank { "WireGuard profile" },
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
+                                    color = ink.ink,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -251,9 +275,9 @@ fun SettingsScreen(
                                     },
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     color = if (!tunnelStatus.isUp && !tunnelStatus.lastError.isNullOrBlank()) {
-                                        OtmColors.HealthProblem
+                                        ink.healthProblem
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        ink.ink2
                                     },
                                 )
                             }
@@ -276,19 +300,24 @@ fun SettingsScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 onClick = { wireGuardFilePicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(9.dp),
+                                border = BorderStroke(1.dp, ink.rule),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = ink.ink),
                                 modifier = Modifier.weight(1f),
                             ) { Text("Replace .conf") }
                             OutlinedButton(
                                 onClick = { confirmRemoveWireGuard = true },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(9.dp),
+                                border = BorderStroke(1.dp, ink.rule),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = ink.ink),
                                 modifier = Modifier.weight(1f),
                             ) { Text("Remove") }
                         }
                     } else {
                         Button(
                             onClick = { wireGuardFilePicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(9.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ink.cpu, contentColor = Color.White),
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Import WireGuard .conf") }
                     }
@@ -297,21 +326,16 @@ fun SettingsScreen(
         }
 
         item {
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SettingsSectionHeader(
                         icon = Icons.Default.Notifications,
-                        tint = OtmColors.Disk,
+                        tint = ink.power,
                         title = "Background Alerts",
                         trailing = {
                             SettingsStatusPill(
                                 label = if (alerts.backgroundChecksEnabled) "${alerts.checkIntervalMinutes}m" else "Off",
-                                color = if (alerts.backgroundChecksEnabled) OtmColors.Cpu else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (alerts.backgroundChecksEnabled) ink.cpu else ink.ink2,
                                 showDot = alerts.backgroundChecksEnabled,
                             )
                         },
@@ -323,16 +347,21 @@ fun SettingsScreen(
                         onSaveAlerts(alerts.copy(backgroundChecksEnabled = enabled))
                     }
                     if (alerts.backgroundChecksEnabled) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             listOf(15, 30, 60).forEach { minutes ->
-                                FilterChip(
+                                SettingsOptionTab(
+                                    label = "${minutes}m",
                                     selected = alerts.checkIntervalMinutes == minutes,
+                                    accent = ink.cpu,
                                     onClick = { onSaveAlerts(alerts.copy(checkIntervalMinutes = minutes)) },
-                                    label = { Text("${minutes}m") },
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        GlassRule()
                         ToggleRow("High CPU alert (${cpuThresholdDraft.roundToInt()}%)", alerts.alertOnHighCpu) {
                             onSaveAlerts(alerts.copy(alertOnHighCpu = it))
                         }
@@ -347,6 +376,11 @@ fun SettingsScreen(
                                     }
                                 },
                                 valueRange = 70f..98f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = ink.cpu,
+                                    activeTrackColor = ink.cpu,
+                                    inactiveTrackColor = ink.rule,
+                                ),
                             )
                         }
                         ToggleRow("Memory pressure warning/critical", alerts.alertOnMemoryPressure) {
@@ -364,67 +398,38 @@ fun SettingsScreen(
         }
 
         item {
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingsSectionHeader(
-                        icon = Icons.Default.Palette,
-                        tint = OtmColors.Memory,
-                        title = "Appearance",
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThemeMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = theme == mode,
-                                onClick = { onSelectTheme(mode) },
-                                label = { Text(mode.label) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Card(
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SettingsSectionHeader(
                         icon = Icons.Default.Widgets,
-                        tint = OtmColors.Gpu,
+                        tint = ink.gpu,
                         title = "Hub & Home-Screen Widget",
                     )
                     Text(
                         "Add the OpenTaskManager widget from your launcher's widget picker. " +
                             "Your com.jtn.hub launcher is also authorized to read the one-line Mac health status automatically.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = ink.ink2,
                     )
                 }
             }
         }
 
-        item { Spacer(Modifier.height(12.dp)) }
+        item { Spacer(Modifier.height(10.dp)) }
     }
 
     if (confirmDisconnect) {
         val targetHost = connection.hostName.ifBlank { connection.baseUrl }
         AlertDialog(
             onDismissRequest = { confirmDisconnect = false },
-            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Disconnect This Phone?") },
+            containerColor = ink.plate,
+            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = ink.healthProblem) },
+            title = { Text("Disconnect This Phone?", color = ink.ink) },
             text = {
                 Text(
                     "This removes the paired connection to $targetHost, stops background health checks, " +
                         "and requires scanning the QR code again to reconnect.",
+                    color = ink.ink2,
                 )
             },
             confirmButton = {
@@ -433,11 +438,11 @@ fun SettingsScreen(
                         confirmDisconnect = false
                         onDisconnect()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(containerColor = ink.healthProblem, contentColor = Color.White),
                 ) { Text("Disconnect") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDisconnect = false }) { Text("Cancel") }
+                TextButton(onClick = { confirmDisconnect = false }) { Text("Cancel", color = ink.ink) }
             },
         )
     }
@@ -446,11 +451,13 @@ fun SettingsScreen(
         val profileName = wireGuard.configName.ifBlank { "WireGuard profile" }
         AlertDialog(
             onDismissRequest = { confirmRemoveWireGuard = false },
-            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Remove WireGuard Profile?") },
+            containerColor = ink.plate,
+            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = ink.healthProblem) },
+            title = { Text("Remove WireGuard Profile?", color = ink.ink) },
             text = {
                 Text(
                     "This stops the active tunnel and deletes \"$profileName\" from encrypted storage on this phone.",
+                    color = ink.ink2,
                 )
             },
             confirmButton = {
@@ -459,13 +466,65 @@ fun SettingsScreen(
                         confirmRemoveWireGuard = false
                         onRemoveWireGuard()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(containerColor = ink.healthProblem, contentColor = Color.White),
                 ) { Text("Remove") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmRemoveWireGuard = false }) { Text("Cancel") }
+                TextButton(onClick = { confirmRemoveWireGuard = false }) { Text("Cancel", color = ink.ink) }
             },
         )
+    }
+}
+
+@Composable
+private fun SettingsOptionTab(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ink = OtmTheme.ink
+    if (selected) {
+        RecessedPlateBox(radius = 7.dp, onClick = onClick, modifier = modifier) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(1.5.dp))
+                        .background(accent),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ink.ink,
+                )
+            }
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(7.dp))
+                .background(ink.insetTile)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = ink.ink2,
+            )
+        }
     }
 }
 
@@ -476,29 +535,23 @@ private fun SettingsSectionHeader(
     title: String,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val ink = OtmTheme.ink
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(tint.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
+        )
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
+            color = ink.ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -513,36 +566,36 @@ private fun SettingsStatusPill(
     color: Color,
     showDot: Boolean = true,
 ) {
-    Surface(
-        shape = CircleShape,
-        color = color.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.30f)),
+    val ink = OtmTheme.ink
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(ink.insetTile)
+            .border(0.75.dp, ink.insetTileBorder, CircleShape)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            if (showDot) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(color),
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.SemiBold,
-                color = color,
+        if (showDot) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(color),
             )
         }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+        )
     }
 }
 
 @Composable
 private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val ink = OtmTheme.ink
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -551,7 +604,10 @@ private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-            modifier = Modifier.weight(1f).padding(end = 8.dp),
+            color = ink.ink,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp),
         )
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }

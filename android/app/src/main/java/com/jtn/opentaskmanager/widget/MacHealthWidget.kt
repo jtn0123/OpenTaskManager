@@ -32,6 +32,8 @@ import androidx.glance.unit.ColorProvider
 import com.jtn.opentaskmanager.MainActivity
 import com.jtn.opentaskmanager.data.CachedOverviewSnapshot
 import com.jtn.opentaskmanager.data.SettingsStore
+import com.jtn.opentaskmanager.ui.theme.OtmColors
+import com.jtn.opentaskmanager.ui.theme.OtmInk
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -53,16 +55,16 @@ class MacHealthWidgetReceiver : GlanceAppWidgetReceiver() {
 @Composable
 private fun WidgetBody(isPaired: Boolean, cached: CachedOverviewSnapshot) {
     val overview = cached.overview
-    val border = ColorProvider(Color(0xFF23324D))
-    val bg = ColorProvider(Color(0xFF0A101E))
-    val primary = ColorProvider(Color(0xFFF8FAFC))
-    val muted = ColorProvider(Color(0xFF94A3B8))
+    val border = ColorProvider(OtmInk.Night.edgeLight)
+    val bg = ColorProvider(OtmInk.Night.glass)
+    val primary = ColorProvider(OtmInk.Night.ink)
+    val muted = ColorProvider(OtmInk.Night.ink2)
 
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(border)
-            .cornerRadius(18.dp)
+            .cornerRadius(16.dp)
             .padding(1.dp)
             .clickable(actionStartActivity<MainActivity>()),
     ) {
@@ -70,7 +72,7 @@ private fun WidgetBody(isPaired: Boolean, cached: CachedOverviewSnapshot) {
             modifier = GlanceModifier
                 .fillMaxSize()
                 .background(bg)
-                .cornerRadius(17.dp)
+                .cornerRadius(15.dp)
                 .padding(14.dp),
             verticalAlignment = Alignment.Vertical.Top,
         ) {
@@ -88,8 +90,8 @@ private fun WidgetBody(isPaired: Boolean, cached: CachedOverviewSnapshot) {
                     Spacer(GlanceModifier.width(8.dp))
                     WidgetStatusPill(
                         label = if (!isPaired) "SETUP" else "WAITING",
-                        dotColor = Color(0xFF38BDF8),
-                        pillBg = Color(0xFF10283B),
+                        dotColor = OtmColors.Cpu,
+                        pillBg = Color(0xFF1A1C20),
                     )
                 }
                 Spacer(GlanceModifier.height(6.dp))
@@ -102,11 +104,11 @@ private fun WidgetBody(isPaired: Boolean, cached: CachedOverviewSnapshot) {
             }
 
             val (statusLabel, statusColor, pillBg) = when {
-                !cached.lastError.isNullOrBlank() -> Triple("OFFLINE", Color(0xFFEF4444), Color(0xFF311621))
-                overview.isPaused -> Triple("PAUSED", Color(0xFFF59E0B), Color(0xFF312414))
-                overview.health.level == "problem" -> Triple("PROBLEM", Color(0xFFEF4444), Color(0xFF311621))
-                overview.health.level == "warning" -> Triple("WARNING", Color(0xFFF59E0B), Color(0xFF312414))
-                else -> Triple("HEALTHY", Color(0xFF22C55E), Color(0xFF122C22))
+                !cached.lastError.isNullOrBlank() -> Triple("OFFLINE", OtmColors.HealthProblem, Color(0xFF281214))
+                overview.isPaused -> Triple("PAUSED", OtmColors.HealthWarning, Color(0xFF261E0F))
+                overview.health.level == "problem" -> Triple("STRAIN", OtmColors.HealthProblem, Color(0xFF281214))
+                overview.health.level == "warning" -> Triple("BUSY", OtmColors.HealthWarning, Color(0xFF261E0F))
+                else -> Triple("EASY", OtmColors.HealthOk, Color(0xFF10241D))
             }
 
             Row(
@@ -139,11 +141,11 @@ private fun WidgetBody(isPaired: Boolean, cached: CachedOverviewSnapshot) {
             val memPct = "${(overview.memory.usedFraction * 100.0).roundToInt()}%"
             val powerText = overview.power.systemWatts?.let { String.format(Locale.US, "%.1fW", it) } ?: "—"
             Row(modifier = GlanceModifier.fillMaxWidth()) {
-                MetricChip("CPU", cpuPct, Color(0xFF38BDF8), GlanceModifier.defaultWeight())
+                MetricChip("CPU", cpuPct, OtmColors.Cpu, GlanceModifier.defaultWeight())
                 Spacer(GlanceModifier.width(6.dp))
-                MetricChip("MEM", memPct, Color(0xFFA78BFA), GlanceModifier.defaultWeight())
+                MetricChip("MEM", memPct, OtmColors.Memory, GlanceModifier.defaultWeight())
                 Spacer(GlanceModifier.width(6.dp))
-                MetricChip("PWR", powerText, Color(0xFFFB7185), GlanceModifier.defaultWeight())
+                MetricChip("PWR", powerText, OtmColors.Power, GlanceModifier.defaultWeight())
             }
         }
     }
@@ -185,28 +187,28 @@ private fun WidgetStatusPill(
 private fun MetricChip(label: String, value: String, accent: Color, modifier: GlanceModifier) {
     Column(
         modifier = modifier
-            .background(ColorProvider(Color(0xFF131D31)))
-            .cornerRadius(11.dp)
+            .background(ColorProvider(OtmInk.Night.plate2))
+            .cornerRadius(10.dp)
             .padding(horizontal = 9.dp, vertical = 7.dp),
     ) {
         Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
             Box(
                 modifier = GlanceModifier
                     .size(5.dp)
-                    .cornerRadius(2.5.dp)
+                    .cornerRadius(1.5.dp)
                     .background(ColorProvider(accent)),
             ) {}
             Spacer(GlanceModifier.width(4.dp))
             Text(
                 text = label,
-                style = TextStyle(color = ColorProvider(accent), fontWeight = FontWeight.Bold, fontSize = 10.sp),
+                style = TextStyle(color = ColorProvider(OtmInk.Night.ink2), fontWeight = FontWeight.Medium, fontSize = 10.sp),
                 maxLines = 1,
             )
         }
         Spacer(GlanceModifier.height(2.dp))
         Text(
             text = value,
-            style = TextStyle(color = ColorProvider(Color(0xFFF8FAFC)), fontWeight = FontWeight.Bold, fontSize = 14.sp),
+            style = TextStyle(color = ColorProvider(accent), fontWeight = FontWeight.Bold, fontSize = 15.sp),
             maxLines = 1,
         )
     }

@@ -1,8 +1,8 @@
 package com.jtn.opentaskmanager.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,13 +23,9 @@ import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -38,10 +34,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,43 +44,122 @@ import androidx.compose.ui.unit.sp
 import com.jtn.opentaskmanager.data.CompanionSensorReading
 import com.jtn.opentaskmanager.data.CompanionVolume
 import com.jtn.opentaskmanager.ui.CompanionUiState
+import com.jtn.opentaskmanager.ui.components.GraphKeySquare
+import com.jtn.opentaskmanager.ui.components.InstrumentLevelBar
 import com.jtn.opentaskmanager.ui.components.OtmFormat
-import com.jtn.opentaskmanager.ui.theme.OtmColors
+import com.jtn.opentaskmanager.ui.theme.GlassCard
+import com.jtn.opentaskmanager.ui.theme.GlassRule
+import com.jtn.opentaskmanager.ui.theme.OtmInk
+import com.jtn.opentaskmanager.ui.theme.OtmTheme
 import kotlin.math.roundToInt
 
 @Composable
 fun SensorsSystemScreen(ui: CompanionUiState) {
+    val ink = OtmTheme.ink
     val sensors = ui.sensors
     val system = ui.system
 
     if (sensors == null && system == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(color = ink.lamp)
         }
         return
     }
 
-    val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        system?.let { info ->
+        // Hardware Sensors (Thermals first — calm neutral when nominal, matching macOS Thermals)
+        sensors?.let { sensorList ->
             item {
-                Spacer(Modifier.height(4.dp))
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = cardBorder,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Spacer(Modifier.height(2.dp))
+                val thermalTint = thermalStateColor(sensorList.thermalState, ink)
+                val isNominal = sensorList.thermalState.equals("nominal", ignoreCase = true)
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        SectionTitleRow(
+                            icon = Icons.Default.Thermostat,
+                            tint = if (isNominal) ink.ink2 else thermalTint,
+                            title = "Thermals & Sensors",
+                            trailing = {
+                                CalmStatusPill(
+                                    label = sensorList.thermalState.replaceFirstChar { it.uppercase() },
+                                    color = if (isNominal) ink.healthOk else thermalTint,
+                                )
+                            },
+                        )
+                        if (sensorList.readings.isEmpty()) {
+                            Text(
+                                "No hardware temperature or fan sensors reported by this Mac.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ink.ink2,
+                            )
+                        } else {
+                            val grouped = sensorList.readings.groupBy { it.group }
+                            grouped.forEach { (group, rows) ->
+                                val groupColor = sensorGroupColor(group, ink)
+                                GlassRule()
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                ) {
+                                    GraphKeySquare(color = groupColor, size = 8.dp)
+                                    Text(
+                                        text = formatSensorGroupName(group),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = ink.ink,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    rows.forEach { row ->
+                                        SensorReadingRow(reading = row, accentColor = groupColor)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        system?.let { info ->
+            if (info.volumes.isNotEmpty()) {
+                item {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            SectionTitleRow(
+                                icon = Icons.Default.Storage,
+                                tint = ink.diskRead,
+                                title = "Volumes",
+                            )
+                            info.volumes.forEachIndexed { index, vol ->
+                                if (index > 0) GlassRule()
+                                VolumeUsageRow(volume = vol)
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         SectionTitleRow(
                             icon = Icons.Default.Computer,
-                            tint = OtmColors.Cpu,
+                            tint = ink.cpu,
                             title = "Mac System",
                         )
                         InfoRow("Host", info.hostName)
@@ -102,64 +175,35 @@ fun SensorsSystemScreen(ui: CompanionUiState) {
                     }
                 }
             }
-
-            if (info.volumes.isNotEmpty()) {
-                item {
-                    Card(
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = cardBorder,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            SectionTitleRow(
-                                icon = Icons.Default.Storage,
-                                tint = OtmColors.Disk,
-                                title = "Volumes",
-                            )
-                            info.volumes.forEachIndexed { index, vol ->
-                                if (index > 0) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                                }
-                                VolumeUsageRow(volume = vol)
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         ui.dataSourceHealth?.let { health ->
             item {
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = cardBorder,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         val attentionCount = health.sources.count {
                             it.status.lowercase() in setOf("degraded", "unavailable")
                         }
                         SectionTitleRow(
                             icon = Icons.Default.HealthAndSafety,
-                            tint = if (attentionCount == 0) OtmColors.HealthOk else OtmColors.HealthWarning,
-                            title = "Mac Data-Source Health",
+                            tint = if (attentionCount == 0) ink.healthOk else ink.healthWarning,
+                            title = "Data-Source Health",
                             trailing = {
-                                TintedStatusPill(
+                                CalmStatusPill(
                                     label = if (attentionCount == 0) "${health.sources.size} OK" else "$attentionCount attention",
-                                    color = if (attentionCount == 0) OtmColors.HealthOk else OtmColors.HealthWarning,
+                                    color = if (attentionCount == 0) ink.healthOk else ink.healthWarning,
                                     showDot = false,
                                 )
                             },
                         )
                         health.sources.forEachIndexed { index, src ->
-                            if (index > 0) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                            }
+                            if (index > 0) GlassRule()
                             val (statusLabel, statusColor) = dataSourceStatusStyle(
                                 status = src.status,
-                                mutedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ink = ink,
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(
@@ -171,43 +215,46 @@ fun SensorsSystemScreen(ui: CompanionUiState) {
                                         text = src.name,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
+                                        color = ink.ink,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 8.dp),
                                     )
-                                    TintedStatusPill(label = statusLabel, color = statusColor)
+                                    CalmStatusPill(label = statusLabel, color = statusColor)
                                 }
                                 Text(
                                     text = src.detail,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = ink.ink2,
                                 )
                             }
                         }
                         health.recorderFailure?.takeIf { it.isNotBlank() }?.let { failure ->
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = OtmColors.HealthWarning.copy(alpha = 0.12f),
-                                border = BorderStroke(1.dp, OtmColors.HealthWarning.copy(alpha = 0.35f)),
-                                modifier = Modifier.fillMaxWidth(),
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(ink.healthWarning.copy(alpha = 0.10f))
+                                    .border(1.dp, ink.healthWarning.copy(alpha = 0.30f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Warning,
-                                        contentDescription = null,
-                                        tint = OtmColors.HealthWarning,
-                                        modifier = Modifier.padding(top = 1.dp).size(15.dp),
-                                    )
-                                    Text(
-                                        text = "Flight Recorder: $failure",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = ink.healthWarning,
+                                    modifier = Modifier
+                                        .padding(top = 1.dp)
+                                        .size(15.dp),
+                                )
+                                Text(
+                                    text = "Flight Recorder: $failure",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ink.ink,
+                                )
                             }
                         }
                     }
@@ -215,71 +262,7 @@ fun SensorsSystemScreen(ui: CompanionUiState) {
             }
         }
 
-        sensors?.let { sensorList ->
-            item {
-                val thermalTint = thermalStateColor(sensorList.thermalState)
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = cardBorder,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionTitleRow(
-                            icon = Icons.Default.Thermostat,
-                            tint = OtmColors.Power,
-                            title = "Hardware Sensors",
-                            trailing = {
-                                TintedStatusPill(
-                                    label = sensorList.thermalState.replaceFirstChar { it.uppercase() },
-                                    color = thermalTint,
-                                )
-                            },
-                        )
-                        if (sensorList.readings.isEmpty()) {
-                            Text(
-                                "No hardware temperature/fan sensors reported by this Mac.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else {
-                            val grouped = sensorList.readings.groupBy { it.group }
-                            grouped.forEach { (group, rows) ->
-                                val groupColor = sensorGroupColor(group, MaterialTheme.colorScheme.primary)
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 2.dp),
-                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(RoundedCornerShape(2.dp))
-                                            .background(groupColor),
-                                    )
-                                    Text(
-                                        text = formatSensorGroupName(group),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = groupColor,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    rows.forEach { row ->
-                                        SensorReadingRow(reading = row, accentColor = groupColor)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item { Spacer(Modifier.height(12.dp)) }
+        item { Spacer(Modifier.height(10.dp)) }
     }
 }
 
@@ -290,29 +273,23 @@ private fun SectionTitleRow(
     title: String,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val ink = OtmTheme.ink
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(tint.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
+        )
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
+            color = ink.ink,
             modifier = Modifier.weight(1f),
         )
         trailing?.invoke()
@@ -321,6 +298,7 @@ private fun SectionTitleRow(
 
 @Composable
 private fun VolumeUsageRow(volume: CompanionVolume) {
+    val ink = OtmTheme.ink
     val usedFraction = if (volume.totalBytes > 0L) {
         (volume.usedBytes.toDouble() / volume.totalBytes.toDouble()).coerceIn(0.0, 1.0).toFloat()
     } else {
@@ -328,11 +306,10 @@ private fun VolumeUsageRow(volume: CompanionVolume) {
     }
     val usedPercent = (usedFraction * 100f).roundToInt()
     val barColor = when {
-        usedFraction > 0.92f -> OtmColors.HealthProblem
-        usedFraction > 0.80f -> OtmColors.HealthWarning
-        else -> OtmColors.HealthOk
+        usedFraction > 0.90f -> ink.healthProblem
+        usedFraction > 0.80f -> ink.healthWarning
+        else -> ink.diskRead
     }
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -343,67 +320,48 @@ private fun VolumeUsageRow(volume: CompanionVolume) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
             ) {
                 Text(
                     text = volume.name,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
+                    color = ink.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (!volume.isInternal) {
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(ink.insetTile)
+                            .border(0.75.dp, ink.insetTileBorder, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
                     ) {
                         Text(
                             text = "Ext",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            color = ink.ink2,
                         )
                     }
                 }
             }
             Text(
                 text = "$usedPercent%",
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontFeatureSettings = "tnum",
-                ),
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
                 color = barColor,
             )
         }
 
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(7.dp),
-        ) {
-            val radius = CornerRadius(size.height / 2f, size.height / 2f)
-            drawRoundRect(
-                color = trackColor,
-                topLeft = Offset.Zero,
-                size = size,
-                cornerRadius = radius,
-            )
-            if (usedFraction > 0.005f) {
-                val fillWidth = (size.width * usedFraction).coerceIn(minOf(size.height, size.width), size.width)
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(barColor.copy(alpha = 0.72f), barColor),
-                        startX = 0f,
-                        endX = fillWidth,
-                    ),
-                    topLeft = Offset.Zero,
-                    size = Size(fillWidth, size.height),
-                    cornerRadius = radius,
-                )
-            }
-        }
+        InstrumentLevelBar(
+            fraction = usedFraction,
+            color = barColor,
+            height = 7.dp,
+        )
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -412,12 +370,12 @@ private fun VolumeUsageRow(volume: CompanionVolume) {
             Text(
                 text = "${OtmFormat.bytes(volume.usedBytes)} / ${OtmFormat.bytes(volume.totalBytes)}",
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = ink.ink2,
             )
             Text(
                 text = "${OtmFormat.bytes(volume.availableBytes)} free",
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = ink.ink2,
             )
         }
     }
@@ -428,6 +386,7 @@ private fun SensorReadingRow(
     reading: CompanionSensorReading,
     accentColor: Color,
 ) {
+    val ink = OtmTheme.ink
     val valueText = OtmFormat.sensorValue(reading.value, reading.unit, reading.note)
     val minVal = reading.minValue
     val maxVal = reading.maxValue
@@ -441,19 +400,18 @@ private fun SensorReadingRow(
             Text(
                 text = reading.label,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = ink.ink2,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
             )
             Text(
                 text = valueText,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontFeatureSettings = "tnum",
-                ),
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
-                color = if (reading.value == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                color = if (reading.value == null) ink.ink2 else ink.ink,
             )
         }
 
@@ -475,7 +433,7 @@ private fun SensorReadingRow(
                         fontSize = 10.sp,
                         fontFeatureSettings = "tnum",
                     ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                    color = ink.ink2.copy(alpha = 0.85f),
                 )
                 Text(
                     text = "High ${OtmFormat.sensorValue(maxVal, reading.unit, null)}",
@@ -483,7 +441,7 @@ private fun SensorReadingRow(
                         fontSize = 10.sp,
                         fontFeatureSettings = "tnum",
                     ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                    color = ink.ink2.copy(alpha = 0.85f),
                 )
             }
         }
@@ -498,8 +456,9 @@ private fun SensorRangeBar(
     unit: String,
     accentColor: Color,
 ) {
-    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
-    val tickColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f)
+    val ink = OtmTheme.ink
+    val trackColor = ink.rule.copy(alpha = 0.65f)
+    val tickColor = ink.ink
     val (scaleLow, scaleHigh) = sensorScaleBounds(minValue, maxValue, currentValue, unit)
 
     Canvas(
@@ -507,7 +466,7 @@ private fun SensorRangeBar(
             .fillMaxWidth()
             .height(10.dp),
     ) {
-        val trackHeight = 5.dp.toPx()
+        val trackHeight = 4.dp.toPx()
         val trackTop = (size.height - trackHeight) / 2f
         val trackRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
 
@@ -531,11 +490,7 @@ private fun SensorRangeBar(
         val bandWidth = (xFor(highBound) - startX).coerceIn(minBandWidth, (size.width - startX).coerceAtLeast(minBandWidth))
 
         drawRoundRect(
-            brush = Brush.horizontalGradient(
-                colors = listOf(accentColor.copy(alpha = 0.38f), accentColor.copy(alpha = 0.90f)),
-                startX = startX,
-                endX = startX + bandWidth,
-            ),
+            color = accentColor.copy(alpha = 0.72f),
             topLeft = Offset(startX, trackTop),
             size = Size(bandWidth, trackHeight),
             cornerRadius = trackRadius,
@@ -555,41 +510,41 @@ private fun SensorRangeBar(
 }
 
 @Composable
-private fun TintedStatusPill(
+private fun CalmStatusPill(
     label: String,
     color: Color,
     showDot: Boolean = true,
 ) {
-    Surface(
-        shape = CircleShape,
-        color = color.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.30f)),
+    val ink = OtmTheme.ink
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(ink.insetTile)
+            .border(0.75.dp, ink.insetTileBorder, CircleShape)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            if (showDot) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(color),
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.SemiBold,
-                color = color,
+        if (showDot) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(color),
             )
         }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+        )
     }
 }
 
 @Composable
 private fun InfoRow(label: String, value: String) {
+    val ink = OtmTheme.ink
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -598,35 +553,36 @@ private fun InfoRow(label: String, value: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = ink.ink2,
             modifier = Modifier.widthIn(max = 132.dp),
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Medium,
+            color = ink.ink,
             textAlign = TextAlign.End,
             modifier = Modifier.weight(1f),
         )
     }
 }
 
-private fun dataSourceStatusStyle(status: String, mutedColor: Color): Pair<String, Color> =
+private fun dataSourceStatusStyle(status: String, ink: OtmInk): Pair<String, Color> =
     when (status.lowercase()) {
-        "healthy" -> "Healthy" to OtmColors.HealthOk
-        "degraded" -> "Degraded" to OtmColors.HealthWarning
-        "paused" -> "Paused" to OtmColors.Disk
-        "unavailable" -> "Unavailable" to OtmColors.HealthProblem
-        "disabled" -> "Disabled" to mutedColor
-        else -> status.replaceFirstChar { it.uppercase() } to mutedColor
+        "healthy" -> "Healthy" to ink.healthOk
+        "degraded" -> "Degraded" to ink.healthWarning
+        "paused" -> "Paused" to ink.power
+        "unavailable" -> "Unavailable" to ink.healthProblem
+        "disabled" -> "Disabled" to ink.ink2
+        else -> status.replaceFirstChar { it.uppercase() } to ink.ink2
     }
 
-private fun thermalStateColor(state: String): Color = when (state.lowercase()) {
-    "nominal" -> OtmColors.HealthOk
-    "fair" -> OtmColors.Disk
-    "serious" -> OtmColors.HealthWarning
-    "critical" -> OtmColors.HealthProblem
-    else -> OtmColors.Cpu
+private fun thermalStateColor(state: String, ink: OtmInk): Color = when (state.lowercase()) {
+    "nominal" -> ink.healthOk
+    "fair" -> ink.healthWarning
+    "serious" -> ink.networkDown
+    "critical" -> ink.healthProblem
+    else -> ink.cpu
 }
 
 private fun formatSensorGroupName(group: String): String = when (group.lowercase()) {
@@ -645,17 +601,17 @@ private fun formatSensorGroupName(group: String): String = when (group.lowercase
         .replaceFirstChar { it.uppercase() }
 }
 
-private fun sensorGroupColor(group: String, fallback: Color): Color = when (group.lowercase()) {
-    "chip", "thermal", "thermals", "temperature" -> OtmColors.Power
-    "cpu" -> OtmColors.Cpu
-    "gpu" -> OtmColors.Gpu
-    "neuralengine", "neural_engine", "ane" -> OtmColors.Network
-    "memory", "dram" -> OtmColors.Memory
-    "storage", "disk" -> OtmColors.Disk
-    "battery" -> OtmColors.HealthOk
-    "power" -> OtmColors.Power
-    "fan", "fans" -> OtmColors.Network
-    else -> fallback
+private fun sensorGroupColor(group: String, ink: OtmInk): Color = when (group.lowercase()) {
+    "chip", "thermal", "thermals", "temperature" -> ink.thermal
+    "cpu" -> ink.cpu
+    "gpu" -> ink.gpu
+    "neuralengine", "neural_engine", "ane" -> ink.memoryWired
+    "memory", "dram" -> ink.memory
+    "storage", "disk" -> ink.diskRead
+    "battery" -> ink.healthOk
+    "power" -> ink.power
+    "fan", "fans" -> ink.slowerTier
+    else -> ink.ink2
 }
 
 private fun sensorScaleBounds(

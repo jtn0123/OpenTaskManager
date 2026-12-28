@@ -2,7 +2,7 @@ package com.jtn.opentaskmanager.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,16 +13,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -32,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,11 +35,16 @@ import com.jtn.opentaskmanager.ui.CompanionUiState
 import com.jtn.opentaskmanager.ui.components.ChartLegendItem
 import com.jtn.opentaskmanager.ui.components.ChartLegendRow
 import com.jtn.opentaskmanager.ui.components.CoreUsageBars
+import com.jtn.opentaskmanager.ui.components.GraphKeySquare
+import com.jtn.opentaskmanager.ui.components.InstrumentLevelBar
 import com.jtn.opentaskmanager.ui.components.LiveSparkline
 import com.jtn.opentaskmanager.ui.components.MemoryBreakdownBar
 import com.jtn.opentaskmanager.ui.components.OtmFormat
-import com.jtn.opentaskmanager.ui.theme.OtmCardDefaults
-import com.jtn.opentaskmanager.ui.theme.OtmColors
+import com.jtn.opentaskmanager.ui.theme.GlassCard
+import com.jtn.opentaskmanager.ui.theme.GlassRule
+import com.jtn.opentaskmanager.ui.theme.OtmInk
+import com.jtn.opentaskmanager.ui.theme.OtmTheme
+import com.jtn.opentaskmanager.ui.theme.RecessedPlateBox
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -56,10 +55,11 @@ fun PerformanceScreen(
     onSelectHistoryRange: (String) -> Unit,
     onTriggerBenchmark: (kind: String, action: String) -> Unit,
 ) {
+    val ink = OtmTheme.ink
     val overview = ui.overview
     if (overview == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(color = ink.lamp)
         }
         return
     }
@@ -69,126 +69,133 @@ fun PerformanceScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // CPU
         item {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
             val loadStr = overview.cpu.loadAverage
                 .takeIf { it.isNotEmpty() }
-                ?.joinToString(", ") { String.format(Locale.US, "%.2f", it) }
-            GraphSectionCard(
+                ?.joinToString(" ") { String.format(Locale.US, "%.2f", it) }
+            DeviceGlassCard(
                 title = "CPU",
-                headlineValue = OtmFormat.percent(overview.cpu.usage),
-                subtitle = buildString {
-                    append("${overview.cpu.physicalCores}P / ${overview.cpu.logicalCores}L cores")
-                    if (loadStr != null) append(" · Load $loadStr")
+                rightMeta = overview.chipName,
+                heroValue = OtmFormat.percent(overview.cpu.usage),
+                levelFraction = overview.cpu.usage.toFloat().coerceIn(0f, 1f),
+                levelCaption = buildString {
+                    append("busy · ${overview.cpu.logicalCores} CPUs")
+                    if (loadStr != null) append(" · load $loadStr")
                 },
-                color = OtmColors.Cpu,
+                color = ink.cpu,
                 values = overview.history.cpu,
                 fixedMax = 1.0,
                 topAxisLabel = "100%",
+                midAxisLabel = "50%",
                 bottomAxisLabel = "0%",
                 legendItems = listOf(
-                    ChartLegendItem("User", OtmFormat.percent(overview.cpu.user), OtmColors.Cpu),
-                    ChartLegendItem("System", OtmFormat.percent(overview.cpu.system), OtmColors.Power),
+                    ChartLegendItem("User", OtmFormat.percent(overview.cpu.user), ink.cpu),
+                    ChartLegendItem("System", OtmFormat.percent(overview.cpu.system), ink.memoryWired),
                 ),
             ) {
                 if (overview.cpu.coreUsage.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                    GlassRule()
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            "Per-Core Activity",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            "${overview.cpu.coreUsage.size} threads",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Per-core utilization",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ink.ink2,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                "${overview.cpu.physicalCores}P / ${overview.cpu.logicalCores}L",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = ink.ink2,
+                            )
+                        }
+                        CoreUsageBars(
+                            coreUsage = overview.cpu.coreUsage,
+                            color = ink.cpu,
+                            tiers = overview.cpu.tiers,
+                            height = 44.dp,
                         )
                     }
-                    CoreUsageBars(coreUsage = overview.cpu.coreUsage, color = OtmColors.Cpu)
                 }
             }
         }
 
+        // Memory
         item {
             val pressureColor = when (overview.memory.pressure.lowercase(Locale.US)) {
-                "critical" -> OtmColors.HealthProblem
-                "warn", "warning" -> OtmColors.HealthWarning
-                else -> OtmColors.HealthOk
+                "critical" -> ink.healthProblem
+                "warn", "warning" -> ink.healthWarning
+                else -> ink.healthOk
             }
-            GraphSectionCard(
+            DeviceGlassCard(
                 title = "Memory",
-                headlineValue = "${OtmFormat.bytes(overview.memory.usedBytes)} / ${OtmFormat.bytes(overview.memory.physicalBytes)}",
-                subtitle = buildString {
-                    append("${OtmFormat.percent(overview.memory.usedFraction)} used")
-                    if (overview.memory.swapUsedBytes > 0L) {
-                        append(" · Swap ${OtmFormat.bytes(overview.memory.swapUsedBytes)}")
-                    } else {
-                        append(" · Swap 0 B")
-                    }
-                },
-                color = OtmColors.Memory,
+                rightMeta = OtmFormat.humanStatus(overview.memory.pressure),
+                rightMetaColor = pressureColor,
+                heroValue = OtmFormat.bytes(overview.memory.usedBytes),
+                levelFraction = overview.memory.usedFraction.toFloat().coerceIn(0f, 1f),
+                levelCaption = "of ${OtmFormat.bytes(overview.memory.physicalBytes)} in use (${OtmFormat.percent(overview.memory.usedFraction)})",
+                color = ink.memory,
                 values = overview.history.memory,
                 fixedMax = 1.0,
                 topAxisLabel = "100%",
+                midAxisLabel = "50%",
                 bottomAxisLabel = "0%",
-                badge = {
-                    StatusPill(
-                        text = OtmFormat.humanStatus(overview.memory.pressure),
-                        color = pressureColor,
-                    )
-                },
             ) {
-                Spacer(Modifier.height(4.dp))
-                MemoryBreakdownBar(
-                    appBytes = overview.memory.appBytes,
-                    wiredBytes = overview.memory.wiredBytes,
-                    compressedBytes = overview.memory.compressedBytes,
-                    cachedBytes = overview.memory.cachedBytes,
-                    freeBytes = overview.memory.freeBytes,
-                    physicalBytes = overview.memory.physicalBytes,
-                )
+                GlassRule()
+                Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    MemoryBreakdownBar(
+                        appBytes = overview.memory.appBytes,
+                        wiredBytes = overview.memory.wiredBytes,
+                        compressedBytes = overview.memory.compressedBytes,
+                        cachedBytes = overview.memory.cachedBytes,
+                        freeBytes = overview.memory.freeBytes,
+                        physicalBytes = overview.memory.physicalBytes,
+                        showCached = true,
+                        swapUsedBytes = overview.memory.swapUsedBytes,
+                    )
+                }
             }
         }
 
+        // GPU
         overview.gpus.firstOrNull()?.let { gpu ->
             item {
-                GraphSectionCard(
+                val gpuMeta = listOfNotNull(
+                    gpu.coreCount?.let { "$it cores" },
+                    gpu.frequencyMHz?.let { "${it.toInt()} MHz" },
+                ).joinToString(" · ")
+                DeviceGlassCard(
                     title = "GPU",
-                    headlineValue = gpu.utilization?.let { OtmFormat.percent(it) } ?: "—",
-                    subtitle = listOfNotNull(
-                        gpu.name,
-                        gpu.coreCount?.let { "$it cores" },
-                        gpu.frequencyMHz?.let { "${it.toInt()} MHz" },
-                        gpu.memoryInUseBytes?.let { "VRAM ${OtmFormat.bytes(it)}" },
-                    ).joinToString(" · "),
-                    color = OtmColors.Gpu,
+                    rightMeta = gpu.name,
+                    heroValue = gpu.utilization?.let { OtmFormat.percent(it) } ?: "—",
+                    levelFraction = gpu.utilization?.toFloat()?.coerceIn(0f, 1f),
+                    levelCaption = listOfNotNull(
+                        gpuMeta.takeIf { it.isNotBlank() },
+                        gpu.memoryInUseBytes?.let { "Memory ${OtmFormat.bytes(it)}" },
+                    ).joinToString(" · ").ifBlank { "GPU utilization" },
+                    color = ink.gpu,
                     values = overview.history.gpu,
                     fixedMax = 1.0,
                     topAxisLabel = "100%",
+                    midAxisLabel = "50%",
                     bottomAxisLabel = "0%",
-                    legendItems = listOf(
-                        ChartLegendItem(
-                            label = "Utilization",
-                            value = gpu.utilization?.let { OtmFormat.percent(it) } ?: "—",
-                            color = OtmColors.Gpu,
-                        ),
-                    ),
                 )
             }
         }
 
+        // Disk I/O
         item {
             val read = overview.disks.sumOf { it.readBytesPerSec }
             val write = overview.disks.sumOf { it.writeBytesPerSec }
@@ -196,24 +203,28 @@ fun PerformanceScreen(
                 overview.history.diskRead.filter { it.isFinite() }.maxOrNull() ?: 0.0,
                 overview.history.diskWrite.filter { it.isFinite() }.maxOrNull() ?: 0.0,
             ).takeIf { it > 0.0 }
-            GraphSectionCard(
+            val active = overview.disks.maxOfOrNull { it.activeFraction }?.toFloat()?.coerceIn(0f, 1f)
+            DeviceGlassCard(
                 title = "Disk I/O",
-                headlineValue = OtmFormat.rate(read + write),
-                subtitle = overview.disks.firstOrNull()?.name ?: "Internal storage",
-                color = OtmColors.Disk,
+                rightMeta = overview.disks.firstOrNull()?.name ?: "Storage",
+                heroValue = OtmFormat.rate(read + write),
+                levelFraction = active,
+                levelCaption = if (diskPeak != null) "read and write · recent peak ${OtmFormat.rate(diskPeak)}" else "read and write throughput",
+                color = ink.diskRead,
                 values = overview.history.diskRead,
                 secondaryValues = overview.history.diskWrite,
-                secondaryColor = OtmColors.Power,
+                secondaryColor = ink.diskWrite,
                 fixedMax = null,
                 topAxisLabel = diskPeak?.let { OtmFormat.rate(it) },
                 bottomAxisLabel = "0 B/s",
                 legendItems = listOf(
-                    ChartLegendItem("Read", OtmFormat.rate(read), OtmColors.Disk),
-                    ChartLegendItem("Write", OtmFormat.rate(write), OtmColors.Power),
+                    ChartLegendItem("Read", OtmFormat.rate(read), ink.diskRead),
+                    ChartLegendItem("Write (dashed)", OtmFormat.rate(write), ink.diskWrite),
                 ),
             )
         }
 
+        // Network
         item {
             val rx = overview.network.sumOf { it.receivedBytesPerSec }
             val tx = overview.network.sumOf { it.sentBytesPerSec }
@@ -221,35 +232,40 @@ fun PerformanceScreen(
                 overview.history.networkIn.filter { it.isFinite() }.maxOrNull() ?: 0.0,
                 overview.history.networkOut.filter { it.isFinite() }.maxOrNull() ?: 0.0,
             ).takeIf { it > 0.0 }
-            GraphSectionCard(
-                title = "Network",
-                headlineValue = OtmFormat.rate(rx + tx),
-                subtitle = overview.network.firstOrNull { it.isPrimary }?.let { "${it.displayName} (${it.name})" }
-                    ?: overview.network.firstOrNull()?.displayName ?: "Network",
-                color = OtmColors.Network,
+            val primaryNet = overview.network.firstOrNull { it.isPrimary } ?: overview.network.firstOrNull()
+            val levelFrac = if (netPeak != null && netPeak > 0.0) {
+                ((rx + tx) / (netPeak * 1.1)).toFloat().coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            DeviceGlassCard(
+                title = primaryNet?.displayName ?: "Network",
+                rightMeta = primaryNet?.name ?: "",
+                heroValue = OtmFormat.rate(rx + tx),
+                levelFraction = levelFrac,
+                levelCaption = if (netPeak != null) "down and up, against a recent peak of ${OtmFormat.rate(netPeak)}" else "down and up throughput",
+                color = ink.networkDown,
                 values = overview.history.networkIn,
                 secondaryValues = overview.history.networkOut,
-                secondaryColor = OtmColors.Memory,
+                secondaryColor = ink.networkUp,
                 fixedMax = null,
                 topAxisLabel = netPeak?.let { OtmFormat.rate(it) },
                 bottomAxisLabel = "0 B/s",
                 legendItems = listOf(
-                    ChartLegendItem("In", OtmFormat.rate(rx), OtmColors.Network),
-                    ChartLegendItem("Out", OtmFormat.rate(tx), OtmColors.Memory),
+                    ChartLegendItem("Receive", OtmFormat.rate(rx), ink.networkDown),
+                    ChartLegendItem("Send (dashed)", OtmFormat.rate(tx), ink.networkUp),
                 ),
             )
         }
 
+        // Power
         item {
             val thermalColor = when (overview.power.thermalState.lowercase(Locale.US)) {
-                "critical", "serious" -> OtmColors.HealthProblem
-                "fair" -> OtmColors.HealthWarning
-                else -> OtmColors.HealthOk
+                "critical", "serious" -> ink.healthProblem
+                "fair" -> ink.healthWarning
+                else -> ink.healthOk
             }
-            val powerPeak = overview.history.power
-                .filter { it.isFinite() }
-                .maxOrNull()
-                ?.takeIf { it > 0.0 }
+            val powerPeak = overview.history.power.filter { it.isFinite() }.maxOrNull()?.takeIf { it > 0.0 }
                 ?: overview.power.peakWatts?.takeIf { it.isFinite() && it > 0.0 }
             val rails = listOfNotNull(
                 overview.power.cpuWatts?.let { "CPU ${OtmFormat.watts(it)}" },
@@ -257,38 +273,39 @@ fun PerformanceScreen(
                 overview.power.aneWatts?.let { "ANE ${OtmFormat.watts(it)}" },
                 overview.power.dramWatts?.let { "DRAM ${OtmFormat.watts(it)}" },
             )
-            GraphSectionCard(
+            val powerFrac = if (overview.power.systemWatts != null && powerPeak != null && powerPeak > 0.0) {
+                (overview.power.systemWatts / maxOf(powerPeak, 40.0)).toFloat().coerceIn(0f, 1f)
+            } else {
+                null
+            }
+            DeviceGlassCard(
                 title = "Power",
-                headlineValue = OtmFormat.watts(overview.power.systemWatts),
-                subtitle = if (rails.isNotEmpty()) rails.joinToString(" · ") else "System package power",
-                color = OtmColors.Power,
+                rightMeta = "Thermal ${OtmFormat.humanStatus(overview.power.thermalState)}",
+                rightMetaColor = thermalColor,
+                heroValue = OtmFormat.watts(overview.power.systemWatts),
+                levelFraction = powerFrac,
+                levelCaption = if (rails.isNotEmpty()) rails.joinToString(" · ") else "System package power",
+                color = ink.power,
                 values = overview.history.power,
                 fixedMax = null,
                 topAxisLabel = powerPeak?.let { OtmFormat.watts(it) },
                 bottomAxisLabel = "0 W",
-                badge = {
-                    StatusPill(
-                        text = OtmFormat.humanStatus(overview.power.thermalState),
-                        color = thermalColor,
-                    )
-                },
                 legendItems = buildList {
-                    add(ChartLegendItem("System", OtmFormat.watts(overview.power.systemWatts), OtmColors.Power))
+                    add(ChartLegendItem("System", OtmFormat.watts(overview.power.systemWatts), ink.power))
                     if (powerPeak != null) {
-                        add(ChartLegendItem("Peak", OtmFormat.watts(powerPeak), OtmColors.Disk))
+                        add(ChartLegendItem("Peak", OtmFormat.watts(powerPeak), ink.ink2))
                     }
                 },
             )
         }
 
+        // Flight Recorder History
         item {
-            Card(
-                colors = OtmCardDefaults.colors(),
-                shape = OtmCardDefaults.Shape,
-                border = OtmCardDefaults.border(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -298,59 +315,58 @@ fun PerformanceScreen(
                             "Flight Recorder History",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
+                            color = ink.ink,
                         )
                         Text(
                             ui.historyRange.uppercase(Locale.US),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = OtmColors.Cpu,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = ink.cpu,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+                    // Recessed range selector (matching macOS Benchmarks recessed tabs)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         listOf("1h", "6h", "24h", "7d").forEach { range ->
-                            FilterChip(
-                                selected = ui.historyRange == range,
+                            val selected = ui.historyRange == range
+                            RangeTab(
+                                label = range,
+                                selected = selected,
+                                accent = ink.cpu,
                                 onClick = { onSelectHistoryRange(range) },
-                                label = {
-                                    Text(
-                                        range,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontFamily = FontFamily.Monospace,
-                                            fontFeatureSettings = "tnum",
-                                        ),
-                                    )
-                                },
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
+
                     val history = ui.flightHistory
                     if (history == null) {
                         Text(
                             "Loading flight recorder history…",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = ink.ink2,
                         )
                     } else if (!history.available) {
                         Text(
                             history.recorderFailure ?: "Flight recorder is unavailable on this Mac.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                            color = ink.healthProblem,
                         )
                     } else {
                         history.recorderFailure?.let { err ->
                             Text(
                                 "Recorder warning: $err",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = OtmColors.HealthWarning,
+                                color = ink.healthWarning,
                             )
                         }
                         Text(
                             "Recorded ${OtmFormat.uptime(history.recordedSeconds)} · ${history.points.size} buckets (${history.bucketSeconds.toInt()}s)",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = ink.ink2,
                         )
                         val cpuPts = history.points.mapNotNull { it.cpu }
                         val memPts = history.points.mapNotNull { it.memory }
@@ -358,39 +374,30 @@ fun PerformanceScreen(
                             val pairedMem = memPts.takeIf { it.size == cpuPts.size }
                             ChartLegendRow(
                                 items = buildList {
-                                    add(
-                                        ChartLegendItem(
-                                            label = "CPU",
-                                            value = OtmFormat.percent(cpuPts.last()),
-                                            color = OtmColors.Cpu,
-                                        ),
-                                    )
+                                    add(ChartLegendItem("CPU", OtmFormat.percent(cpuPts.last()), ink.cpu))
                                     if (pairedMem != null && pairedMem.isNotEmpty()) {
-                                        add(
-                                            ChartLegendItem(
-                                                label = "Memory",
-                                                value = OtmFormat.percent(pairedMem.last()),
-                                                color = OtmColors.Memory,
-                                            ),
-                                        )
+                                        add(ChartLegendItem("Memory", OtmFormat.percent(pairedMem.last()), ink.memory))
                                     }
                                 },
                             )
                             LiveSparkline(
                                 values = cpuPts,
-                                color = OtmColors.Cpu,
+                                color = ink.cpu,
                                 secondaryValues = pairedMem,
-                                secondaryColor = OtmColors.Memory,
+                                secondaryColor = ink.memory,
+                                secondaryDashed = false,
                                 fixedMax = 1.0,
                                 topAxisLabel = "100%",
+                                midAxisLabel = "50%",
                                 bottomAxisLabel = "0%",
+                                trailingAxis = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(94.dp),
+                                    .height(92.dp),
                             )
                         }
                         if (history.events.isNotEmpty()) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            GlassRule()
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -400,20 +407,20 @@ fun PerformanceScreen(
                                     "Recent Mac Events",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
+                                    color = ink.ink,
                                 )
                                 Text(
                                     "${history.events.size} logged",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = ink.ink2,
                                 )
                             }
                             val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-                            val recentEvents = history.events.take(8)
                             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                recentEvents.forEach { ev ->
+                                history.events.take(8).forEach { ev ->
                                     val time = timeFmt.format(Date(ev.timestampMs))
                                     val kindLabel = OtmFormat.humanEventKind(ev.kind)
-                                    val badgeColor = eventKindColor(ev.kind)
+                                    val badgeColor = eventKindColor(ev.kind, ink)
                                     val bodyText = listOf(ev.name, ev.detail)
                                         .filter { it.isNotBlank() }
                                         .joinToString(" · ")
@@ -425,7 +432,6 @@ fun PerformanceScreen(
                                                 else -> ""
                                             }
                                         }
-
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -433,18 +439,21 @@ fun PerformanceScreen(
                                     ) {
                                         Text(
                                             text = time,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontFamily = FontFamily.Monospace,
-                                                fontFeatureSettings = "tnum",
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            color = ink.ink2,
                                         )
-                                        StatusPill(text = kindLabel, color = badgeColor)
+                                        GraphKeySquare(color = badgeColor, size = 7.dp)
+                                        Text(
+                                            text = kindLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = badgeColor,
+                                        )
                                         if (bodyText.isNotBlank()) {
                                             Text(
                                                 text = bodyText,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurface,
+                                                color = ink.ink,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f),
@@ -459,43 +468,41 @@ fun PerformanceScreen(
             }
         }
 
+        // Benchmarks & Speed Tests
         item {
-            Card(
-                colors = OtmCardDefaults.colors(),
-                shape = OtmCardDefaults.Shape,
-                border = OtmCardDefaults.border(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     Text(
                         "Benchmarks & Speed Tests",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
+                        color = ink.ink,
                     )
                     if (!controlsAllowed) {
                         Text(
                             "Enable \"Allow remote actions\" in OpenTaskManager Settings on your Mac to start benchmarks remotely.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = ink.ink2,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(ink.insetTile)
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                         )
                     }
 
                     val active = benchmarks?.activeTasks ?: overview.activeTasks
                     val items = listOf(
-                        BenchmarkRowSpec("cpu", "CPU Benchmark", OtmColors.Cpu, active.cpuBenchmarkRunning),
-                        BenchmarkRowSpec("gpu", "GPU Benchmark", OtmColors.Gpu, active.gpuBenchmarkRunning),
-                        BenchmarkRowSpec("disk", "Disk Speed Test", OtmColors.Disk, active.diskSpeedRunning),
-                        BenchmarkRowSpec("network", "Internet Quality", OtmColors.Network, active.networkQualityRunning),
+                        BenchmarkRowSpec("cpu", "CPU Benchmark", ink.cpu, active.cpuBenchmarkRunning),
+                        BenchmarkRowSpec("gpu", "GPU Benchmark", ink.gpu, active.gpuBenchmarkRunning),
+                        BenchmarkRowSpec("disk", "Disk Speed Test", ink.diskRead, active.diskSpeedRunning),
+                        BenchmarkRowSpec("network", "Internet Quality", ink.networkDown, active.networkQualityRunning),
                     )
                     items.forEachIndexed { idx, spec ->
-                        if (idx > 0) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                        }
+                        if (idx > 0) GlassRule()
                         val latest = benchmarks?.results?.firstOrNull { it.kind == spec.kind }
                         val failure = benchmarks?.failures?.get(spec.kind)
                         Row(
@@ -515,16 +522,12 @@ fun PerformanceScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(spec.accent),
-                                    )
+                                    GraphKeySquare(color = spec.accent, size = 8.dp)
                                     Text(
                                         spec.label,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
+                                        color = ink.ink,
                                     )
                                 }
                                 Text(
@@ -534,46 +537,44 @@ fun PerformanceScreen(
                                         latest != null -> latest.detail
                                         else -> "No saved run yet"
                                     },
-                                    style = if (latest != null && !spec.running && failure == null) {
-                                        MaterialTheme.typography.bodySmall.copy(
-                                            fontFamily = FontFamily.Monospace,
-                                            fontFeatureSettings = "tnum",
-                                        )
-                                    } else {
-                                        MaterialTheme.typography.bodySmall
-                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                     color = when {
-                                        failure != null -> MaterialTheme.colorScheme.error
+                                        failure != null -> ink.healthProblem
                                         spec.running -> spec.accent
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        else -> ink.ink2
                                     },
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(start = 14.dp),
+                                    modifier = Modifier.padding(start = 15.dp),
                                 )
                             }
                             if (spec.running) {
                                 OutlinedButton(
                                     onClick = { onTriggerBenchmark(spec.kind, "cancel") },
                                     enabled = controlsAllowed,
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     border = BorderStroke(
                                         1.dp,
-                                        OtmColors.HealthProblem.copy(alpha = if (controlsAllowed) 0.65f else 0.25f),
+                                        ink.healthProblem.copy(alpha = if (controlsAllowed) 0.7f else 0.25f),
                                     ),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = OtmColors.HealthProblem),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ink.healthProblem),
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                                    modifier = Modifier.height(34.dp),
+                                    modifier = Modifier.height(32.dp),
                                 ) {
                                     Text("Stop", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                                 }
                             } else {
-                                Button(
+                                OutlinedButton(
                                     onClick = { onTriggerBenchmark(spec.kind, "start") },
                                     enabled = controlsAllowed,
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, ink.rule),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = ink.insetTile,
+                                        contentColor = ink.ink,
+                                    ),
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                                    modifier = Modifier.height(34.dp),
+                                    modifier = Modifier.height(32.dp),
                                 ) {
                                     Text("Run", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                                 }
@@ -584,7 +585,180 @@ fun PerformanceScreen(
             }
         }
 
-        item { Spacer(Modifier.height(12.dp)) }
+        item { Spacer(Modifier.height(10.dp)) }
+    }
+}
+
+/**
+ * Device section card modelled directly after macOS PerformanceHero + DeviceCard:
+ * device title, bold smooth resource figure beside an easing InstrumentLevelBar,
+ * hairline-ruled smooth graph directly on glass, and crisp square-key legend.
+ */
+@Composable
+private fun DeviceGlassCard(
+    title: String,
+    rightMeta: String,
+    heroValue: String,
+    levelFraction: Float?,
+    levelCaption: String,
+    color: Color,
+    values: List<Double>,
+    fixedMax: Double?,
+    rightMetaColor: Color? = null,
+    secondaryValues: List<Double>? = null,
+    secondaryColor: Color? = null,
+    topAxisLabel: String? = null,
+    midAxisLabel: String? = null,
+    bottomAxisLabel: String? = null,
+    legendItems: List<ChartLegendItem> = emptyList(),
+    extra: (@Composable () -> Unit)? = null,
+) {
+    val ink = OtmTheme.ink
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = ink.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (rightMeta.isNotBlank()) {
+                    Text(
+                        text = rightMeta,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (rightMetaColor != null) FontWeight.SemiBold else FontWeight.Normal,
+                        color = rightMetaColor ?: ink.ink2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    text = heroValue,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 28.sp,
+                        lineHeight = 30.sp,
+                        fontFeatureSettings = "tnum",
+                        letterSpacing = (-0.5).sp,
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = color,
+                    maxLines = 1,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Text(
+                        text = levelCaption,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = ink.ink2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    InstrumentLevelBar(
+                        fraction = levelFraction,
+                        color = color,
+                        height = 7.dp,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(2.dp))
+            LiveSparkline(
+                values = values,
+                color = color,
+                fixedMax = fixedMax,
+                secondaryValues = secondaryValues,
+                secondaryColor = secondaryColor,
+                secondaryDashed = true,
+                topAxisLabel = topAxisLabel,
+                midAxisLabel = midAxisLabel,
+                bottomAxisLabel = bottomAxisLabel,
+                trailingAxis = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(92.dp),
+            )
+
+            if (legendItems.isNotEmpty()) {
+                ChartLegendRow(items = legendItems)
+            }
+        }
+        extra?.invoke()
+    }
+}
+
+@Composable
+private fun RangeTab(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ink = OtmTheme.ink
+    if (selected) {
+        RecessedPlateBox(
+            radius = 7.dp,
+            onClick = onClick,
+            modifier = modifier,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(1.5.dp))
+                        .background(accent),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.SemiBold,
+                    color = ink.ink,
+                )
+            }
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(7.dp))
+                .background(ink.insetTile)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = ink.ink2,
+            )
+        }
     }
 }
 
@@ -595,124 +769,12 @@ private data class BenchmarkRowSpec(
     val running: Boolean,
 )
 
-private fun eventKindColor(kind: String): Color = when (kind.trim()) {
-    "spike" -> OtmColors.HealthProblem
-    "processBusy" -> OtmColors.HealthWarning
-    "appLaunched", "processStarted", "wake" -> OtmColors.Gpu
-    "appQuit", "processExited", "endedByApp" -> OtmColors.Power
-    "networkChanged" -> OtmColors.Network
-    "sleep" -> OtmColors.Memory
-    else -> OtmColors.Cpu
-}
-
-@Composable
-private fun StatusPill(
-    text: String,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(6.dp)
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-        ),
-        color = color,
-        maxLines = 1,
-        modifier = modifier
-            .clip(shape)
-            .background(color.copy(alpha = 0.15f))
-            .border(0.75.dp, color.copy(alpha = 0.35f), shape)
-            .padding(horizontal = 7.dp, vertical = 2.dp),
-    )
-}
-
-@Composable
-private fun GraphSectionCard(
-    title: String,
-    headlineValue: String,
-    subtitle: String,
-    color: Color,
-    values: List<Double>,
-    fixedMax: Double?,
-    topAxisLabel: String? = null,
-    bottomAxisLabel: String? = null,
-    secondaryValues: List<Double>? = null,
-    secondaryColor: Color? = null,
-    legendItems: List<ChartLegendItem> = emptyList(),
-    badge: (@Composable () -> Unit)? = null,
-    extra: (@Composable () -> Unit)? = null,
-) {
-    Card(
-        colors = OtmCardDefaults.colors(),
-        shape = OtmCardDefaults.Shape,
-        border = OtmCardDefaults.border(),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(color),
-                    )
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = color,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    badge?.invoke()
-                }
-                Text(
-                    headlineValue,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (legendItems.isNotEmpty()) {
-                ChartLegendRow(items = legendItems)
-            }
-            LiveSparkline(
-                values = values,
-                color = color,
-                fixedMax = fixedMax,
-                secondaryValues = secondaryValues,
-                secondaryColor = secondaryColor,
-                topAxisLabel = topAxisLabel,
-                bottomAxisLabel = bottomAxisLabel,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(92.dp),
-            )
-            extra?.invoke()
-        }
-    }
+private fun eventKindColor(kind: String, ink: OtmInk): Color = when (kind.trim()) {
+    "spike" -> ink.healthProblem
+    "processBusy" -> ink.healthWarning
+    "appLaunched", "processStarted", "wake" -> ink.diskRead
+    "appQuit", "processExited", "endedByApp" -> ink.power
+    "networkChanged" -> ink.networkDown
+    "sleep" -> ink.memory
+    else -> ink.cpu
 }

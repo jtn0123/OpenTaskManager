@@ -1,5 +1,6 @@
 package com.jtn.opentaskmanager
 
+import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -12,16 +13,22 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.ShowChart
@@ -29,34 +36,35 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jtn.opentaskmanager.ui.CompanionTab
 import com.jtn.opentaskmanager.ui.CompanionUiState
 import com.jtn.opentaskmanager.ui.CompanionViewModel
+import com.jtn.opentaskmanager.ui.components.OtmFormat
 import com.jtn.opentaskmanager.ui.screens.OverviewScreen
 import com.jtn.opentaskmanager.ui.screens.PairingScreen
 import com.jtn.opentaskmanager.ui.screens.PerformanceScreen
@@ -64,7 +72,9 @@ import com.jtn.opentaskmanager.ui.screens.ProcessesScreen
 import com.jtn.opentaskmanager.ui.screens.SensorsSystemScreen
 import com.jtn.opentaskmanager.ui.screens.SettingsScreen
 import com.jtn.opentaskmanager.ui.theme.OpenTaskManagerTheme
-import com.jtn.opentaskmanager.ui.theme.OtmColors
+import com.jtn.opentaskmanager.ui.theme.OtmTheme
+import com.jtn.opentaskmanager.ui.theme.PlateCut
+import com.jtn.opentaskmanager.ui.theme.RecessedPlateBox
 
 class MainActivity : ComponentActivity() {
     private val viewModel: CompanionViewModel by viewModels()
@@ -77,6 +87,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val theme by viewModel.theme.collectAsStateWithLifecycle()
             OpenTaskManagerTheme(mode = theme) {
+                SyncSystemBarIcons()
                 CompanionRoot(viewModel = viewModel)
             }
         }
@@ -104,6 +115,20 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@Composable
+private fun SyncSystemBarIcons() {
+    val view = LocalView.current
+    val dark = OtmTheme.ink.isDark
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !dark
+            controller.isAppearanceLightNavigationBars = !dark
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CompanionRoot(viewModel: CompanionViewModel) {
@@ -114,6 +139,7 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val ink = OtmTheme.ink
 
     LaunchedEffect(ui.actionBanner) {
         val message = ui.actionBanner
@@ -125,7 +151,7 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
 
     if (!connection.isPaired) {
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = ink.plate,
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
@@ -143,81 +169,69 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = ink.plate,
         topBar = {
-            Column {
+            Column(modifier = Modifier.background(ink.plate)) {
+                val overview = ui.overview
+                val showMacHeader = ui.activeTab == CompanionTab.OVERVIEW && overview != null
                 TopAppBar(
                     title = {
-                        Text(
-                            text = ui.activeTab.label,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (showMacHeader) {
+                            Column {
+                                Text(
+                                    text = overview.hostName.ifBlank { overview.modelName.ifBlank { "Mac" } },
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ink.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val facts = listOfNotNull(
+                                    overview.chipName.takeIf { it.isNotBlank() },
+                                    overview.uptimeSeconds.takeIf { it > 0.0 }?.let { "up ${OtmFormat.uptime(it)}" },
+                                ).joinToString(" · ")
+                                if (facts.isNotBlank()) {
+                                    Text(
+                                        text = facts,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = ink.ink2,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = ui.activeTab.label,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = ink.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     },
                     actions = {
-                        LiveStatusPill(
+                        LiveStatusBadge(
                             ui = ui,
                             onClick = viewModel::refreshNow,
                             modifier = Modifier.padding(end = 14.dp),
                         )
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = ink.plate,
+                        scrolledContainerColor = ink.plate2,
                     ),
                 )
-                HorizontalDivider(
-                    thickness = 1.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                )
+                PlateCut()
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            Column {
-                HorizontalDivider(
-                    thickness = 1.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                )
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 0.dp,
-                ) {
-                    val tabs = listOf(
-                        CompanionTab.OVERVIEW to Icons.Default.Dashboard,
-                        CompanionTab.PERFORMANCE to Icons.AutoMirrored.Filled.ShowChart,
-                        CompanionTab.PROCESSES to Icons.AutoMirrored.Filled.List,
-                        CompanionTab.SENSORS to Icons.Default.Sensors,
-                        CompanionTab.SETTINGS to Icons.Default.Settings,
-                    )
-                    val navItemColors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    tabs.forEach { (tab, icon) ->
-                        NavigationBarItem(
-                            selected = ui.activeTab == tab,
-                            onClick = { viewModel.selectTab(tab) },
-                            icon = { Icon(icon, contentDescription = tab.label) },
-                            label = {
-                                Text(
-                                    text = tab.label,
-                                    fontWeight = if (ui.activeTab == tab) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            colors = navItemColors,
-                        )
-                    }
-                }
-            }
+            InstrumentBottomBar(
+                activeTab = ui.activeTab,
+                onSelect = viewModel::selectTab,
+            )
         },
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
@@ -227,6 +241,7 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
                     onRefresh = viewModel::refreshNow,
                     onTogglePause = viewModel::setMacPaused,
                     onOpenProcesses = { viewModel.selectTab(CompanionTab.PROCESSES) },
+                    onOpenPerformance = { viewModel.selectTab(CompanionTab.PERFORMANCE) },
                 )
                 CompanionTab.PERFORMANCE -> PerformanceScreen(
                     ui = ui,
@@ -260,21 +275,25 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
     }
 }
 
+/**
+ * Recessed live-metrics badge with a vertical lamp matching macOS LiveBadge.
+ */
 @Composable
-private fun LiveStatusPill(
+private fun LiveStatusBadge(
     ui: CompanionUiState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val ink = OtmTheme.ink
     val isOffline = ui.connectionError != null
     val isPaused = !isOffline && ui.overview?.isPaused == true
     val isConnecting = !isOffline && !isPaused && ui.overview == null
 
-    val tint = when {
-        isOffline -> OtmColors.HealthProblem
-        isPaused -> OtmColors.HealthWarning
-        isConnecting -> MaterialTheme.colorScheme.primary
-        else -> OtmColors.HealthOk
+    val lampColor = when {
+        isOffline -> ink.healthProblem
+        isPaused -> ink.healthWarning
+        isConnecting -> ink.cpu
+        else -> ink.lamp
     }
     val primaryLabel = when {
         isOffline -> "Offline"
@@ -284,8 +303,8 @@ private fun LiveStatusPill(
     }
     val suffix = if (!isOffline && !isPaused && !isConnecting) "· 2s" else null
 
-    val dotAlpha = if (!isOffline && !isPaused) {
-        val transition = rememberInfiniteTransition(label = "liveDotPulse")
+    val lampAlpha = if (!isOffline && !isPaused) {
+        val transition = rememberInfiniteTransition(label = "liveLampPulse")
         val animated by transition.animateFloat(
             initialValue = 1.0f,
             targetValue = 0.45f,
@@ -293,44 +312,136 @@ private fun LiveStatusPill(
                 animation = tween(durationMillis = 1200, easing = LinearEasing),
                 repeatMode = RepeatMode.Reverse,
             ),
-            label = "dotAlpha",
+            label = "lampAlpha",
         )
         animated
     } else {
         1.0f
     }
 
-    Surface(
+    RecessedPlateBox(
+        radius = 8.dp,
         onClick = onClick,
-        shape = CircleShape,
-        color = tint.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, tint.copy(alpha = 0.32f)),
         modifier = modifier,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
-                    .alpha(dotAlpha)
-                    .clip(CircleShape)
-                    .background(tint),
+                    .width(3.dp)
+                    .height(11.dp)
+                    .alpha(lampAlpha)
+                    .clip(RoundedCornerShape(1.5.dp))
+                    .background(lampColor),
             )
             Text(
                 text = primaryLabel,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = if (isOffline || isPaused) tint else MaterialTheme.colorScheme.onSurface,
+                color = if (isOffline || isPaused) lampColor else ink.ink,
             )
             if (suffix != null) {
                 Text(
                     text = suffix,
                     style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = ink.ink2,
                 )
+            }
+        }
+    }
+}
+
+private data class NavTabSpec(
+    val tab: CompanionTab,
+    val label: String,
+    val icon: ImageVector,
+)
+
+/**
+ * Machined plate navigation bar with a glowing horizontal top lamp above the
+ * active tab — matching the macOS sidebar lamp and instrument mockup.
+ */
+@Composable
+private fun InstrumentBottomBar(
+    activeTab: CompanionTab,
+    onSelect: (CompanionTab) -> Unit,
+) {
+    val ink = OtmTheme.ink
+    val tabs = remember {
+        listOf(
+            NavTabSpec(CompanionTab.OVERVIEW, "Overview", Icons.Default.Dashboard),
+            NavTabSpec(CompanionTab.PERFORMANCE, "Perf", Icons.AutoMirrored.Filled.ShowChart),
+            NavTabSpec(CompanionTab.PROCESSES, "Processes", Icons.AutoMirrored.Filled.List),
+            NavTabSpec(CompanionTab.SENSORS, "Sensors", Icons.Default.Sensors),
+            NavTabSpec(CompanionTab.SETTINGS, "Settings", Icons.Default.Settings),
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ink.plate2)
+            .navigationBarsPadding(),
+    ) {
+        PlateCut()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { spec ->
+                val selected = activeTab == spec.tab
+                val interaction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .then(if (selected) Modifier.background(ink.selection) else Modifier)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            onClick = { onSelect(spec.tab) },
+                        )
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(22.dp)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(1.5.dp))
+                                .background(if (selected) ink.lamp else ink.plate2.copy(alpha = 0f)),
+                        )
+                        Spacer(Modifier.height(1.dp))
+                        Icon(
+                            imageVector = spec.icon,
+                            contentDescription = null,
+                            tint = if (selected) ink.ink else ink.ink2,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = spec.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
+                            ),
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) ink.ink else ink.ink2,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }

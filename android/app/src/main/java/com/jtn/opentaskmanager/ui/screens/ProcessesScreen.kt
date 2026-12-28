@@ -1,6 +1,9 @@
 package com.jtn.opentaskmanager.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,10 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -31,18 +34,13 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,11 +52,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,7 +67,12 @@ import androidx.compose.ui.unit.sp
 import com.jtn.opentaskmanager.data.CompanionProcess
 import com.jtn.opentaskmanager.ui.CompanionUiState
 import com.jtn.opentaskmanager.ui.components.OtmFormat
-import com.jtn.opentaskmanager.ui.theme.OtmColors
+import com.jtn.opentaskmanager.ui.theme.GlassCard
+import com.jtn.opentaskmanager.ui.theme.GlassRule
+import com.jtn.opentaskmanager.ui.theme.OtmInk
+import com.jtn.opentaskmanager.ui.theme.OtmTheme
+import com.jtn.opentaskmanager.ui.theme.PlateCut
+import com.jtn.opentaskmanager.ui.theme.RecessedPlateBox
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,6 +83,7 @@ fun ProcessesScreen(
     onSampleProcess: (pid: Int, startTimeMs: Long?) -> Unit,
     onDismissSample: () -> Unit,
 ) {
+    val ink = OtmTheme.ink
     val list = ui.processes
     var selectedProcess by remember { mutableStateOf<CompanionProcess?>(null) }
     var confirmForceQuit by remember { mutableStateOf<CompanionProcess?>(null) }
@@ -85,45 +91,87 @@ fun ProcessesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Spacer(Modifier.height(4.dp))
-        OutlinedTextField(
-            value = ui.processSearch,
-            onValueChange = { onFilterChange(null, it, null) },
-            placeholder = { Text("Search process, PID, or user…") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
+        Spacer(Modifier.height(2.dp))
+
+        // Recessed search field on the plate
+        RecessedPlateBox(radius = 10.dp, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = ink.ink2,
+                    modifier = Modifier.size(18.dp),
+                )
+                Box(modifier = Modifier.weight(1f)) {
+                    if (ui.processSearch.isEmpty()) {
+                        Text(
+                            text = "Search process, PID, or user…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = ink.ink2,
+                        )
+                    }
+                    BasicTextField(
+                        value = ui.processSearch,
+                        onValueChange = { onFilterChange(null, it, null) },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = ink.ink),
+                        cursorBrush = SolidColor(ink.lamp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 if (ui.processSearch.isNotEmpty()) {
-                    IconButton(onClick = { onFilterChange(null, "", null) }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear search")
+                    IconButton(
+                        onClick = { onFilterChange(null, "", null) },
+                        modifier = Modifier.size(22.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Clear search",
+                            tint = ink.ink2,
+                            modifier = Modifier.size(16.dp),
+                        )
                     }
                 }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth(),
-        )
+            }
+        }
 
+        // Recessed sort tabs with resource-coloured lamp bars (matching macOS Benchmarks & Sidebar)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            listOf("cpu" to "CPU", "memory" to "Memory", "disk" to "Disk", "power" to "Power", "name" to "Name")
-                .forEach { (key, label) ->
-                    FilterChip(
-                        selected = ui.processSort == key,
-                        onClick = { onFilterChange(key, null, null) },
-                        label = { Text(label) },
-                    )
-                }
+            val sorts = listOf(
+                Triple("cpu", "CPU", ink.cpu),
+                Triple("memory", "Memory", ink.memory),
+                Triple("disk", "Disk", ink.diskRead),
+                Triple("power", "Power", ink.power),
+                Triple("name", "Name", ink.lamp),
+            )
+            sorts.forEach { (key, label, accent) ->
+                SortTab(
+                    label = label,
+                    selected = ui.processSort == key,
+                    accent = accent,
+                    onClick = { onFilterChange(key, null, null) },
+                )
+            }
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -136,12 +184,14 @@ fun ProcessesScreen(
             Text(
                 text = summaryText,
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = ink.ink2,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
             )
-            SystemTogglePill(
+            SystemToggleChip(
                 checked = ui.includeSystemProcesses,
                 onClick = { onFilterChange(null, null, !ui.includeSystemProcesses) },
             )
@@ -149,7 +199,7 @@ fun ProcessesScreen(
 
         if (list == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(color = ink.lamp)
             }
         } else {
             val cpuCeiling = remember(list.processes) {
@@ -165,28 +215,33 @@ fun ProcessesScreen(
                 maxOf(5.0, list.processes.maxOfOrNull { it.powerWatts ?: 0.0 } ?: 5.0)
             }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(bottom = 10.dp),
             ) {
-                items(list.processes, key = { it.pid }) { proc ->
-                    val (meterFraction, meterColor) = processMeterSpec(
-                        proc = proc,
-                        sort = ui.processSort,
-                        cpuCeiling = cpuCeiling,
-                        memoryCeiling = memoryCeiling,
-                        diskCeiling = diskCeiling,
-                        powerCeiling = powerCeiling,
-                    )
-                    ProcessRowCard(
-                        proc = proc,
-                        sort = ui.processSort,
-                        meterFraction = meterFraction,
-                        meterColor = meterColor,
-                        onClick = { selectedProcess = proc },
-                    )
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    itemsIndexed(list.processes, key = { _, it -> it.pid }) { index, proc ->
+                        if (index > 0) GlassRule()
+                        val (meterFraction, meterColor) = processMeterSpec(
+                            proc = proc,
+                            sort = ui.processSort,
+                            cpuCeiling = cpuCeiling,
+                            memoryCeiling = memoryCeiling,
+                            diskCeiling = diskCeiling,
+                            powerCeiling = powerCeiling,
+                            ink = ink,
+                        )
+                        ProcessGlassRow(
+                            proc = proc,
+                            sort = ui.processSort,
+                            meterFraction = meterFraction,
+                            meterColor = meterColor,
+                            onClick = { selectedProcess = proc },
+                        )
+                    }
                 }
-                item { Spacer(Modifier.height(12.dp)) }
             }
         }
     }
@@ -197,7 +252,8 @@ fun ProcessesScreen(
         ModalBottomSheet(
             onDismissRequest = { selectedProcess = null },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = ink.plate,
+            contentColor = ink.ink,
         ) {
             ProcessDetailSheetContent(
                 proc = proc,
@@ -221,20 +277,21 @@ fun ProcessesScreen(
     confirmForceQuit?.let { proc ->
         AlertDialog(
             onDismissRequest = { confirmForceQuit = null },
-            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Force Quit ${proc.displayName}?") },
-            text = { Text("PID ${proc.pid} will be terminated immediately with SIGKILL and unsaved work may be lost.") },
+            containerColor = ink.plate,
+            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = ink.healthProblem) },
+            title = { Text("Force Quit ${proc.displayName}?", color = ink.ink) },
+            text = { Text("PID ${proc.pid} will be terminated immediately with SIGKILL and unsaved work may be lost.", color = ink.ink2) },
             confirmButton = {
                 Button(
                     onClick = {
                         confirmForceQuit = null
                         onProcessAction(proc.pid, proc.startTimeMs, "forceQuit")
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(containerColor = ink.healthProblem, contentColor = Color.White),
                 ) { Text("Force Quit") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmForceQuit = null }) { Text("Cancel") }
+                TextButton(onClick = { confirmForceQuit = null }) { Text("Cancel", color = ink.ink) }
             },
         )
     }
@@ -242,11 +299,12 @@ fun ProcessesScreen(
     if (ui.isSamplingProcess) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("Sampling Process…") },
+            containerColor = ink.plate,
+            title = { Text("Sampling Process…", color = ink.ink) },
             text = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
-                    Text("Running /usr/bin/sample on your Mac (2 seconds)…")
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp, color = ink.lamp)
+                    Text("Running /usr/bin/sample on your Mac (2 seconds)…", color = ink.ink2)
                 }
             },
             confirmButton = {},
@@ -256,224 +314,247 @@ fun ProcessesScreen(
     ui.sampleResult?.let { sample ->
         AlertDialog(
             onDismissRequest = onDismissSample,
-            title = { Text("Sample · ${sample.processName} (${sample.pid})") },
+            containerColor = ink.plate,
+            title = { Text("Sample · ${sample.processName} (${sample.pid})", color = ink.ink) },
             text = {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(360.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(ink.glass)
+                        .border(1.dp, ink.edge, RoundedCornerShape(8.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(10.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(360.dp)
-                            .verticalScroll(rememberScrollState())
-                            .padding(10.dp),
-                    ) {
-                        Text(
-                            text = sample.output,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontFeatureSettings = "tnum",
-                            ),
-                        )
-                    }
+                    Text(
+                        text = sample.output,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = ink.ink,
+                    )
                 }
             },
             confirmButton = {
-                TextButton(onClick = onDismissSample) { Text("Done") }
+                TextButton(onClick = onDismissSample) { Text("Done", color = ink.lamp) }
             },
         )
     }
 }
 
 @Composable
-private fun SystemTogglePill(
-    checked: Boolean,
+private fun SortTab(
+    label: String,
+    selected: Boolean,
+    accent: Color,
     onClick: () -> Unit,
 ) {
-    val activeColor = MaterialTheme.colorScheme.primary
-    val bgColor = if (checked) activeColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface
-    val borderColor = if (checked) activeColor.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
-    val contentColor = if (checked) activeColor else MaterialTheme.colorScheme.onSurfaceVariant
-
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = bgColor,
-        border = BorderStroke(1.dp, borderColor),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (checked) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(13.dp),
+    val ink = OtmTheme.ink
+    if (selected) {
+        RecessedPlateBox(radius = 7.dp, onClick = onClick) {
+            Row(
+                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(1.5.dp))
+                        .background(accent),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ink.ink,
                 )
             }
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(7.dp))
+                .background(ink.plate2)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 11.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             Text(
-                text = "System",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = contentColor,
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = ink.ink2,
             )
         }
     }
 }
 
 @Composable
-private fun ProcessRowCard(
+private fun SystemToggleChip(
+    checked: Boolean,
+    onClick: () -> Unit,
+) {
+    val ink = OtmTheme.ink
+    val contentColor = if (checked) ink.ink else ink.ink2
+    val bg = if (checked) ink.selection else ink.plate2
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(bg)
+            .border(1.dp, if (checked) ink.rule else Color.Transparent, RoundedCornerShape(7.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (checked) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+                tint = ink.lamp,
+                modifier = Modifier.size(13.dp),
+            )
+        }
+        Text(
+            text = "System",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
+        )
+    }
+}
+
+/**
+ * Process row on smoked glass with uniform soft resource wash and crisp 2dp
+ * bottom meter bar — matching macOS Processes ValueCell cleanly.
+ */
+@Composable
+private fun ProcessGlassRow(
     proc: CompanionProcess,
     sort: String,
     meterFraction: Float,
     meterColor: Color,
     onClick: () -> Unit,
 ) {
-    Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    if (meterFraction >= 0.015f) {
-                        val barWidth = (size.width * meterFraction.coerceIn(0f, 1f)).coerceAtLeast(4.dp.toPx())
-                        val startAlpha = 0.05f + 0.07f * meterFraction
-                        val endAlpha = 0.16f + 0.18f * meterFraction
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    meterColor.copy(alpha = startAlpha),
-                                    meterColor.copy(alpha = endAlpha),
-                                ),
-                                startX = 0f,
-                                endX = barWidth,
-                            ),
-                            topLeft = Offset.Zero,
-                            size = Size(barWidth, size.height),
-                        )
-                        val edgeWidth = 2.dp.toPx()
-                        drawRect(
-                            color = meterColor.copy(alpha = 0.48f),
-                            topLeft = Offset((barWidth - edgeWidth).coerceAtLeast(0f), 0f),
-                            size = Size(edgeWidth, size.height),
-                        )
-                    }
-                },
-        ) {
-            Row(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f).padding(end = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = proc.displayName,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (proc.isApp) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (proc.isApp) {
-                            ProcessKindBadge(label = "App", color = OtmColors.Cpu)
-                        } else if (proc.isSystem) {
-                            ProcessKindBadge(label = "Sys", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    Text(
-                        text = "PID ${proc.pid} · ${proc.userName} · ${proc.threadCount} thr",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                val (primaryValue, primaryColor, secondaryValue) = when (sort) {
-                    "memory" -> Triple(
-                        OtmFormat.bytes(proc.memoryBytes),
-                        OtmColors.Memory,
-                        OtmFormat.processCpu(proc.cpuPercent),
-                    )
-                    "disk" -> Triple(
-                        OtmFormat.rate(proc.diskReadBytesPerSec + proc.diskWriteBytesPerSec),
-                        OtmColors.Disk,
-                        "${OtmFormat.processCpu(proc.cpuPercent)} · ${OtmFormat.bytes(proc.memoryBytes)}",
-                    )
-                    "power" -> Triple(
-                        OtmFormat.watts(proc.powerWatts),
-                        OtmColors.Power,
-                        "${OtmFormat.processCpu(proc.cpuPercent)} · ${OtmFormat.bytes(proc.memoryBytes)}",
-                    )
-                    else -> Triple(
-                        OtmFormat.processCpu(proc.cpuPercent),
-                        when {
-                            proc.cpuPercent >= 100.0 -> OtmColors.HealthProblem
-                            proc.cpuPercent >= 50.0 -> OtmColors.HealthWarning
-                            else -> OtmColors.Cpu
-                        },
-                        OtmFormat.bytes(proc.memoryBytes),
-                    )
-                }
-
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = primaryValue,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = primaryColor,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = secondaryValue,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+    val ink = OtmTheme.ink
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .drawBehind {
+                if (meterFraction >= 0.015f) {
+                    val washAlpha = 0.05f + 0.13f * meterFraction
+                    drawRect(color = meterColor.copy(alpha = washAlpha))
+                    val barW = (size.width * meterFraction.coerceIn(0f, 1f)).coerceAtLeast(4.dp.toPx())
+                    drawRoundRect(
+                        color = meterColor.copy(alpha = 0.82f),
+                        topLeft = Offset(0f, size.height - 2.dp.toPx()),
+                        size = Size(barW, 2.dp.toPx()),
+                        cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx()),
                     )
                 }
             }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = proc.displayName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (proc.isApp) FontWeight.SemiBold else FontWeight.Medium,
+                    color = ink.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (proc.isApp) {
+                    ProcessKindBadge(label = "App", color = ink.cpu)
+                } else if (proc.isSystem) {
+                    ProcessKindBadge(label = "Sys", color = ink.ink2)
+                }
+            }
+            Text(
+                text = "PID ${proc.pid} · ${proc.userName} · ${proc.threadCount} thr",
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = ink.ink2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        val (primaryValue, primaryColor, secondaryValue) = when (sort) {
+            "memory" -> Triple(
+                OtmFormat.bytes(proc.memoryBytes),
+                ink.memory,
+                OtmFormat.processCpu(proc.cpuPercent),
+            )
+            "disk" -> Triple(
+                OtmFormat.rate(proc.diskReadBytesPerSec + proc.diskWriteBytesPerSec),
+                ink.diskRead,
+                "${OtmFormat.processCpu(proc.cpuPercent)} · ${OtmFormat.bytes(proc.memoryBytes)}",
+            )
+            "power" -> Triple(
+                OtmFormat.watts(proc.powerWatts),
+                ink.power,
+                "${OtmFormat.processCpu(proc.cpuPercent)} · ${OtmFormat.bytes(proc.memoryBytes)}",
+            )
+            else -> Triple(
+                OtmFormat.processCpu(proc.cpuPercent),
+                when {
+                    proc.cpuPercent >= 100.0 -> ink.healthProblem
+                    proc.cpuPercent >= 50.0 -> ink.healthWarning
+                    else -> ink.cpu
+                },
+                OtmFormat.bytes(proc.memoryBytes),
+            )
+        }
+
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = primaryValue,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = primaryColor,
+                maxLines = 1,
+            )
+            Text(
+                text = secondaryValue,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = ink.ink2,
+                maxLines = 1,
+            )
         }
     }
 }
 
 @Composable
 private fun ProcessKindBadge(label: String, color: Color) {
-    Surface(
-        shape = RoundedCornerShape(5.dp),
-        color = color.copy(alpha = 0.14f),
-        border = BorderStroke(0.75.dp, color.copy(alpha = 0.30f)),
+    val ink = OtmTheme.ink
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(ink.insetTile)
+            .border(0.75.dp, ink.insetTileBorder, RoundedCornerShape(4.dp))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             color = color,
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
         )
     }
 }
@@ -486,14 +567,15 @@ private fun ProcessDetailSheetContent(
     onQuit: () -> Unit,
     onForceQuit: () -> Unit,
 ) {
+    val ink = OtmTheme.ink
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 18.dp)
             .padding(bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
@@ -504,20 +586,21 @@ private fun ProcessDetailSheetContent(
                     text = proc.displayName,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
+                    color = ink.ink,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (proc.isApp) {
-                    ProcessKindBadge(label = "App", color = OtmColors.Cpu)
+                    ProcessKindBadge(label = "App", color = ink.cpu)
                 } else if (proc.isSystem) {
-                    ProcessKindBadge(label = "Sys", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ProcessKindBadge(label = "Sys", color = ink.ink2)
                 }
             }
             Text(
                 text = "PID ${proc.pid} · Parent ${proc.parentPid} · ${proc.userName} · ${proc.state.replaceFirstChar { it.uppercase() }}",
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = ink.ink2,
             )
         }
 
@@ -526,23 +609,23 @@ private fun ProcessDetailSheetContent(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ProcessStatPill(
+                ProcessStatTile(
                     label = "CPU",
                     value = OtmFormat.processCpu(proc.cpuPercent),
                     detail = proc.gpuFraction?.let { "GPU ${OtmFormat.percent(it)}" }
                         ?: proc.state.replaceFirstChar { it.uppercase() },
                     accent = when {
-                        proc.cpuPercent >= 100.0 -> OtmColors.HealthProblem
-                        proc.cpuPercent >= 50.0 -> OtmColors.HealthWarning
-                        else -> OtmColors.Cpu
+                        proc.cpuPercent >= 100.0 -> ink.healthProblem
+                        proc.cpuPercent >= 50.0 -> ink.healthWarning
+                        else -> ink.cpu
                     },
                     modifier = Modifier.weight(1f),
                 )
-                ProcessStatPill(
+                ProcessStatTile(
                     label = "Memory",
                     value = OtmFormat.bytes(proc.memoryBytes),
                     detail = "Resident footprint",
-                    accent = OtmColors.Memory,
+                    accent = ink.memory,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -550,30 +633,25 @@ private fun ProcessDetailSheetContent(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ProcessStatPill(
+                ProcessStatTile(
                     label = "Disk I/O",
                     value = "R ${OtmFormat.rate(proc.diskReadBytesPerSec)}",
                     detail = "W ${OtmFormat.rate(proc.diskWriteBytesPerSec)}",
-                    accent = OtmColors.Disk,
+                    accent = ink.diskRead,
                     modifier = Modifier.weight(1f),
                 )
-                ProcessStatPill(
+                ProcessStatTile(
                     label = if (proc.powerWatts != null) "Power & Threads" else "Threads",
                     value = proc.powerWatts?.let { OtmFormat.watts(it) } ?: "${proc.threadCount} threads",
                     detail = if (proc.powerWatts != null) "${proc.threadCount} threads" else "Power unavailable",
-                    accent = OtmColors.Power,
+                    accent = ink.power,
                     modifier = Modifier.weight(1f),
                 )
             }
         }
 
         proc.executablePath?.takeIf { it.isNotBlank() }?.let { path ->
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            GlassCard(radius = 10.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -581,12 +659,12 @@ private fun ProcessDetailSheetContent(
                     Text(
                         text = "Executable",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = ink.ink2,
                     )
                     Text(
                         text = path,
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = ink.ink,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -594,19 +672,14 @@ private fun ProcessDetailSheetContent(
             }
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+        PlateCut()
 
         if (!controlsAllowed) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            GlassCard(radius = 10.dp, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "Enable \"Allow remote actions\" in OpenTaskManager Settings on your Mac to quit or sample processes.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = ink.ink2,
                     modifier = Modifier.padding(12.dp),
                 )
             }
@@ -614,8 +687,12 @@ private fun ProcessDetailSheetContent(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = onSample,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, ink.rule),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ink.ink),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp),
                 ) {
                     Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -623,8 +700,12 @@ private fun ProcessDetailSheetContent(
                 }
                 OutlinedButton(
                     onClick = onQuit,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, ink.rule),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ink.ink),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp),
                 ) {
                     Icon(Icons.Default.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -632,9 +713,11 @@ private fun ProcessDetailSheetContent(
                 }
                 Button(
                     onClick = onForceQuit,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ink.healthProblem, contentColor = Color.White),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp),
                 ) {
                     Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -646,19 +729,15 @@ private fun ProcessDetailSheetContent(
 }
 
 @Composable
-private fun ProcessStatPill(
+private fun ProcessStatTile(
     label: String,
     value: String,
     detail: String,
     accent: Color,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-        modifier = modifier,
-    ) {
+    val ink = OtmTheme.ink
+    GlassCard(radius = 10.dp, modifier = modifier) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -666,23 +745,21 @@ private fun ProcessStatPill(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = accent,
-                fontWeight = FontWeight.Bold,
+                color = ink.ink2,
+                fontWeight = FontWeight.Medium,
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontFeatureSettings = "tnum",
-                ),
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
+                color = accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = detail,
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = ink.ink2,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -697,26 +774,27 @@ private fun processMeterSpec(
     memoryCeiling: Double,
     diskCeiling: Double,
     powerCeiling: Double,
+    ink: OtmInk,
 ): Pair<Float, Color> = when (sort) {
     "memory" -> {
         val frac = (proc.memoryBytes.toDouble() / memoryCeiling).coerceIn(0.0, 1.0).toFloat()
-        frac to OtmColors.Memory
+        frac to ink.memory
     }
     "disk" -> {
         val total = proc.diskReadBytesPerSec + proc.diskWriteBytesPerSec
         val frac = (total / diskCeiling).coerceIn(0.0, 1.0).toFloat()
-        frac to OtmColors.Disk
+        frac to ink.diskRead
     }
     "power" -> {
         val frac = ((proc.powerWatts ?: 0.0) / powerCeiling).coerceIn(0.0, 1.0).toFloat()
-        frac to OtmColors.Power
+        frac to ink.power
     }
     else -> {
         val frac = (proc.cpuPercent / cpuCeiling).coerceIn(0.0, 1.0).toFloat()
         val color = when {
-            proc.cpuPercent >= 100.0 -> OtmColors.HealthProblem
-            proc.cpuPercent >= 50.0 -> OtmColors.HealthWarning
-            else -> OtmColors.Cpu
+            proc.cpuPercent >= 100.0 -> ink.healthProblem
+            proc.cpuPercent >= 50.0 -> ink.healthWarning
+            else -> ink.cpu
         }
         frac to color
     }
