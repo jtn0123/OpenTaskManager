@@ -23,7 +23,8 @@ struct SensorsDetail: View {
     var body: some View {
         let thermalState = snapshot.power.thermalState
         VStack(alignment: .leading, spacing: 16) {
-            DeviceHeader(title: "Thermals", subtitle: subtitle(thermalState), level: level(thermalState))
+            DeviceHeader(title: "Thermals", subtitle: sensors?.hottest(.chip) == nil ? "No temperature sensors reported" : model.topology.brand,
+                         level: level(thermalState))
             if let sensors, !sensors.temperatures.isEmpty {
                 temperatures(sensors, thermalState: thermalState)
             } else {
@@ -40,39 +41,27 @@ struct SensorsDetail: View {
         .samplingDemand(.sensors)
     }
 
-    /// The thermal pressure, where the level bar gives the hottest die; with
-    /// no temperatures the bar gives the pressure, so this says why.
-    private func subtitle(_ thermalState: ThermalState) -> String {
-        sensors?.hottest(.chip) == nil ? "No temperature sensors reported" : "Thermal pressure \(thermalState.rawValue)"
-    }
-
     /// The hottest die on a 0 to 100 °C scale, or, with no temperatures,
-    /// how far macOS's thermal pressure has risen.
+    /// how far macOS's thermal pressure has risen. In the pressure's colour, not
+    /// the page's red: a warm chip that macOS is at ease with isn't an alarm.
     private func level(_ thermalState: ThermalState) -> LevelRow {
         if let chip = sensors?.hottest(.chip) {
-            return LevelRow(fraction: min(max(chip / Self.levelScale, 0), 1), color: Theme.thermal, value: chip, format: Format.celsius,
-                            caption: "hottest die", label: "Hottest die temperature", figureWidth: 72)
+            return LevelRow(fraction: min(max(chip / Self.levelScale, 0), 1), color: thermalState.levelColor, value: chip,
+                            format: Format.celsius, caption: "hottest die", label: "Hottest die temperature")
         }
-        return LevelRow(fraction: thermalState.level, color: Theme.thermal, text: thermalState.title, caption: "thermal pressure",
-                        label: "Thermal pressure", figureWidth: 0)
+        return LevelRow(fraction: thermalState.level, color: thermalState.levelColor, text: thermalState.title, caption: "thermal pressure",
+                        label: "Thermal pressure")
     }
 
+    /// What the header and the graph's legend don't already give.
     @ViewBuilder
     private func figures(_ thermalState: ThermalState) -> some View {
-        if let chip = sensors?.hottest(.chip) {
-            Stat(label: "Hottest die", number: chip, color: Theme.thermal, format: Format.celsius)
-        }
-        if let average = sensors?.average(.chip) {
-            Stat(label: "Chip average", number: average, format: Format.celsius)
-        }
-        if let storage = sensors?.hottest(.storage) {
-            Stat(label: "SSD", number: storage, color: Theme.sensor(.storage), format: Format.celsius)
-        }
-        if let battery = sensors?.hottest(.battery) {
-            Stat(label: "Battery", number: battery, color: Theme.sensor(.battery), format: Format.celsius)
-        }
         Stat(label: "Thermal pressure", value: thermalState.title, color: thermalState.color)
             .help(ThermalState.explanation)
+        let fans = sensors?.fans ?? []
+        ForEach(fans) { fan in
+            Stat(label: fans.count > 1 ? "Fan \(fan.id + 1)" : "Fan", value: fan.isStopped ? "Stopped" : Format.rpm(fan.rpm))
+        }
         if sensors?.temperatures.isEmpty ?? true {
             CapabilityNote(label: "Temperatures", text: "Not reported",
                            detail: "macOS shares no temperature sensors on this Mac.")
@@ -96,11 +85,12 @@ struct SensorsDetail: View {
 
     private func temperatures(_ sensors: SensorSample, thermalState: ThermalState) -> some View {
         let history = model.sensorHistory
+        // Lines alone: a temperature is a level, with no amount under it to fill.
         var series: [GraphSeries] = []
         var lines: [OlderSeries] = []
         var legend: [LegendItem] = []
         if let chip = sensors.hottest(.chip) {
-            series.append(GraphSeries(values: history.hottest[.chip]?.values ?? [], color: Theme.thermal))
+            series.append(GraphSeries(values: history.hottest[.chip]?.values ?? [], color: Theme.thermal, fill: false))
             series.append(GraphSeries(values: history.chipAverage.values, color: Theme.thermal.opacity(0.7), fill: false, dashed: true))
             lines += [.hottest(.chip), .chipAverage]
             legend.append(LegendItem(name: "Chip, hottest die", color: Theme.thermal, value: Format.celsius(chip)))
@@ -114,7 +104,7 @@ struct SensorsDetail: View {
             legend.append(LegendItem(name: kind.title, color: Theme.sensor(kind), value: Format.celsius(celsius)))
         }
         return DeviceCard(tint: Theme.thermal, legend: legend) {
-            DeviceCaption(title: "Temperatures", trailing: sensors.hottest(.chip).map { "chip \(Format.celsius($0))" } ?? "")
+            DeviceCaption(title: "Temperatures")
         } plot: {
             GraphView(series: series, glows: true, minimumCeiling: 60, axis: Format.celsius, cornerRadius: 8,
                       squeeze: model.squeeze(lines))

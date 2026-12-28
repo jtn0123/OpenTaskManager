@@ -35,11 +35,12 @@ struct GraphSeries {
 /// much of its window it has ("40 s collected · 5 min window"), so the gap
 /// isn't read as zero without outweighing the little data there is.
 ///
-/// With the retro display look on (`RetroDisplay`), the graph is a dark
-/// panel in either appearance: its grid, labels and edge in the display's
-/// tint, its lines glowing as far as the look's Glow says. That's the
-/// view's background, border and colours, set when the look changes, so
-/// samples cost what they did.
+/// With the retro display look on (`RetroDisplay`), the graph is a sheet of
+/// the Overview's glass: still hairlines, neutral labels, a rich wash under
+/// each line in its own colour, no hatch. One colour's glass is dark in
+/// either appearance, and so are instrument panels, flooded and ruled in the
+/// graph's colour. That's the view's background and colours, set when the
+/// look changes, so samples cost what they did.
 struct GraphView: NSViewRepresentable {
     var series: [GraphSeries]
     /// Fixed top of the scale; nil auto-scales to the visible data.
@@ -177,6 +178,8 @@ final class StreamGraphView: NSView {
     /// the plot's padding and a point under the middle label, so the two fit
     /// one above the other in a 72-point graph.
     private static let labelHeight: CGFloat = 15
+    /// How much of the glass a label's chip has.
+    private static let chipOpacity: CGFloat = 0.72
 
     private let plot = CALayer()
     private let grid = CAShapeLayer()
@@ -218,6 +221,8 @@ final class StreamGraphView: NSView {
     private var lastStep: CGFloat = 0
     private var ceiling: Double = 1
     private var hasDrawn = false
+    /// Whether it has a panel of its own. Off where a tile is the panel, on glass.
+    var drawsPanel = true { didSet { if drawsPanel != oldValue { stylePanel() } } }
     /// Counts samples so the vertical grid lines scroll with the data.
     private var sampleIndex = 0
     private var interval: TimeInterval = 1
@@ -299,7 +304,8 @@ final class StreamGraphView: NSView {
         self.configuration = configuration
         let retro = GraphColors.shared.retro
         if !retro.tint.isMulticolor { lead = nil }
-        let light = retro.tint.isMulticolor ? light(of: configuration) : retro.tint.tone
+        // Plain glass takes no light of its own from what it shows.
+        let light = retro.isInstrument ? light(of: configuration) : retro.tint.tone
         // A page redrawn between samples (Performance's details redraw
         // a few milliseconds after each one) hands
         // its graphs what they already show. Drawing them again cut short
@@ -317,12 +323,10 @@ final class StreamGraphView: NSView {
         if retro != self.retro || light != self.light {
             self.retro = retro
             self.light = light
-            // The panel is dark in either appearance, so its colours resolve as dark mode's.
-            appearance = retro.isOn ? NSAppearance(named: .darkAqua) : nil
-            // Its glass and edge: the layer's background, and its border, which draws over the plot.
-            layer?.backgroundColor = retro.isOn ? GraphColors.nsColor(retro.panel(lit: light)).cgColor : nil
-            layer?.borderWidth = retro.isOn ? 1 : 0
-            layer?.borderColor = retro.isOn ? tint(retro.ruling(lit: light).edge) : nil
+            // Color's glass follows the window. The other panels are dark in either
+            // appearance, so their colours resolve as dark mode's.
+            appearance = retro.isDarkByDay ? NSAppearance(named: .darkAqua) : nil
+            stylePanel()
         }
         // A new sample scrolls the graph a step, one that adds or drops a
         // line too (an app joining a by-app graph) as long as a line it
@@ -363,7 +367,21 @@ final class StreamGraphView: NSView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         lookRevision += 1
+        stylePanel()
         render(newSample: false)
+    }
+
+    private var isDark: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+
+    /// The panel's glass is the layer's background, and an instrument
+    /// panel's edge its border, which draws over the plot.
+    private func stylePanel() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.backgroundColor = retro.isInstrument || retro.isGlass && drawsPanel ? retro.panel(lit: light, dark: isDark).cgColor : nil
+        layer?.borderWidth = retro.isInstrument ? 1 : 0
+        layer?.borderColor = retro.isInstrument ? tint(retro.ruling(lit: light).edge) : nil
+        CATransaction.commit()
     }
 
     // MARK: - Drawing
@@ -409,10 +427,7 @@ final class StreamGraphView: NSView {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        // A retro panel keeps a display's rounded corners even where the graph has none.
-        let radius = retro.isOn ? max(configuration.cornerRadius, 4) : configuration.cornerRadius
-        layer?.cornerRadius = radius
-        layer?.masksToBounds = radius > 0
+        roundCorners(configuration.cornerRadius)
         plot.frame = plotRect
         linear.frame = CGRect(x: plotRect.width - linearWidth, y: 0, width: linearWidth, height: plotRect.height)
         olderTime.layer.isHidden = squeeze == nil
@@ -450,13 +465,13 @@ final class StreamGraphView: NSView {
                     if bloom > 0 { rescaleAnimations.append((layers.glow, old.line)) }
                     rescaleAnimations.append((layers.fillMask, old.area))
                 }
-                style(layers, line: line, configuration: configuration, emphasis: emphasis, paths: paths)
+                style(layers, index: index, configuration: configuration, emphasis: emphasis, paths: paths)
+                if retro.isGlass, !layers.fill.isHidden { startWash(layers.fill, at: squeeze == nil ? trace : nil, height: plotRect.height) }
                 placeHead(layers, line: line, trace: trace, edge: plotRect.maxX, animated: scrolls)
             }
             if squeeze != nil {
-                let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
                 let look = StreamGraphOlderTime.Look(padding: verticalPadding, bloom: bloom, spread: retro.isOn ? retro.bloom.spread : 8,
-                                                     emphasis: emphasis, isDark: isDark, revision: lookRevision)
+                                                     retro: retro, emphasis: emphasis, isDark: isDark, revision: lookRevision)
                 let size = CGSize(width: max(plotRect.width - linearWidth, 0), height: plotRect.height)
                 rescaleAnimations += olderTime.draw(configuration: configuration, size: size, ceiling: ceiling,
                                                     previousCeiling: rescales ? previousCeiling : nil, look: look)
@@ -477,8 +492,9 @@ final class StreamGraphView: NSView {
 
     /// The opacity of the wide translucent stroke under each line: a glowing
     /// graph's, or on a retro panel every line's, as far as its Glow goes.
+    /// Pale glass sheds none, as on the Overview.
     private func bloom(_ configuration: Configuration) -> Double {
-        retro.isOn ? retro.bloom.opacity : configuration.glows ? 0.18 : 0
+        retro.isGlass && !isDark ? 0 : retro.isOn ? retro.bloom.opacity : configuration.glows ? 0.18 : 0
     }
 
     /// The retro panel's light at `opacity`.
@@ -500,6 +516,21 @@ final class StreamGraphView: NSView {
             }
         }
         return light
+    }
+
+    /// An instrument panel keeps a display's rounded corners even where the
+    /// graph has none. A graph on glass is one with the card under it, so a
+    /// round corner there would only bite into its trace; a small one of its own, as a rail row's, keeps its edge.
+    private func roundCorners(_ asked: CGFloat) {
+        let radius = retro.isGlass ? (asked > 6 ? 0 : asked) : retro.isOn ? max(asked, 4) : asked
+        layer?.cornerRadius = radius
+        layer?.masksToBounds = radius > 0
+    }
+
+    /// Glass's wash starts where the trace peaks, so a low load is as rich as a high one.
+    private func startWash(_ fill: CAGradientLayer, at trace: CurveTrace?, height: CGFloat) {
+        let peak = trace.map { GraphMath.finitePeak($0.ys) / Double(max(height, 1)) } ?? 1
+        fill.startPoint = CGPoint(x: 0.5, y: min(max(peak, 0.2), 1))
     }
 
     private func syncSeriesLayers(count: Int) {
@@ -547,9 +578,10 @@ final class StreamGraphView: NSView {
     /// light mode), a solid one wider than the graph's `lineWidth`
     /// (`GraphEmphasis`); its glow and the area under it keep the bright fill
     /// shade, the area fainter than the line.
-    private func style(_ layers: SeriesLayers, line: Line, configuration: Configuration, emphasis: GraphEmphasis,
+    private func style(_ layers: SeriesLayers, index: Int, configuration: Configuration, emphasis: GraphEmphasis,
                        paths: (line: CGPath, area: CGPath)) {
-        let bright = line.color.fillShade
+        let line = configuration.lines[index]
+        let (bright, wash) = configuration.wash(of: index, retro: retro, emphasis: emphasis, dark: isDark)
         layers.line.path = paths.line
         layers.line.strokeColor = line.color.traceShade.cgColor
         layers.line.lineWidth = line.dashed ? configuration.lineWidth : configuration.lineWidth * GraphEmphasis.traceWidth
@@ -557,7 +589,8 @@ final class StreamGraphView: NSView {
         // A wide translucent stroke gives the bloom without an offscreen
         // shadow pass. It shares the line's path, rebuilt once per sample.
         let bloom = bloom(configuration)
-        layers.glow.isHidden = bloom == 0
+        // On glass a dashed line has none: it would fill the gaps between the dashes.
+        layers.glow.isHidden = bloom == 0 || retro.isGlass && line.dashed
         layers.glow.path = paths.line
         layers.glow.strokeColor = bright.withAlphaComponent(bloom).cgColor
         // Narrower on a retro panel, where the dark round it shows the whole width.
@@ -569,10 +602,7 @@ final class StreamGraphView: NSView {
         layers.fill.frame = scroller.bounds
         layers.fillMask.frame = layers.fill.bounds
         layers.fillMask.path = paths.area
-        let fade = CGFloat(configuration.stacked ? emphasis.bands : emphasis.fill)
-        let top: CGFloat = (configuration.stacked ? 0.70 : (configuration.glows ? 0.45 : 0.35)) * fade
-        let bottom: CGFloat = configuration.stacked ? 0.30 * fade : 0
-        layers.fill.colors = [bright.withAlphaComponent(top).cgColor, bright.withAlphaComponent(bottom).cgColor]
+        layers.fill.colors = [bright.withAlphaComponent(wash.top).cgColor, bright.withAlphaComponent(wash.foot).cgColor]
         layers.fill.startPoint = CGPoint(x: 0.5, y: 1)
         layers.fill.endPoint = CGPoint(x: 0.5, y: 0)
     }
@@ -588,10 +618,30 @@ final class StreamGraphView: NSView {
             return
         }
         let bright = line.color.fillShade
+        // On glass a plain dot, as the Overview's curves end in.
+        layers.halo.isHidden = retro.isGlass
+        layers.dot.shadowOpacity = retro.isGlass ? 0 : 0.45
         layers.halo.backgroundColor = bright.withAlphaComponent(0.16).cgColor
         layers.dot.backgroundColor = line.color.traceShade.cgColor
         layers.dot.shadowColor = bright.cgColor
         motion.placeHead(layers.head, target: CGPoint(x: edge, y: CGFloat(last)), segment: trace.newestSegment, animated: animated)
+    }
+}
+
+extension StreamGraphView.Configuration {
+    /// What the area under a line is filled with, and how strongly at its
+    /// top and foot. On glass it's the line's own colour, as rich as the
+    /// Overview's, a second area over the first fainter so both show, and a
+    /// stack's bands fuller. Elsewhere the bright fill shade, fainter than the line.
+    func wash(of index: Int, retro: RetroDisplay, emphasis: GraphEmphasis, dark: Bool) -> (color: NSColor, wash: InstrumentInk.Wash) {
+        let line = lines[index]
+        guard retro.isGlass else {
+            let fade = stacked ? emphasis.bands : emphasis.fill
+            return (line.color.fillShade, InstrumentInk.Wash(top: (stacked ? 0.70 : glows ? 0.45 : 0.35) * fade, foot: stacked ? 0.30 * fade : 0))
+        }
+        let ink = retro.graphInk(dark: dark)
+        if stacked { return (line.color, ink.bandWash) }
+        return (line.color, lines[..<index].contains(where: \.fill) ? ink.overlapWash : ink.traceWash)
     }
 }
 
@@ -602,21 +652,26 @@ extension StreamGraphView {
     private func drawGrid(in plotRect: CGRect, linearWidth: CGFloat, step: CGFloat, configuration: Configuration,
                           emphasis: GraphEmphasis) {
         grid.isHidden = !configuration.showsGrid
-        majorGrid.isHidden = !configuration.showsGrid || configuration.fineRows == nil
-        columns.isHidden = !configuration.showsGrid
+        majorGrid.isHidden = !configuration.showsGrid || configuration.fineRows == nil || retro.isGlass
+        columns.isHidden = !configuration.showsGrid || retro.isGlass
         // Light mode needs a firmer grid to hold up on a pale plot. Both stay
         // faint enough that a trace near the floor isn't lost among them,
         // fainter still by the palette's emphasis.
         // A retro panel's grid and labels are its own (`RetroDisplay.Ruling`).
-        let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        let ruling = retro.ruling(lit: light)
+        let isDark = isDark
+        let ruling = retro.ruling(lit: light, dark: isDark)
         let ink = GraphColors.nsColor(ruling.ink)
         let lineColor = retro.isOn ? ink.withAlphaComponent(ruling.grid).cgColor
             : NSColor.labelColor.withAlphaComponent((isDark ? 0.065 : 0.11) * CGFloat(emphasis.grid)).cgColor
-        let labelColor = retro.isOn ? tint(ruling.label) : NSColor.secondaryText.cgColor
+        let labelColor = retro.isOn ? ruling.label.cgColor : NSColor.secondaryText.cgColor
         let padding = verticalPadding
         let usable = plotRect.height - 2 * padding
-        if configuration.showsGrid, let fineRows = configuration.fineRows {
+        if configuration.showsGrid, retro.isGlass {
+            grid.frame = plot.bounds
+            grid.lineWidth = 1
+            grid.path = hairlines(size: plotRect.size, labelled: configuration.axis != nil)
+            grid.strokeColor = lineColor
+        } else if configuration.showsGrid, let fineRows = configuration.fineRows {
             let colors = retro.isOn
                 ? (minor: ink.withAlphaComponent(ruling.minorGrid).cgColor, major: ink.withAlphaComponent(ruling.majorGrid).cgColor)
                 : FineGridLines.colors(dark: isDark, emphasis: emphasis)
@@ -629,6 +684,7 @@ extension StreamGraphView {
                 rows.addLine(to: CGPoint(x: plotRect.width, y: y))
             }
             grid.frame = plot.bounds
+            grid.lineWidth = 0.5
             grid.path = rows
             grid.strokeColor = lineColor
             columns.frame = scroller.bounds
@@ -652,7 +708,8 @@ extension StreamGraphView {
             if label === topLabel, let note = configuration.axisNote {
                 // The note in the accent colour, so a scale that isn't fixed
                 // isn't read as one that is.
-                let accent = retro.isOn ? GraphColors.nsColor(light)
+                let accent = retro.isGlass && retro.tint.isMulticolor ? retro.graphInk(dark: isDark).ink.nsColor
+                    : retro.isOn ? GraphColors.nsColor(light)
                     : NSColor(cgColor: NSColor.controlAccentColor.cgColor) ?? .controlAccentColor
                 text.append(NSAttributedString(string: "  ·  \(note)", attributes: [.font: Self.noteFont, .foregroundColor: accent]))
             }
@@ -663,11 +720,36 @@ extension StreamGraphView {
                 label.add(fade, forKey: "fade")
             }
             label.string = text
-            label.shadowColor = retro.isOn ? GraphColors.nsColor(retro.panel(lit: light)).cgColor : NSColor.windowBackgroundColor.cgColor
-            label.frame = CGRect(x: 5, y: y - Self.labelHeight, width: max(plotRect.width - 10, 0), height: Self.labelHeight)
-            let ink = CGRect(x: 0, y: 0, width: min(text.size().width, label.bounds.width), height: Self.labelHeight)
-            label.shadowPath = CGPath(rect: ink, transform: nil)
+            let width = min(ceil(text.size().width), max(plotRect.width - 10, 0))
+            if retro.isGlass {
+                // A chip of the glass keeps the label clear of a tall trace, with nothing blurred round it.
+                label.alignmentMode = .center
+                label.shadowOpacity = 0
+                label.cornerRadius = 3
+                label.backgroundColor = retro.panel(lit: light, dark: isDark).nsColor.withAlphaComponent(Self.chipOpacity).cgColor
+                label.frame = CGRect(x: 2, y: y - Self.labelHeight - 1, width: width + 8, height: Self.labelHeight)
+            } else {
+                label.alignmentMode = .left
+                label.shadowOpacity = 0.5
+                label.backgroundColor = nil
+                label.shadowColor = retro.isOn ? GraphColors.nsColor(retro.panel(lit: light)).cgColor : NSColor.windowBackgroundColor.cgColor
+                label.frame = CGRect(x: 5, y: y - Self.labelHeight, width: max(plotRect.width - 10, 0), height: Self.labelHeight)
+                label.shadowPath = CGPath(rect: CGRect(x: 0, y: 0, width: width, height: Self.labelHeight), transform: nil)
+            }
         }
+    }
+
+    /// Glass's still rules, at the axis's figures and the quarters between
+    /// them, fewer the shorter the graph. The lowest is the plot's own foot, where the areas stand.
+    private func hairlines(size: CGSize, labelled: Bool) -> CGPath {
+        let fractions: [CGFloat] = size.height >= 120 ? [0, 0.25, 0.5, 0.75, 1] : labelled ? [0, 0.5, 1] : size.height >= 40 ? [0, 0.5] : []
+        let path = CGMutablePath()
+        for fraction in fractions {
+            let y = fraction == 0 ? 0.5 : (verticalPadding + (size.height - 2 * verticalPadding) * fraction).rounded(.down) + 0.5
+            path.move(to: CGPoint(x: 0, y: y))
+            path.addLine(to: CGPoint(x: size.width, y: y))
+        }
+        return path
     }
 
     /// A main graph's fine grid (`FineGridLines`): still rows, firmer at the
@@ -676,6 +758,7 @@ extension StreamGraphView {
                               colors: (minor: CGColor, major: CGColor)) {
         let lines = FineGridLines.rows(size: plotRect.size, inset: verticalPadding, rows: rows)
         grid.frame = plot.bounds
+        grid.lineWidth = 0.5
         grid.path = lines.minor
         grid.strokeColor = colors.minor
         majorGrid.frame = plot.bounds
@@ -715,8 +798,9 @@ extension StreamGraphView {
         // nothing was recorded; with a full window it's at or past the edge.
         let start = linearWidth + step - CGFloat(samples - 1) * step
         let filling = start > 0
-        unrecorded.isHidden = !filling
-        boundary.isHidden = !filling || samples == 0
+        // On glass an empty stretch is empty glass; the caption says how much is collected.
+        unrecorded.isHidden = !filling || retro.isGlass
+        boundary.isHidden = !filling || samples == 0 || retro.isGlass
         var coverage = GraphCoverage(samples: samples, capacity: configuration.capacity, interval: interval)
         var room = start - step
         if configuration.squeeze != nil {
@@ -727,7 +811,7 @@ extension StreamGraphView {
             room = recorded?.x ?? plotRect.width - linearWidth + max(start - step, 0)
         }
         defer { placeCaption(coverage, room: room, in: plotRect, configuration: configuration) }
-        guard filling else { return }
+        guard filling, !retro.isGlass else { return }
 
         let size = scroller.bounds.size
         if size != hatchSize {
@@ -748,7 +832,7 @@ extension StreamGraphView {
             boundary.path = line
             boundary.bounds = CGRect(x: 0, y: 0, width: 1, height: size.height)
         }
-        let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let isDark = isDark
         unrecorded.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(UnrecordedLook.washOpacity(dark: isDark)).cgColor
         hatch.strokeColor = NSColor.labelColor.withAlphaComponent(UnrecordedLook.hatchOpacity(dark: isDark)).cgColor
         boundary.strokeColor = NSColor.labelColor.withAlphaComponent(UnrecordedLook.edgeOpacity(dark: isDark)).cgColor
@@ -781,13 +865,14 @@ extension StreamGraphView {
             captionBadge.isHidden = true
             return
         }
-        let inset: CGFloat = 5
+        // In line with the axis labels' figures.
+        let inset: CGFloat = retro.isGlass ? 2 : 5
         let text = [full, short].first { inset + captionWidth($0) + 8 + 6 <= room }
         captionBadge.isHidden = text == nil
         guard let text else { return }
 
-        let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        let key = text + (isDark ? " dark" : " light") + (retro.isOn ? " \(light)" : "")
+        let isDark = isDark
+        let key = text + (isDark ? " dark" : " light") + (retro.isOn ? " \(retro) \(light)" : "")
         let width = captionWidth(text)
         if key != shownCaption {
             shownCaption = key
@@ -795,9 +880,10 @@ extension StreamGraphView {
             // app's secondary tone, as the system's falls under 4.5:1 here,
             // or on a retro panel the panel's labels'.
             let secondary = NSColor(cgColor: NSColor.secondaryText.cgColor) ?? .secondaryText
-            let color = retro.isOn ? NSColor(cgColor: tint(retro.ruling(lit: light).label)) ?? secondary : secondary
+            let color = retro.isOn ? retro.ruling(lit: light, dark: isDark).label.nsColor : secondary
             captionLabel.string = NSAttributedString(string: text, attributes: [.font: Self.captionFont, .foregroundColor: color])
-            captionBadge.backgroundColor = retro.isOn ? GraphColors.nsColor(retro.panel(lit: light)).withAlphaComponent(0.85).cgColor
+            captionBadge.backgroundColor = retro.isOn
+                ? retro.panel(lit: light, dark: isDark).nsColor.withAlphaComponent(retro.isGlass ? Self.chipOpacity : 0.85).cgColor
                 : NSColor.windowBackgroundColor.withAlphaComponent(isDark ? 0.7 : 0.8).cgColor
         }
         captionBadge.frame = CGRect(x: inset, y: bottom, width: width + 8, height: height)

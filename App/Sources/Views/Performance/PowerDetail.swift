@@ -15,9 +15,9 @@ struct PowerDetail: View {
             DeviceHeader(title: "Power", subtitle: subtitle(power), level: level(power))
             if let components = power.components {
                 breakdown(power, components)
-            } else if let watts = power.systemWatts {
+            } else if power.systemWatts != nil {
                 DeviceCard(tint: Theme.power) {
-                    DeviceCaption(title: "Whole-system power draw", trailing: Format.watts(watts))
+                    DeviceCaption(title: "Whole-system power draw")
                 } plot: {
                     GraphView(series: [GraphSeries(values: model.powerHistory.values, color: Theme.power)],
                               glows: true, minimumCeiling: 5, axis: Format.watts, cornerRadius: 8,
@@ -57,7 +57,7 @@ struct PowerDetail: View {
         if let watts = power.systemWatts {
             let peak = max(model.peakSystemWatts, watts)
             return LevelRow(fraction: peak > 0 ? watts / peak : 0, color: Theme.power, value: watts, format: Format.watts,
-                            caption: "of \(Format.watts(peak)) highest seen", label: "Power draw", figureWidth: 76)
+                            caption: "of \(Format.watts(peak)) highest seen", label: "Power draw")
         }
         if let battery = power.battery {
             return LevelRow(fraction: Double(battery.percent) / 100, color: Self.charging, value: Double(battery.percent),
@@ -104,7 +104,7 @@ struct PowerDetail: View {
         // The legend's two lines and the note's two come out of the height.
         let height = Hero.height(pane: pane, extra: 2 * Hero.legendLine + 40)
         return DeviceCard(tint: Theme.power, legend: legend, footnote: Self.restNote(components)) {
-            DeviceCaption(title: "Where the power goes", trailing: power.systemWatts.map { "\(Format.watts($0)) total" } ?? "")
+            DeviceCaption(title: "Where the power goes")
         } plot: {
             GraphView(series: series, glows: true, stacked: true, minimumCeiling: 5, axis: Format.watts,
                       cornerRadius: 8, squeeze: squeeze)
@@ -220,6 +220,7 @@ struct PowerDetail: View {
                 glows: true, minimumCeiling: 5, axis: Format.watts, cornerRadius: 8
             )
             .chartFrame(height: DetailGraph.secondary, tint: Self.charging)
+        } figures: {
             if let battery = power.battery { batteryStats(battery) }
         }
     }
@@ -243,14 +244,8 @@ struct PowerDetail: View {
 
     @ViewBuilder
     private func figures(_ power: PowerSample) -> some View {
-        if let watts = power.systemWatts {
-            Stat(label: "System power", number: watts, color: Theme.power, format: Format.watts)
-        }
         if let average = model.powerDetail.averageWatts {
             Stat(label: "Average since launch", number: average, format: Format.watts)
-        }
-        if model.peakSystemWatts > 0 {
-            Stat(label: "Highest seen", number: model.peakSystemWatts, format: Format.watts)
         }
         Stat(label: "Thermal state", value: power.thermalState.rawValue.capitalized)
         Stat(label: "Low Power Mode", value: power.isLowPowerMode ? "On" : "Off")

@@ -54,14 +54,10 @@ struct GPUDetail: View {
 
     private func clock() -> some View {
         let history = model.gpuDetail[gpu.id]?.frequency.values ?? []
-        var legend = [LegendItem(name: "Clock", color: Self.clock, value: gpu.frequencyMHz.map { Format.frequency(megahertz: $0) } ?? "Idle")]
-        if let active = gpu.activeResidency {
-            legend.append(LegendItem(name: "Powered on", color: Theme.gpu, value: Format.percent(active)))
-        }
-        if let watts = snapshot.power.components?.watts(.gpu) {
-            legend.append(LegendItem(name: "Power", color: Theme.power, value: Format.watts(watts)))
-        }
-        return ChartCard(title: "Clock speed", trailing: "average while powered on", tint: Self.clock, legend: legend) {
+        let clock = gpu.frequencyMHz.map { Format.frequency(megahertz: $0) } ?? "Idle"
+        let powered = gpu.activeResidency.map { " · powered on \(Format.percent($0))" } ?? ""
+        return ChartCard(title: "Clock speed", trailing: clock + powered, trailingHelp: "The clock's average while the GPU is powered on",
+                         tint: Self.clock) {
             GraphView(series: [GraphSeries(values: history, color: Self.clock)], glows: true, minimumCeiling: 500,
                       axis: { Format.frequency(megahertz: $0) }, cornerRadius: 8)
                 .chartFrame(height: DetailGraph.compact, tint: Self.clock)

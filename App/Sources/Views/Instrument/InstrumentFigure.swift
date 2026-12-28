@@ -13,6 +13,8 @@ struct InstrumentFigure: NSViewRepresentable {
     var warns = false
     /// The region's second light, for the second figure of a pair.
     var isSecond = false
+    /// A colour of its own, for a figure off the Overview, whose regions light theirs.
+    var color: Color?
     var format: (Double) -> String
     @Environment(\.instrumentLook) private var look
 
@@ -28,8 +30,8 @@ struct InstrumentFigure: NSViewRepresentable {
     func makeNSView(context: Context) -> AnimatedNumberView { AnimatedNumberView() }
 
     func updateNSView(_ view: AnimatedNumberView, context: Context) {
-        let ink = warns ? look.ink.warn : isSecond ? look.ink.second.lit : look.ink.lit
-        view.configure(format: format, font: .systemFont(ofSize: NSFont.systemFontSize), color: ink.nsColor,
+        let ink = color?.shown(dark: look.ink.isDark) ?? (warns ? look.ink.warn : isSecond ? look.ink.second.lit : look.ink.lit).nsColor
+        view.configure(format: format, font: .systemFont(ofSize: NSFont.systemFontSize), color: ink,
                        centered: false, look: GlyphCache.Look(style: look.style, glow: .off, dark: look.ink.isDark, panel: figure))
         if let value, value.isFinite { view.set(value) } else { view.setUnread() }
     }
@@ -37,6 +39,18 @@ struct InstrumentFigure: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: AnimatedNumberView, context: Context) -> CGSize? {
         let text = value.map(format) ?? PanelFigures.unread
         return CGSize(width: PanelFigures.width(of: text, figure: figure, style: look.style).rounded(.up), height: figure.height)
+    }
+}
+
+private extension Color {
+    /// This colour as the window's appearance has it, which the glyphs are drawn in once.
+    func shown(dark: Bool) -> NSColor {
+        let color = NSColor(self)
+        var shown = color
+        NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            shown = NSColor(cgColor: color.cgColor) ?? color
+        }
+        return shown
     }
 }
 

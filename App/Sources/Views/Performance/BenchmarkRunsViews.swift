@@ -51,7 +51,6 @@ struct SavedRuns: View, Equatable {
         let workspace = BenchmarkWorkspace.shared
         let picked = workspace.picked(kind, among: runs)
         VStack(alignment: .leading, spacing: 8) {
-            Divider()
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("Saved runs and sessions").font(.body.weight(.semibold))
                 Text(hint(picked))

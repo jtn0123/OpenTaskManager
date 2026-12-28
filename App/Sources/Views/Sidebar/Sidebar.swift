@@ -2,13 +2,6 @@ import AppKit
 import OTMKit
 import SwiftUI
 
-/// The window's faceplate, in the look's plate colour.
-struct PlateBackground: View {
-    @Environment(\.instrumentLook) private var look
-
-    var body: some View { look.ink.plate.color.ignoresSafeArea() }
-}
-
 /// Carries the plate over the toolbar, so it and the sidebar are one piece.
 struct PlateToolbar: ViewModifier {
     @Environment(\.colorScheme) private var scheme
@@ -95,34 +88,6 @@ private struct SidebarRow: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(page.rawValue)
-    }
-}
-
-/// What the selected row sits in: shaded along the top, light along the foot.
-private struct Recess: View {
-    @Environment(\.instrumentLook) private var look
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 5), ink = look.ink
-        shape.fill(ink.selection.color)
-            .overlay {
-                shape.strokeBorder(LinearGradient(colors: [.black.opacity(ink.isDark ? 0.55 : 0.28), .clear],
-                                                  startPoint: .top, endPoint: .center), lineWidth: 1)
-            }
-            .background { shape.fill(ink.plateEdge.color).offset(y: 1) }
-    }
-}
-
-/// A line scored in the plate: a dark cut with light on its lower lip.
-private struct PlateCut: View {
-    @Environment(\.instrumentLook) private var look
-
-    var body: some View {
-        VStack(spacing: 0) {
-            look.ink.plateCut.color.frame(height: 1)
-            look.ink.plateEdge.color.frame(height: 1)
-        }
-        .accessibilityHidden(true)
     }
 }
 

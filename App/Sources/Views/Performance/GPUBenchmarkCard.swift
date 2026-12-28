@@ -157,8 +157,7 @@ private struct GPUBenchmarkTile: View {
         .padding(.vertical, 8)
         // The row's height, so a tile with a caveat's extra line doesn't stand taller than its neighbours.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.gpu.fillShade.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(caveat == nil ? Theme.gpu.opacity(0.22) : BenchmarkLook.caution.opacity(0.45)))
+        .insetTile(tint: Theme.gpu, caution: caveat == nil ? nil : BenchmarkLook.caution.opacity(0.5))
         .accessibilityElement(children: .combine)
     }
 

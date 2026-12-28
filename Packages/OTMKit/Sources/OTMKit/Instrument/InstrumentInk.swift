@@ -78,6 +78,9 @@ public struct InstrumentInk: Sendable, Hashable {
     /// The wash under a trace's line, in `lit`, and the fuller one of the series below it, in `second`.
     public var traceWash: Wash { isDark ? Wash(top: 0.62, foot: 0.14) : Wash(top: 0.46, foot: 0.12) }
     public var secondWash: Wash { Wash(top: 0.6, foot: 0.6) }
+    /// A second trace's area over the first's, faint enough for both to show, and a stack's bands, each edged by its line.
+    public var overlapWash: Wash { isDark ? Wash(top: 0.36, foot: 0.08) : Wash(top: 0.28, foot: 0.08) }
+    public var bandWash: Wash { isDark ? Wash(top: 0.64, foot: 0.44) : Wash(top: 0.6, foot: 0.46) }
     /// The CPU's: all of the load, and over it the top app's part, much the fuller, so the
     /// two stay apart without colour.
     public var loadWash: Wash { isDark ? Wash(top: 0.6, foot: 0.2) : Wash(top: 0.42, foot: 0.16) }

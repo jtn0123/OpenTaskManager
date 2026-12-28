@@ -102,7 +102,7 @@ struct StorageScheduleStatus: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background)
+            .background { PlateFill() }
             .help(entries.map { ($0.path as NSString).abbreviatingWithTildeInPath }.joined(separator: ", "))
         }
     }

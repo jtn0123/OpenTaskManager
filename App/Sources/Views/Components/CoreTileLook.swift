@@ -1,8 +1,9 @@
 import AppKit
 
 /// The look of the CPU page's per-core graph tiles (`CoreGraphGrid`): a line
-/// of labels over the graph, the CPU's number and its load now, in a wash and
-/// border of its core type's colour that firm up with the load; the load
+/// of labels over the graph, the CPU's number and its load now, on a faint
+/// neutral ground on glass (`glassGround`), or elsewhere in a wash and border
+/// of its core type's colour that firm up with the load; the load
 /// takes that colour once the core is more than half busy.
 enum CoreTileLook {
     static let cornerRadius: CGFloat = 5
@@ -24,6 +25,8 @@ enum CoreTileLook {
     }
 
     static let washFoot = 0.02
+    /// The primary ink's opacity in a tile's ground on glass.
+    static let glassGround = 0.045
 
     /// The border's opacity for a load of 0 to 1.
     static func border(_ load: Double) -> Double {

@@ -66,13 +66,11 @@ struct CPUDetail: View {
         proxy.scrollTo(Self.graphID, anchor: .top)
     }
 
-    /// The figures under the main graph. Each core type's load is in the
-    /// legend over them where the graph draws the types apart.
+    /// The figures under the main graph, but for those in the legend over
+    /// them: kernel time, and each core type's load where the graph draws the types apart.
     @ViewBuilder
     private func figures(_ topology: CPUTopology) -> some View {
-        Stat(label: "Utilization", number: snapshot.cpu.usage, color: Theme.cpu) { Format.percent($0) }
         Stat(label: "User", number: snapshot.cpu.user) { Format.percent($0) }
-        Stat(label: "System (kernel)", number: snapshot.cpu.system) { Format.percent($0) }
         // With one kind of core, its load is the overall figure.
         if topology.tiers.count > 1, mode == CPUGraphMode.overall {
             ForEach(topology.tiers, id: \.level) { tier in

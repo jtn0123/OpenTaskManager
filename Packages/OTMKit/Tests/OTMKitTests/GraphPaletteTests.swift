@@ -46,13 +46,15 @@ struct GraphPaletteTests {
     /// or light mode, with the chart and colours' names: as text and legends
     /// draw them, or as `traces`, which light mode draws deeper.
     static func closest(_ palette: GraphPalette, vision: Vision, dark: Bool, traces: Bool = false) -> (distance: Double, pair: String) {
+        closest(palette, vision: vision) { dark ? $0.dark : traces ? palette.emphasis.trace($0.light) : $0.light }
+    }
+
+    /// The same for whatever `shade` draws of each colour.
+    static func closest(_ palette: GraphPalette, vision: Vision,
+                        shade: (GraphPalette.Swatch) -> RGB) -> (distance: Double, pair: String) {
         var closest = (distance: Double.infinity, pair: "")
         for (chart, names) in charts {
-            let seen = names.map { name -> (String, RGB) in
-                let swatch = swatch(name, in: palette)
-                let shade = dark ? swatch.dark : traces ? palette.emphasis.trace(swatch.light) : swatch.light
-                return (name, vision.simulate(shade))
-            }
+            let seen = names.map { name in (name, vision.simulate(shade(swatch(name, in: palette)))) }
             for (first, (a, colorA)) in seen.enumerated() {
                 for (b, colorB) in seen[(first + 1)...] {
                     let distance = OKLab.distance(colorA, colorB)

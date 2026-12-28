@@ -1,7 +1,7 @@
 import Foundation
 
-/// The retro display look Settings offers: live graphs on dark display
-/// panels, each resource lit in its own colour or all in one, and figures
+/// The retro display look Settings offers: live graphs and cards on sheets of
+/// glass, each resource lit in its own colour or all in one, and figures
 /// in smooth type or, the way instrument panels and old terminals showed
 /// them, as lit dots or bars. On by default, in Color and smooth type, which can
 /// also flood each panel with its colour as an instrument's (`instrument`).
@@ -40,7 +40,7 @@ public struct RetroDisplay: Sendable, Hashable {
     /// all in one.
     public enum Tint: String, CaseIterable, Sendable, Identifiable {
         /// Each resource lit in its own colour, made as vivid as it goes
-        /// (`GraphPalette.vivid`), on a panel tinted by its graph's first line.
+        /// (`GraphPalette.vivid`), on plain glass.
         case color
         case green, amber, cyan, red, yellow, white
 
@@ -134,30 +134,30 @@ public struct RetroDisplay: Sendable, Hashable {
     /// Whether panels are flooded with their colour when the look is on.
     private var floods: Bool { tint.isMulticolor && instrument }
 
-    /// What lit dots and bars sit on, unlit: black with a trace of the tint,
-    /// as a display's glass is.
-    public static let glass = RGB(0x070807)
-    /// A Color display's glass: smoked, a shade under a dark window, so a
-    /// panel takes on its colour and its grid shows, as a lit instrument
-    /// panel's does. One colour's stays black, where lines that step down
-    /// to the tint dimmed still read.
-    public static let smokedGlass = RGB(0x181818)
+    /// Whether graphs and cards are the instrument's glass, as the Overview is
+    /// (`InstrumentInk`): neutral, finely ruled, the colour all in the readings.
+    public var isGlass: Bool { isOn && !isInstrument }
+
+    /// Graphs stay dark by day too: Instrument panels, and the one-colour
+    /// tints, whose steps of brightness need the dark. Color's glass follows the window.
+    public var isDarkByDay: Bool { isOn && !(isGlass && tint.isMulticolor) }
+
     /// An instrument panel's glass: near black, so the colour flooding it
     /// (`instrumentFlood` of it) reads as its own and not as grey.
     public static let instrumentGlass = RGB(0x060606)
     public static let instrumentFlood = 0.17
 
-    /// The panel graphs draw on.
-    public var panel: RGB {
-        panel(lit: tint.tone)
+    /// The inks a graph draws with. Color's glass follows the window. One
+    /// colour's lines differ by brightness, which only shows on a dark
+    /// panel, so its glass is the night's in either appearance.
+    public func graphInk(dark: Bool) -> InstrumentInk {
+        dark || !tint.isMulticolor ? .night : .day
     }
 
-    /// The panel under lines lit in `tone`: the glass with a trace of it.
-    /// An instrument panel's glass is flooded with it.
-    public func panel(lit tone: RGB) -> RGB {
-        if floods { return ColorContrast.composite(tone, opacity: Self.instrumentFlood, over: Self.instrumentGlass) }
-        return tint.isMulticolor ? ColorContrast.composite(tone, opacity: 0.06, over: Self.smokedGlass)
-            : ColorContrast.composite(tone, opacity: 0.05, over: Self.glass)
+    /// The panel under lines lit in `tone`: plain glass, or an instrument
+    /// panel's flooded with it.
+    public func panel(lit tone: RGB, dark: Bool = true) -> RGB {
+        floods ? ColorContrast.composite(tone, opacity: Self.instrumentFlood, over: Self.instrumentGlass) : graphInk(dark: dark).glass
     }
 
     /// How a panel's grid, edge and axis labels draw over its glass.
@@ -168,27 +168,19 @@ public struct RetroDisplay: Sendable, Hashable {
         public var grid: Double
         public var minorGrid: Double
         public var majorGrid: Double
-        /// The edge and the axis labels, in the panel's light at these opacities.
+        /// The edge, in the panel's light at this opacity.
         public var edge: Double
-        public var label: Double
+        /// The axis labels' and the caption's.
+        public var label: RGB
     }
 
-    /// A panel lit in `tone`'s ruling. One colour's is all the tint, faint,
-    /// labels a little dimmed so the data comes first. Color's grid is
-    /// near white with a trace of the light, so every panel's reads alike
-    /// whatever its colour (in the tint, a blue one's barely showed), its
-    /// edge lit nearly as its line is, and its labels at full strength. An
-    /// instrument panel is ruled in its own colour, firmer on the flood,
-    /// a fine grid's many rows fainter than its quarters.
-    public func ruling(lit tone: RGB) -> Ruling {
-        guard tint.isMulticolor else {
-            return Ruling(ink: tone, grid: 0.13, minorGrid: 0.13, majorGrid: 0.22, edge: 0.28, label: 0.72)
-        }
-        if floods {
-            return Ruling(ink: tone, grid: 0.2, minorGrid: 0.085, majorGrid: 0.26, edge: 0.85, label: 1)
-        }
-        return Ruling(ink: ColorContrast.composite(tone, opacity: 0.2, over: .white),
-                      grid: 0.12, minorGrid: 0.045, majorGrid: 0.13, edge: 0.65, label: 0.95)
+    /// A panel lit in `tone`'s ruling: on glass the Overview's hairlines and
+    /// captions, with no edge of its own. An instrument panel is ruled in its
+    /// own colour, firm on the flood, a fine grid's many rows fainter than its quarters.
+    public func ruling(lit tone: RGB, dark: Bool = true) -> Ruling {
+        if floods { return Ruling(ink: tone, grid: 0.2, minorGrid: 0.085, majorGrid: 0.26, edge: 0.85, label: tone) }
+        let ink = graphInk(dark: dark)
+        return Ruling(ink: ink.rule, grid: 1, minorGrid: 0, majorGrid: 1, edge: 0, label: ink.ink2)
     }
 
     /// The opacity of the wide stroke under each graph line, and how far
@@ -284,11 +276,11 @@ extension RetroDisplay {
 }
 
 extension GraphEmphasis {
-    /// Retro panels are dark in either appearance, so traces keep their
-    /// tone; the grid is the panel's own (`RetroDisplay.ruling`).
+    /// One colour's panels are dark in either appearance, so traces keep
+    /// their tone; the grid is the panel's own (`RetroDisplay.ruling`).
     public static let retro = GraphEmphasis(lightTrace: 1, grid: 1, fill: 0.85, bands: 0.9)
     /// A Color display's: its lines carry the colour, lit, so the area
-    /// under one is a faint wash.
+    /// under one is a faint wash. Live graphs on glass take `InstrumentInk`'s washes instead.
     public static let vivid = GraphEmphasis(lightTrace: 1, grid: 1, fill: 0.4, bands: 0.9)
     /// An instrument panel's (`RetroDisplay.instrument`): the area under a
     /// line filled deep, as lit as the flood round it.

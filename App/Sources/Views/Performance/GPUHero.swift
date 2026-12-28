@@ -38,10 +38,10 @@ struct GPUHero: View {
         }
         if let memory = gpu.memoryInUse {
             return LevelRow(fraction: nil, color: Theme.gpu, value: Double(memory), format: MemoryDetail.bytesAxis,
-                            caption: "memory in use", label: "GPU utilization, not reported", figureWidth: 86)
+                            caption: "memory in use", label: "GPU utilization, not reported")
         }
         return LevelRow(fraction: nil, color: Theme.gpu, text: "—", caption: Unavailable.gpuUtilization.lowercased(),
-                        label: "GPU utilization, not reported", figureWidth: 0)
+                        label: "GPU utilization, not reported")
     }
 
     private func utilization(_ busy: Double) -> some View {
@@ -54,7 +54,7 @@ struct GPUHero: View {
             legend.append(LegendItem(name: "Tiler (geometry)", color: Self.tiler, value: Format.percent(tiler)))
         }
         return DeviceCard(tint: Theme.gpu, legend: legend) {
-            DeviceCaption(title: "Utilization", trailing: Format.percent(busy))
+            DeviceCaption(title: "Utilization")
         } plot: {
             GraphView(
                 series: [
@@ -97,17 +97,9 @@ struct GPUHero: View {
         }
     }
 
+    /// What the header and the graph's legend don't already give.
     @ViewBuilder
     private func figures() -> some View {
-        if let busy = gpu.deviceUtilization {
-            Stat(label: "Utilization", number: busy, color: Theme.gpu) { Format.percent($0) }
-        }
-        if let renderer = gpu.rendererUtilization {
-            Stat(label: "Renderer", number: renderer, color: Self.renderer) { Format.percent($0) }
-        }
-        if let tiler = gpu.tilerUtilization {
-            Stat(label: "Tiler", number: tiler, color: Self.tiler) { Format.percent($0) }
-        }
         if let frequency = gpu.frequencyMHz {
             Stat(label: "Clock", number: frequency) { Format.frequency(megahertz: $0) }
         }
@@ -116,9 +108,6 @@ struct GPUHero: View {
         }
         if let watts = snapshot.power.components?.watts(.gpu) {
             Stat(label: "Power", number: watts, format: Format.watts)
-        }
-        if let cores = gpu.coreCount {
-            Stat(label: "Cores", value: "\(cores)")
         }
         if gpu.deviceUtilization == nil {
             CapabilityNote(label: "Utilization", text: "Not reported",

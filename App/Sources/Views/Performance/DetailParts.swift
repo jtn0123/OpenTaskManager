@@ -40,9 +40,7 @@ struct MetricStrip<Content: View>: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(LinearGradient(colors: [tint.opacity(0.10), tint.opacity(0.03)], startPoint: .top, endPoint: .bottom),
-                        in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(tint.opacity(0.22)))
+            .background(CardSurface(tint: tint, glow: 0))
     }
 }
 
@@ -234,6 +232,20 @@ extension GPUSample {
     }
 }
 
+/// The square that ties a name to its line, in the colour the graph draws it:
+/// graphs that stay dark by day draw in the night's colours there too.
+struct GraphKeySquare: View {
+    var color: Color
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 2.5)
+            .fill(color)
+            .frame(width: 10, height: 10)
+            .environment(\.colorScheme, GraphColors.shared.retro.isDarkByDay ? .dark : scheme)
+    }
+}
+
 /// One entry in a chart legend: swatch, name and the current value.
 struct LegendItem: Identifiable {
     var id: String { name }
@@ -251,9 +263,7 @@ struct ChartLegend: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 18, alignment: .leading)], alignment: .leading, spacing: 6) {
             ForEach(items) { item in
                 HStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 2.5)
-                        .fill(item.color.gradient)
-                        .frame(width: 10, height: 10)
+                    GraphKeySquare(color: item.color)
                     if let icon = item.icon {
                         Image(nsImage: icon).resizable().frame(width: 14, height: 14)
                     }
@@ -268,7 +278,7 @@ struct ChartLegend: View {
 }
 
 /// A titled card around a chart, with a legend underneath.
-struct ChartCard<Chart: View>: View {
+struct ChartCard<Chart: View, Figures: View>: View {
     var title: String
     var trailing = ""
     /// What the trailing text means, on hover: a figure's exact measure.
@@ -279,10 +289,9 @@ struct ChartCard<Chart: View>: View {
     var note: String?
     /// A chart over time, with a time axis for the page's window under it.
     var timed = true
-    /// The detail's main graph, whose time axis holds the page's Fit
-    /// collected data toggle (`GraphFitToggle`).
-    var offersFit = false
     @ViewBuilder var chart: Chart
+    /// Figures that go with the chart, under its legend.
+    @ViewBuilder var figures: Figures
 
     var body: some View {
         Card(tint: tint) {
@@ -294,7 +303,7 @@ struct ChartCard<Chart: View>: View {
             }
             VStack(spacing: 3) {
                 chart
-                if timed { TimeAxis(offersFit: offersFit) }
+                if timed { TimeAxis() }
             }
             if !legend.isEmpty { ChartLegend(items: legend) }
             if let note {
@@ -303,7 +312,16 @@ struct ChartCard<Chart: View>: View {
                     .foregroundStyle(.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            figures
         }
+    }
+}
+
+extension ChartCard where Figures == EmptyView {
+    init(title: String, trailing: String = "", trailingHelp: String? = nil, tint: Color, legend: [LegendItem] = [],
+         note: String? = nil, timed: Bool = true, @ViewBuilder chart: () -> Chart) {
+        self.init(title: title, trailing: trailing, trailingHelp: trailingHelp, tint: tint, legend: legend,
+                  note: note, timed: timed, chart: chart, figures: { EmptyView() })
     }
 }
 
@@ -327,7 +345,7 @@ struct ShareBar: View {
                     let share = total > 0 ? max(segment.value, 0) / total : 0
                     if share > 0.002 {
                         RoundedRectangle(cornerRadius: 3)
-                            .fill(LinearGradient(colors: [segment.color, segment.color.opacity(0.65)], startPoint: .top, endPoint: .bottom))
+                            .fill(segment.color)
                             .frame(width: max((geometry.size.width - CGFloat(segments.count - 1) * 2) * share, 2))
                     }
                 }

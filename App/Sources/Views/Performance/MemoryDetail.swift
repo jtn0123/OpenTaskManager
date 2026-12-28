@@ -16,10 +16,10 @@ struct MemoryDetail: View {
     var body: some View {
         let memory = snapshot.memory
         VStack(alignment: .leading, spacing: 16) {
-            DeviceHeader(title: "Memory", subtitle: "\(Format.bytes(memory.physical)) · \(memory.pressure.rawValue) pressure",
+            DeviceHeader(title: "Memory", subtitle: model.topology.brand,
                          level: LevelRow(fraction: memory.usedFraction, color: Theme.memory, value: Double(memory.used),
                                          format: Self.bytesAxis, caption: "of \(Format.bytes(memory.physical)) in use",
-                                         label: "Memory in use", figureWidth: 86))
+                                         label: "Memory in use"))
             hero(memory)
             FillGrid(minimum: 280) {
                 swap(memory)
@@ -38,7 +38,7 @@ struct MemoryDetail: View {
     private func hero(_ memory: MemorySample) -> some View {
         let history = model.memoryDetail
         // The legend's two lines and the strip, with its caption, come out of the graph's height.
-        let height = Hero.height(pane: pane, extra: 2 * Hero.legendLine + Self.pressureHeight + 28)
+        let height = Hero.height(pane: pane, extra: 2 * Hero.legendLine + Self.pressureHeight + 32)
         return DeviceCard(
             tint: Theme.memory,
             legend: [
@@ -49,9 +49,9 @@ struct MemoryDetail: View {
                 LegendItem(name: "Free", color: Theme.other.opacity(0.35), value: Format.bytes(memory.free)),
             ]
         ) {
-            DeviceCaption(title: "What's in memory", trailing: "\(Format.bytes(memory.used)) used of \(Format.bytes(memory.physical))")
+            DeviceCaption(title: "What's in memory")
         } plot: {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 10) {
                 GraphView(
                     series: [
                         GraphSeries(values: history.wired.values, color: Theme.wired),
@@ -66,7 +66,6 @@ struct MemoryDetail: View {
                 pressureStrip(memory)
             }
         } figures: {
-            Stat(label: "In use", number: Double(memory.used), color: Theme.memory, format: Self.bytesAxis)
             Stat(label: "Available, incl. cache", number: Double(memory.free + memory.cached), format: Self.bytesAxis)
                 .help("Free memory plus cached files. macOS drops cached files as soon as apps need the room, so they count as available.")
             Stat(label: "Pressure", value: memory.pressure.rawValue.capitalized, color: Self.color(memory.pressure))
@@ -83,9 +82,9 @@ struct MemoryDetail: View {
         let color = Self.color(memory.pressure)
         let now = history.values.last.map { Format.percent($0) }
         return VStack(alignment: .leading, spacing: 3) {
-            HeroGraphTitle(title: "Memory pressure", trailing: memory.pressure.rawValue.capitalized + (now.map { " · \($0)" } ?? ""))
+            HeroGraphTitle(title: "Memory pressure", trailing: now ?? "")
             GraphView(series: [GraphSeries(values: history.values, color: color)], maxValue: 1,
-                      lineWidth: 1.5, cornerRadius: 8, squeeze: model.squeeze([.memoryPressure]))
+                      lineWidth: 1.5, glows: true, cornerRadius: 8, squeeze: model.squeeze([.memoryPressure]))
                 .heroPlot(height: Self.pressureHeight, tint: color, rows: 2)
         }
     }
@@ -157,7 +156,8 @@ struct MemoryDetail: View {
         let legend = apps.enumerated().map { LegendItem(name: $1.name, color: colors[$0], value: Format.bytes($1.current), icon: $1.icon) }
             + [LegendItem(name: "Everything else", color: Theme.other, value: Format.bytes(other.last ?? 0))]
         // Over the same window as the graphs above, so they line up.
-        return ChartCard(title: "Memory by app", trailing: "", tint: Theme.memory, legend: legend) {
+        return ChartCard(title: "Memory by app", trailing: "compressed and swapped memory included",
+                         trailingHelp: MemoryMeasure.byApp, tint: Theme.memory, legend: legend) {
             GraphView(series: series, glows: true, stacked: true, axis: Self.bytesAxis, axisUnits: .binaryBytes, cornerRadius: 8)
                 .chartFrame(height: DetailGraph.secondary, tint: Theme.memory)
         }
@@ -165,9 +165,9 @@ struct MemoryDetail: View {
 
     private static func color(_ pressure: MemoryPressure) -> Color {
         switch pressure {
-        case .normal: .green
-        case .warning: .yellow
-        case .critical: .red
+        case .normal: Theme.good
+        case .warning: Theme.fair
+        case .critical: Theme.bad
         }
     }
 }

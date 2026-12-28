@@ -214,14 +214,14 @@ struct HistoryPinnedRail: View {
     }
 }
 
-/// The pinned rail's room above and below, on the page's background, which
+/// The pinned rail's room above and below, on the window's plate, which
 /// covers the charts as they scroll under it.
 private struct HistoryPinnedRoom: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(.top, 4)
             .padding(.bottom, 8)
-            .background(.background)
+            .background { PlateFill() }
     }
 }
 

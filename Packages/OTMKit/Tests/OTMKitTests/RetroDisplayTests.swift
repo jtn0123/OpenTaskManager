@@ -8,7 +8,7 @@ struct RetroDisplayTests {
 
     // MARK: Palette
 
-    /// Live graphs draw on the dark panel whatever the appearance, so it's
+    /// One colour's graphs draw on dark glass whatever the appearance, so it's
     /// the dark shades that share a chart there; lines that share one still
     /// differ by brightness, not only by dashes. One display
     /// colour can't give seven resources seven colours, and needn't: each
@@ -32,7 +32,7 @@ struct RetroDisplayTests {
     @Test(arguments: RetroDisplay.Tint.allCases)
     func everyRoleHasAShadeThatReads(_ tint: RetroDisplay.Tint) {
         let palette = GraphPalette.retro(tint)
-        let panel = RetroDisplay(style: .dotMatrix, tint: tint, glow: .soft).panel
+        let panel = RetroDisplay(style: .dotMatrix, tint: tint, glow: .soft).panel(lit: tint.tone)
         for role in Role.allCases {
             #expect(ColorContrast.ratio(palette[role].dark, panel) >= 3, "\(tint) \(role) on the panel")
             #expect(ColorContrast.ratio(palette[role].light, .white) >= 4.5 - 0.01, "\(tint) \(role) on white")
@@ -57,39 +57,90 @@ struct RetroDisplayTests {
         let display = RetroDisplay(style: .segments, tint: tint, glow: .off)
         #expect(ColorContrast.ratio(display.readout.light, .white) >= 4.5 - 0.01)
         #expect(ColorContrast.ratio(display.readout.dark, GraphPalette.darkBackground) >= 3)
-        #expect(ColorContrast.ratio(tint.tone, display.panel) >= 6, "lit on unlit glass")
+        #expect(ColorContrast.ratio(tint.tone, display.panel(lit: tint.tone)) >= 6, "lit on unlit glass")
     }
 
     @Test func aOneColourPanelIsNearlyBlack() {
         for tint in Self.oneColor {
-            let panel = RetroDisplay(style: .dotMatrix, tint: tint, glow: .soft).panel
+            let panel = RetroDisplay(style: .dotMatrix, tint: tint, glow: .soft).panel(lit: tint.tone)
             #expect(ColorContrast.luminance(panel) < 0.01)
         }
     }
 
-    @Test func aColorPanelIsSmokedGlassTintedByItsLight() {
-        let display = RetroDisplay(style: .dotMatrix, tint: .color, glow: .soft)
-        for role in [Role.cpu, .memory, .disk, .network] {
+    @Test func graphsAreOnTheOverviewsGlass() {
+        let color = RetroDisplay(style: .smooth, tint: .color, glow: .soft)
+        #expect(color.isGlass)
+        // Neutral, whatever lights it: Color's follows the window, one colour's is the night's.
+        for role in Role.allCases {
             let light = GraphPalette.retro(.color)[role].dark
-            let panel = display.panel(lit: light)
-            // A shade under a dark window, its light still well clear of it.
-            #expect(ColorContrast.luminance(panel) < ColorContrast.luminance(GraphPalette.darkBackground) * 1.25)
-            #expect(ColorContrast.luminance(panel) > ColorContrast.luminance(RetroDisplay.glass))
-            #expect(ColorContrast.ratio(light, panel) >= 3, "\(role)")
-            #expect(PerceptualColor.lab(panel).chroma > PerceptualColor.lab(RetroDisplay.smokedGlass).chroma)
+            #expect(color.panel(lit: light, dark: true) == InstrumentInk.night.glass)
+            #expect(color.panel(lit: light, dark: false) == InstrumentInk.day.glass)
+        }
+        for tint in Self.oneColor {
+            let display = RetroDisplay(style: .smooth, tint: tint, glow: .soft)
+            #expect(display.isGlass && display.panel(lit: tint.tone, dark: false) == InstrumentInk.night.glass, "\(tint)")
+            #expect(display.isDarkByDay, "\(tint)")
+        }
+        #expect(!RetroDisplay(style: .off, tint: .color, glow: .soft).isGlass)
+        #expect(!RetroDisplay(style: .smooth, tint: .color, glow: .soft, instrument: true).isGlass)
+        // Only Color's glass, and no display at all, follow the window.
+        #expect(!color.isDarkByDay && !RetroDisplay(style: .off, tint: .amber, glow: .soft).isDarkByDay)
+        #expect(RetroDisplay(style: .smooth, tint: .color, glow: .soft, instrument: true).isDarkByDay)
+    }
+
+    @Test(arguments: [true, false])
+    func glassIsRuledInHairlinesWithLabelsThatRead(_ dark: Bool) {
+        let color = RetroDisplay(style: .smooth, tint: .color, glow: .soft)
+        let ruling = color.ruling(lit: RGB(0x067CFF), dark: dark), glass = color.panel(lit: RGB(0x067CFF), dark: dark)
+        #expect(ruling == color.ruling(lit: RGB(0x30D058), dark: dark), "the same whatever its colour")
+        #expect(ruling.edge == 0 && ruling.minorGrid == 0)
+        #expect(ColorContrast.ratio(ruling.label, glass) >= 4.5)
+        // There, but never as strong as a reading.
+        let rule = ColorContrast.ratio(ruling.ink, glass)
+        #expect(rule > 1.1 && rule < 2, "\(rule)")
+    }
+
+    /// What Color's glass draws a preset's colours in: lit by night
+    /// (`InstrumentInk.tone(for:)`), deepened a little further by day.
+    static func onGlass(_ preset: GraphPalette.Preset) -> GraphPalette {
+        GraphPalette.retro(.color, base: GraphPalette.preset(preset))
+    }
+
+    @Test(arguments: GraphPalette.Preset.allCases)
+    func coloursReadOnTheGlass(_ preset: GraphPalette.Preset) {
+        let palette = Self.onGlass(preset)
+        let day = InstrumentInk.day.glass, night = InstrumentInk.night
+        for swatch in Role.allCases.map({ palette[$0] }) + palette.series {
+            #expect(ColorContrast.ratio(swatch.glassLight, day) >= swatch.lightContrast - 0.02, "\(preset) \(swatch.tone.hex) by day")
+            #expect(ColorContrast.displayP3Ratio(night.tone(for: swatch), night.glass) >= swatch.darkContrast - 0.01,
+                    "\(preset) \(swatch.tone.hex) by night")
         }
     }
 
-    @Test func aColorPanelsRulingReadsWhateverItsColour() {
-        let color = RetroDisplay(style: .dotMatrix, tint: .color, glow: .soft)
-        let blue = color.ruling(lit: RGB(0x067CFF)), green = color.ruling(lit: RGB(0x30D058))
-        // Near white either way, so a blue panel's grid shows as a green one's does.
-        #expect(abs(ColorContrast.luminance(blue.ink) - ColorContrast.luminance(green.ink)) < 0.12)
-        #expect(blue.minorGrid < blue.grid && blue.grid <= blue.majorGrid)
-        #expect(blue.edge > RetroDisplay(style: .dotMatrix, tint: .green, glow: .soft).ruling(lit: RGB(0x30D058)).edge)
-        // One colour's grid stays its tint.
-        let amber = RetroDisplay(style: .dotMatrix, tint: .amber, glow: .soft)
-        #expect(amber.ruling(lit: RetroDisplay.Tint.amber.tone).ink == RetroDisplay.Tint.amber.tone)
+    @Test(arguments: oneColor)
+    func oneColoursTypeReadsOnTheDayGlass(_ tint: RetroDisplay.Tint) {
+        let palette = GraphPalette.retro(tint)
+        for swatch in Role.allCases.map({ palette[$0] }) + palette.series {
+            #expect(ColorContrast.ratio(swatch.glassLight, InstrumentInk.day.glass) >= 4.48, "\(tint) \(swatch.tone.hex)")
+        }
+    }
+
+    @Test(arguments: GraphPalette.Preset.allCases)
+    func chartColoursStayApartOnTheGlass(_ preset: GraphPalette.Preset) {
+        let palette = Self.onGlass(preset)
+        let night = GraphPaletteTests.closest(palette, vision: .typical) { InstrumentInk.night.tone(for: $0) }
+        #expect(night.distance >= GraphPaletteTests.apart, "\(night.pair) \(night.distance) by night")
+        let day = GraphPaletteTests.closest(palette, vision: .typical) { $0.glassLight }
+        #expect(day.distance >= GraphPaletteTests.apart, "\(day.pair) \(day.distance) by day")
+    }
+
+    @Test(arguments: Vision.allCases)
+    func colourBlindColoursStayApartOnTheGlass(_ vision: Vision) {
+        let palette = Self.onGlass(.colorBlind)
+        let night = GraphPaletteTests.closest(palette, vision: vision) { InstrumentInk.night.tone(for: $0) }
+        #expect(night.distance >= GraphPaletteTests.apart, "\(vision): \(night.pair) \(night.distance) by night")
+        let day = GraphPaletteTests.closest(palette, vision: vision) { $0.glassLight }
+        #expect(day.distance >= GraphPaletteTests.apart, "\(vision): \(day.pair) \(day.distance) by day")
     }
 
     @Test func aColorDisplaysGlowIsTighterAndBrighter() {
@@ -107,7 +158,7 @@ struct RetroDisplayTests {
         for role in [Role.cpu, .memory, .disk, .network] {
             let light = GraphPalette.retro(.color, instrument: true)[role].dark
             let panel = instrument.panel(lit: light)
-            // Far more of its colour than smoked glass takes, still dark enough that its line reads.
+            // Far more of its colour than plain glass, still dark enough that its line reads.
             #expect(PerceptualColor.lab(panel).chroma > PerceptualColor.lab(plain.panel(lit: light)).chroma * 2, "\(role)")
             #expect(ColorContrast.luminance(panel) < ColorContrast.luminance(GraphPalette.darkBackground) * 1.5, "\(role)")
             #expect(ColorContrast.ratio(light, panel) >= 3, "\(role)")
@@ -132,7 +183,8 @@ struct RetroDisplayTests {
             let asked = RetroDisplay(style: .dotMatrix, tint: tint, glow: .soft, instrument: true)
             let plain = RetroDisplay(style: .dotMatrix, tint: tint, glow: .soft)
             #expect(!asked.isInstrument, "\(tint)")
-            #expect(asked.panel == plain.panel && asked.ruling(lit: tint.tone) == plain.ruling(lit: tint.tone), "\(tint)")
+            #expect(asked.panel(lit: tint.tone) == plain.panel(lit: tint.tone), "\(tint)")
+            #expect(asked.ruling(lit: tint.tone) == plain.ruling(lit: tint.tone), "\(tint)")
             #expect(asked.bloom == plain.bloom, "\(tint)")
             #expect(GraphPalette.retro(tint, instrument: true) == GraphPalette.retro(tint), "\(tint)")
         }
@@ -238,14 +290,6 @@ struct RetroDisplayTests {
         let palette = GraphPalette.retro(.color, base: GraphPalette.preset(.standard).overriding([.cpu: mine]))
         let lab = PerceptualColor.lab(palette[.cpu].tone), own = PerceptualColor.lab(mine)
         #expect(abs(atan2(lab.b, lab.a) - atan2(own.b, own.a)) < 0.02)
-    }
-
-    @Test func aPanelTakesATraceOfItsLight() {
-        let display = RetroDisplay(style: .dotMatrix, tint: .green, glow: .soft)
-        let green = display.panel(lit: RetroDisplay.Tint.green.tone)
-        #expect(green.green > green.red && ColorContrast.luminance(green) < 0.01)
-        let color = RetroDisplay(style: .dotMatrix, tint: .color, glow: .soft)
-        #expect(color.panel == color.panel(lit: RetroDisplay.Tint.color.tone))
     }
 
     @Test func theMostVividColourStaysInsideSRGB() throws {

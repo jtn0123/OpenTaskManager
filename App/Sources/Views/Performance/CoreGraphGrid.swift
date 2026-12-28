@@ -8,7 +8,8 @@ import SwiftUI
 /// type's colour and its kernel time as a line, on one shared scale. The
 /// tiles' height is capped by default to leave room for the summary
 /// figures. In `CoreTileLook` the CPU's number and load stand over the plot,
-/// in a wash and border that firm up with the load.
+/// on a faint neutral ground, or off the glass in a wash and border that firm
+/// up with the load.
 ///
 /// One AppKit view hosting a `StreamGraphView` per CPU, so every tile
 /// scrolls, its fine grid too, as the page's other graphs do, while SwiftUI
@@ -51,6 +52,7 @@ struct CoreGraphGrid: NSViewRepresentable {
                                        busy: Array($0.busy.suffix(capacity + 1)), kernel: Array($0.kernel.suffix(capacity + 1)))
             },
             groups: groups, requestedHeight: height, larger: larger, top: top, kernelColor: NSColor(kernelColor),
+            onGlass: GraphColors.shared.retro.isGlass, ownPanels: GraphColors.shared.retro.isDarkByDay,
             colors: GraphColors.shared.revision, capacity: max(capacity, 2)
         )
         view.update(readings, interval: context.environment.sampleInterval, streams: context.environment.streamsGraphs)
@@ -88,6 +90,10 @@ final class CoreGraphGridView: NSView {
         var larger: Bool
         var top: Double
         var kernelColor: NSColor
+        /// Whether the grid lies on glass, whose tiles don't take their load's colour.
+        var onGlass: Bool
+        /// Whether each graph is a panel of its own: dark by day, on a pale card.
+        var ownPanels: Bool
         /// The graph colours' revision, which restyles the tiles when it changes.
         var colors: Int
         var capacity: Int
@@ -141,6 +147,7 @@ final class CoreGraphGridView: NSView {
     private var styledFor: [String] = []
     private var laidOutSize: CGSize = .zero
     private var kernelColor = NSColor.systemPink
+    private var onGlass = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -164,6 +171,7 @@ final class CoreGraphGridView: NSView {
         requestedHeight = readings.requestedHeight
         larger = readings.larger
         kernelColor = readings.kernelColor
+        onGlass = readings.onGlass
         syncChrome(count: tiles.count)
         self.tiles = tiles
         let identity = tiles.map { "\($0.cpu)\($0.kind)" } + [String(readings.colors)]
@@ -190,6 +198,7 @@ final class CoreGraphGridView: NSView {
                 stacked: false, minimumCeiling: 0, maximumCeiling: .infinity, axis: nil, axisUnits: .plain, axisNote: nil,
                 cornerRadius: Self.radius - 1
             )
+            item.graph.drawsPanel = !onGlass || readings.ownPanels
             item.graph.update(configuration, interval: interval, streams: streams)
             setFigure(item, tile: tile)
         }
@@ -326,9 +335,22 @@ final class CoreGraphGridView: NSView {
 
     /// Each tile's wash and border firm up with its load, easing between
     /// readings, in steps of a tenth so an idle grid doesn't restyle every tick.
+    /// On glass they're still: each tile is a faint, neutral ground, its load in its graph and figure.
     private func updateLoad() {
         CATransaction.begin()
         CATransaction.setAnimationDuration(0.4)
+        defer { CATransaction.commit() }
+        if onGlass {
+            let ground = NSColor.labelColor.withAlphaComponent(CoreTileLook.glassGround)
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                for item in chrome where item.shownLoad != 0 {
+                    item.shownLoad = 0
+                    item.wash.colors = [ground.cgColor, ground.cgColor]
+                    item.border.borderColor = nil
+                }
+            }
+            return
+        }
         effectiveAppearance.performAsCurrentDrawingAppearance {
             for (item, tile) in zip(chrome, tiles) {
                 let step = (min(max(tile.busy.last ?? 0, 0), 1) * 10).rounded() / 10
@@ -340,7 +362,6 @@ final class CoreGraphGridView: NSView {
                 item.border.borderColor = color.withAlphaComponent(CoreTileLook.border(step)).cgColor
             }
         }
-        CATransaction.commit()
     }
 }
 

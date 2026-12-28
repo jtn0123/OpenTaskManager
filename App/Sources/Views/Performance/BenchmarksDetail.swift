@@ -280,10 +280,10 @@ private struct BenchmarkContextStrip: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            Rectangle().fill(.background).padding(.horizontal, -20)
+            PlateFill().padding(.horizontal, -20)
         }
         .overlay(alignment: .bottom) {
-            Divider().padding(.horizontal, -20)
+            PlateCut().padding(.horizontal, -20)
         }
     }
 }

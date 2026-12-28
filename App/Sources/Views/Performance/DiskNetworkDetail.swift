@@ -16,7 +16,7 @@ struct DiskDetail: View {
         let choices = volumes.map { DiskSpeedVolumeChoice(name: $0.name, mountPoint: $0.mountPoint, isRoot: $0.isRoot) }
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
                     SpeedTestHeader(title: DiskText.title(disk), subtitle: DiskText.device(disk), action: "Test disk speed…",
                                     help: "Go to the disk speed test below. It starts only when you click Run Test.",
                                     last: lastTest(choices)) {
@@ -57,14 +57,13 @@ struct DiskDetail: View {
         // The two graphs' caption lines and the gap between them come out of the height.
         let height = Hero.height(pane: pane, extra: Hero.legendLine + 2 * 19 + 8)
         DeviceCard(tint: Theme.disk, legend: [
-            LegendItem(name: "Active time", color: Theme.disk, value: Format.percent(disk.activeFraction)),
             LegendItem(name: "Read", color: Theme.disk, value: Format.bytesPerSecond(disk.readBytesPerSecond)),
             LegendItem(name: "Write (dashed)", color: Theme.diskSecondary, value: Format.bytesPerSecond(disk.writeBytesPerSecond)),
         ]) {
             DeviceCaption(title: "Activity")
         } plot: {
             VStack(alignment: .leading, spacing: 8) {
-                HeroGraphTitle(title: "Active time", trailing: Format.percent(disk.activeFraction))
+                HeroGraphTitle(title: "Active time")
                 GraphView(series: [GraphSeries(values: model.diskActiveHistory[disk.id]?.values ?? [], color: Theme.disk)],
                           maxValue: 1, glows: true, axis: { Format.percent($0) }, cornerRadius: 8,
                           squeeze: model.squeeze([.diskActive(disk.id)]))
@@ -82,9 +81,6 @@ struct DiskDetail: View {
                     .heroPlot(height: (height * 0.62).rounded(), tint: Theme.disk)
             }
         } figures: {
-            Stat(label: "Read", number: disk.readBytesPerSecond, color: Theme.disk, format: Format.bytesPerSecond)
-            Stat(label: "Write", number: disk.writeBytesPerSecond, color: Theme.diskSecondary, format: Format.bytesPerSecond)
-            Stat(label: "Active time", number: disk.activeFraction) { Format.percent($0) }
             Stat(label: "IOPS", number: disk.readOperationsPerSecond + disk.writeOperationsPerSecond) { Format.fixed($0, 0) }
             Stat(label: "Read since boot", value: Format.bytes(disk.totalRead))
             Stat(label: "Written since boot", value: Format.bytes(disk.totalWritten))
@@ -181,7 +177,7 @@ struct NetworkDetail: View {
         let sent = model.networkOutHistory[link.id]?.values ?? []
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
                     SpeedTestHeader(title: link.displayName, subtitle: link.name, action: "Test Internet quality…",
                                     help: "Go to the Internet quality test below. It starts only when you click Run Test, "
                                         + "as it loads the connection for about \(Int(NetworkQuality.typicalSeconds)) s.",
@@ -189,7 +185,7 @@ struct NetworkDetail: View {
                         SpeedTestHeader.scrollToCard(proxy)
                         revealTest += 1
                     }
-                    level()
+                    level(received: received, sent: sent)
                 }
                 // A card like Apps using the network below it, so the two
                 // plots run edge to edge over the same minutes.
@@ -207,8 +203,6 @@ struct NetworkDetail: View {
                               cornerRadius: 8, squeeze: model.squeeze([.networkIn(link.id), .networkOut(link.id)]))
                         .heroPlot(height: Hero.height(pane: pane, extra: Hero.legendLine), tint: Theme.network)
                 } figures: {
-                    Stat(label: "Receive", number: link.receivedBytesPerSecond, color: Theme.network, format: Format.bitsPerSecond)
-                    Stat(label: "Send", number: link.sentBytesPerSecond, color: Theme.networkSecondary, format: Format.bitsPerSecond)
                     Stat(label: "Received", value: Format.bytes(link.totalReceived))
                     Stat(label: "Sent", value: Format.bytes(link.totalSent))
                     if let speed = link.linkSpeed { Stat(label: "Link speed", value: Format.bitsPerSecond(Double(speed) / 8)) }
@@ -227,16 +221,13 @@ struct NetworkDetail: View {
         }
     }
 
-    /// Traffic both ways, lit as a share of the link's speed where the
-    /// interface reports one (each way can use all of it, so the busier way's
-    /// share); where it doesn't, the bar stays dim rather than guess.
-    private func level() -> some View {
-        let busier = max(link.receivedBytesPerSecond, link.sentBytesPerSecond)
-        let share = link.linkSpeed.flatMap { $0 > 0 ? busier * 8 / Double($0) : nil }
-        let caption = link.linkSpeed.map { "of a \(Format.bitsPerSecond(Double($0) / 8)) link" } ?? "link speed not reported"
-        return LevelRow(fraction: share.map { min($0, 1) }, color: Theme.network,
-                        value: link.receivedBytesPerSecond + link.sentBytesPerSecond, format: Format.bitsPerSecond,
-                        caption: caption, label: "Network traffic", figureWidth: 96)
+    /// Traffic both ways, against the most there's been in the graphs' window:
+    /// a share of the link's speed, which the figures give, hardly ever shows.
+    private func level(received: [Double], sent: [Double]) -> some View {
+        let now = link.receivedBytesPerSecond + link.sentBytesPerSecond
+        let peak = max(GraphMath.finitePeak(GraphMath.tailSum([received, sent])), now)
+        return LevelRow(fraction: peak > 0 ? now / peak : 0, color: Theme.network, value: now, format: Format.bitsPerSecond,
+                        caption: "down and up, against a recent peak of \(Format.bitsPerSecond(peak))", label: "Network traffic")
     }
 
     /// This link's last Internet quality result, or that a test is running on it.

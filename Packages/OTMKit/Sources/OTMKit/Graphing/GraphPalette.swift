@@ -99,6 +99,11 @@ public struct GraphPalette: Sendable, Hashable {
         public var light: RGB {
             ColorContrast.deepened(tone, toContrast: lightContrast)
         }
+
+        /// The same on the day glass (`InstrumentInk.day`), a little darker than white.
+        public var glassLight: RGB {
+            ColorContrast.deepened(tone, toContrast: lightContrast * ColorContrast.ratio(InstrumentInk.day.glass, .white))
+        }
     }
 
     /// The window background in dark mode, #1E1E1E: what a dark-mode line
@@ -110,6 +115,9 @@ public struct GraphPalette: Sendable, Hashable {
     public let series: [Swatch]
     /// How much the lines outweigh the grid and fills around them.
     public internal(set) var emphasis: GraphEmphasis
+    /// Whether its tones were picked to stay apart under a colour-blind eye,
+    /// which making them purer would undo.
+    var keepsTones = false
 
     public subscript(role: Role) -> Swatch {
         swatches[role] ?? Swatch(tone: RGB(0x808080), lightContrast: 4.5, darkContrast: 3)
@@ -129,8 +137,9 @@ public struct GraphPalette: Sendable, Hashable {
     /// This palette with each colour as vivid as sRGB allows in its own hue,
     /// a little deeper than it was (`vividDepth`) where that leaves it purer: the
     /// retro look's Color tint, lines glowing on a near-black panel. Greys
-    /// stay grey; the contrast floors stay the preset's.
+    /// stay grey; the contrast floors stay the preset's. Colour-blind friendly keeps its tones.
     public func vivid() -> GraphPalette {
+        guard !keepsTones else { return self }
         func vivid(_ swatch: Swatch) -> Swatch {
             var swatch = swatch
             let lab = PerceptualColor.lab(swatch.tone)
@@ -184,7 +193,7 @@ extension GraphPalette {
         .gpu: RGB(red: 0.10, green: 0.74, blue: 0.80),
         .disk: RGB(red: 0.20, green: 0.74, blue: 0.44),
         .network: RGB(red: 0.98, green: 0.55, blue: 0.20),
-        .power: RGB(red: 0.95, green: 0.72, blue: 0.12),
+        .power: RGB(red: 0.95, green: 0.74, blue: 0.12),
         .diskSecondary: RGB(red: 0.74, green: 0.90, blue: 0.24),
         .networkSecondary: RGB(red: 0.98, green: 0.80, blue: 0.30),
         .thermal: RGB(red: 1.00, green: 0.42, blue: 0.30),
@@ -202,7 +211,7 @@ extension GraphPalette {
         .restOfSystem: RGB(red: 0.62, green: 0.58, blue: 0.48),
         .charging: RGB(red: 0.30, green: 0.85, blue: 0.45),
         .discharging: RGB(red: 0.98, green: 0.45, blue: 0.35),
-        .gpuRenderer: RGB(red: 0.58, green: 0.92, blue: 0.96),
+        .gpuRenderer: RGB(red: 0.66, green: 0.88, blue: 0.36),
         .gpuTiler: RGB(red: 0.36, green: 0.62, blue: 1.00),
         .gpuClock: RGB(red: 0.45, green: 0.95, blue: 0.75),
         .storageSensor: RGB(red: 0.30, green: 0.80, blue: 0.62),
@@ -237,21 +246,23 @@ extension GraphPalette {
     static let colorBlind: GraphPalette = {
         let sky = RGB(0x56B4E9), blue = RGB(0x0072B2), orange = RGB(0xE69F00), yellow = RGB(0xF0E442)
         let vermillion = RGB(0xD55E00), purple = RGB(0xCC79A7), green = RGB(0x009E73)
-        // A dim neutral for "everything else", under the hues around it.
-        let grey = RGB(0x6E6E6E), beige = RGB(0xB5AC98)
+        // Dim neutrals for "everything else" and the rest of the system, under the hues around them.
+        let grey = RGB(0x6E6E6E), taupe = RGB(0x736F66)
         let depth: [RGB: Double] = [sky: 4.5, blue: 6.5, orange: 6.5, yellow: 4.5, vermillion: 10, purple: 8, green: 4.5,
-                                    grey: 5.5, beige: 8]
+                                    grey: 5.5, taupe: 8]
         let tones: [Role: RGB] = [
             .cpu: sky, .memory: purple, .gpu: green, .disk: blue, .network: orange, .power: yellow,
             .diskSecondary: sky, .networkSecondary: yellow, .thermal: vermillion, .fan: sky, .slowerTier: orange, .other: grey,
             .wired: vermillion, .compressed: orange, .cached: sky, .swap: vermillion, .pageIn: sky, .pageOut: purple,
-            .neuralEngine: yellow, .dram: blue, .restOfSystem: beige, .charging: blue, .discharging: vermillion,
+            .neuralEngine: yellow, .dram: blue, .restOfSystem: taupe, .charging: blue, .discharging: vermillion,
             .gpuRenderer: sky, .gpuTiler: blue, .gpuClock: sky, .storageSensor: sky, .batterySensor: yellow,
         ]
         // Blues and yellows alternate up a stack of apps, so neighbours differ most.
         let series = [sky, orange, blue, yellow, vermillion, purple]
-        return GraphPalette(tones: tones, series: series, light: 4.5, dark: 3, depths: tones.mapValues { depth[$0] ?? 4.5 },
-                            seriesDepths: series.map { depth[$0] ?? 4.5 }, emphasis: .colorBlind)
+        var palette = GraphPalette(tones: tones, series: series, light: 4.5, dark: 3, depths: tones.mapValues { depth[$0] ?? 4.5 },
+                                   seriesDepths: series.map { depth[$0] ?? 4.5 }, emphasis: .colorBlind)
+        palette.keepsTones = true
+        return palette
     }()
 
     /// The standard hues at WCAG AAA, 7:1, against white in light mode and

@@ -363,8 +363,7 @@ private struct FigureTile: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(tint.fillShade.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(caveat == nil ? tint.opacity(0.22) : BenchmarkLook.caution.opacity(0.5)))
+        .insetTile(tint: tint, caution: caveat == nil ? nil : BenchmarkLook.caution.opacity(0.5))
         .accessibilityElement(children: .combine)
     }
 }

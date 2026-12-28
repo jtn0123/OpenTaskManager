@@ -19,25 +19,6 @@ public enum HeroHeight {
     }
 }
 
-/// The segments of a level bar: how many fit a width, and how many a
-/// reading lights.
-public enum LevelSegments {
-    /// Segments this many points wide, `gap` apart, fill `width`; never fewer than 10.
-    public static func count(width: Double, segment: Double = 5, gap: Double = 2.5) -> Int {
-        guard width.isFinite, width > 0, segment > 0 else { return 10 }
-        return max(Int((width + gap) / (segment + gap)), 10)
-    }
-
-    /// Segments lit for `fraction` of `count`: a reading above zero lights
-    /// at least one, so a busy-but-light load isn't shown as none, and only
-    /// a full reading lights them all.
-    public static func lit(_ fraction: Double, of count: Int) -> Int {
-        guard fraction.isFinite, fraction > 0, count > 0 else { return 0 }
-        if fraction >= 1 { return count }
-        return min(max(Int((fraction * Double(count)).rounded()), 1), count - 1)
-    }
-}
-
 /// The columns of a grid of label-over-value figures: as many as fit
 /// `width` at `minimum` points each, `spacing` apart, never more than there
 /// are figures. Each keeps the width it would have in a full row, so a

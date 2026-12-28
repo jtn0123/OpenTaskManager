@@ -154,7 +154,7 @@ struct NetworkUsageRow: View {
     var body: some View {
         HStack(spacing: 8) {
             if let swatch {
-                RoundedRectangle(cornerRadius: 2.5).fill(swatch.gradient).frame(width: 10, height: 10)
+                GraphKeySquare(color: swatch)
             }
             Image(nsImage: icon).resizable().frame(width: 16, height: 16)
             Text(name).lineLimit(1)

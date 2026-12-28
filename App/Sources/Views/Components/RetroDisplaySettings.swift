@@ -2,7 +2,7 @@ import AppKit
 import OTMKit
 import SwiftUI
 
-/// Settings' retro display look: off, or live graphs on dark panels with
+/// Settings' retro display look: off, or live graphs on sheets of glass with
 /// figures in smooth type, lit dots or bars; its colour and glow; Color's
 /// instrument panels; and a still preview. Every change goes through
 /// `GraphColors`, which saves it and redraws the graphs and figures at once.
@@ -34,12 +34,13 @@ struct RetroDisplaySettings: View {
                     : "Instrument panels are drawn in Color only")
             VStack(alignment: .leading, spacing: 10) {
                 Text(retro.isOn
-                    ? "Live graphs are display panels, dark in either appearance, and figures are "
+                    ? "Live graphs and cards are sheets of glass"
+                        + (retro.isDarkByDay ? ", the graphs dark in either appearance" : "") + ", and figures are "
                         + (retro.style.isType ? "smooth type. " : retro.style == .dotMatrix ? "lit dots. " : "lit bars. ")
                         + (retro.tint.isMulticolor ? "Each resource keeps its color from the palette above, made as vivid as it goes."
                             + (retro.instrument ? " Instrument panels flood each graph and card with its color, and rule it finely." : "")
                             : "Graphs use the display's color in place of the palette; your own colors come back when it's off.")
-                    : "Draws live graphs on dark display panels, each resource in its own vivid color or all in one, "
+                    : "Draws live graphs and cards on sheets of glass, each resource in its own vivid color or all in one, "
                         + "with figures in smooth type or as lit dots or bars. "
                         + "Off, graphs and figures look as usual.")
                     .font(.explanation)
@@ -117,7 +118,7 @@ struct RetroDisplayPreview: View {
             readout(dark: dark)
                 .frame(height: GlyphCache.lineHeight(Self.font) + 4, alignment: .leading)
             Canvas { context, size in
-                draw(in: &context, size: size)
+                draw(in: &context, size: size, dark: dark || !retro.isOn || retro.isDarkByDay)
             }
             .frame(height: 64)
         }
@@ -137,15 +138,16 @@ struct RetroDisplayPreview: View {
         }
     }
 
-    /// The panel, its grid, and three lines over it with their bloom.
-    private func draw(in context: inout GraphicsContext, size: CGSize) {
+    /// The panel, its grid, and three lines over it with their bloom. Color's
+    /// glass follows the appearance; every other panel is `dark` in both.
+    private func draw(in context: inout GraphicsContext, size: CGSize, dark: Bool) {
         let palette = GraphPalette.retro(retro.tint, instrument: retro.instrument, base: GraphColors.shared.basePalette)
         // Under Color the panel takes its first line's light, as a graph's does.
         let light = retro.tint.isMulticolor ? palette[.cpu].dark : retro.tint.tone
         let tint = Color(nsColor: GraphColors.nsColor(light))
         let shape = RoundedRectangle(cornerRadius: 6).path(in: CGRect(origin: .zero, size: size))
-        let ruling = retro.ruling(lit: light)
-        context.fill(shape, with: .color(Color(nsColor: GraphColors.nsColor(retro.panel(lit: light)))))
+        let ruling = retro.ruling(lit: light, dark: dark)
+        context.fill(shape, with: .color(Color(nsColor: GraphColors.nsColor(retro.panel(lit: light, dark: dark)))))
         let ink = Color(nsColor: GraphColors.nsColor(ruling.ink))
         // An instrument panel's grid is fine: eighths, firmer at the quarters.
         let rows = retro.isInstrument ? 8 : 4, columns = retro.isInstrument ? 16 : 8
@@ -158,7 +160,7 @@ struct RetroDisplayPreview: View {
         for column in 1..<columns {
             let x = size.width * CGFloat(column) / CGFloat(columns)
             let line = [CGPoint(x: x, y: 0), CGPoint(x: x, y: size.height)]
-            if retro.isInstrument { minor.addLines(line) } else { major.addLines(line) }
+            if retro.isInstrument { minor.addLines(line) }
         }
         context.stroke(minor, with: .color(ink.opacity(ruling.minorGrid)), lineWidth: 0.5)
         context.stroke(major, with: .color(ink.opacity(retro.isInstrument ? ruling.majorGrid : ruling.grid)), lineWidth: 0.5)
@@ -173,7 +175,8 @@ struct RetroDisplayPreview: View {
                                           style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round, dash: [4, 3])),
         ]
         for line in lines {
-            let color = Color(nsColor: GraphColors.nsColor(palette[line.role].dark))
+            let shades = GraphColors.shades(palette[line.role], in: retro)
+            let color = Color(nsColor: dark ? shades.night : shades.day)
             let trace = GraphColorPreview.curve(line.values.map { size.height * (1 - $0) }, width: size.width)
             let style = line.style
             if line.filled {
@@ -181,11 +184,12 @@ struct RetroDisplayPreview: View {
                 area.addLine(to: CGPoint(x: size.width, y: size.height))
                 area.addLine(to: CGPoint(x: 0, y: size.height))
                 area.closeSubpath()
-                let fade = palette.emphasis.fill
-                context.fill(area, with: .linearGradient(Gradient(colors: [color.opacity(0.45 * fade), color.opacity(0)]),
+                let wash = retro.isGlass ? retro.graphInk(dark: dark).traceWash
+                    : InstrumentInk.Wash(top: 0.45 * palette.emphasis.fill, foot: 0)
+                context.fill(area, with: .linearGradient(Gradient(colors: [color.opacity(wash.top), color.opacity(wash.foot)]),
                                                          startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
             }
-            if retro.bloom.opacity > 0 {
+            if retro.bloom.opacity > 0, !retro.isGlass || dark && line.style.dash.isEmpty {
                 var bloom = style
                 bloom.lineWidth += retro.bloom.spread
                 context.stroke(trace, with: .color(color.opacity(retro.bloom.opacity)), style: bloom)

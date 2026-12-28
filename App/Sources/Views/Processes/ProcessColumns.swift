@@ -168,6 +168,8 @@ enum MemoryMeasure {
     static let footprint = "Memory footprint: what macOS charges to this process. It counts the memory the process has "
         + "written to, compressed pages included, but not shared libraries or files it can read back from disk. "
         + "The table's Memory column shows it, as Activity Monitor's does."
+    static let byApp = "Each app's footprint, what macOS charges to its processes. Pages it has compressed or moved to swap count "
+        + "at their full size, so the apps can add up to more than the memory this Mac has."
     static let resident = "Real memory: the pages this process has in RAM right now, shared libraries and mapped files "
         + "included. A page shared with other processes counts in each of them, so it's usually more than the footprint "
         + "and doesn't add up across processes."

@@ -81,7 +81,7 @@ extension InstrumentInk {
     /// The least OKLab lightness a resource's colour is lit at by night, and how
     /// far it goes from its own toward the lightness its hue is purest at: blue and
     /// purple are rich where they're deep, green, cyan and yellow where they're bright.
-    static let nightLight = 0.64, nightPull = 0.7
+    static let nightLight = 0.64, nightPull = 0.7, nightGrey = 0.59
     /// The contrast a colour takes on the pale glass by day, by its own
     /// lightness. Yellow, lime and amber are only themselves while they're
     /// light, and all turned the same olive at the depth that suits blue, so
@@ -96,17 +96,26 @@ extension InstrumentInk {
     /// By day a palette that asks more than the usual 4.5:1 of a line gets
     /// it, up to High contrast's 7:1, and by night too.
     func lit(as swatch: GraphPalette.Swatch) -> InstrumentInk {
-        let tone = swatch.tone, own = tone.lightness, most = isDark ? .infinity : Self.dayChroma
-        // A grey has no hue to make vivid, and only gets darker or paler.
-        let isGrey = PerceptualColor.isGrey(tone)
-        func shade(_ lightness: Double) -> RGB {
-            isGrey ? tone.atLightness(lightness) : PerceptualColor.mostVivid(tone, atLightness: lightness, chroma: most)
-        }
+        lit(in: tone(for: swatch)) { shade(of: swatch.tone, at: $0) }
+    }
+
+    /// `tone` at a lightness, as vivid as it goes there. A grey has no hue
+    /// to make vivid, and only gets darker or paler.
+    private func shade(of tone: RGB, at lightness: Double) -> RGB {
+        PerceptualColor.isGrey(tone) ? tone.atLightness(lightness)
+            : PerceptualColor.mostVivid(tone, atLightness: lightness, chroma: isDark ? .infinity : Self.dayChroma)
+    }
+
+    /// What a resource's colour is lit in on this glass, its shares of Display P3's primaries.
+    public func tone(for swatch: GraphPalette.Swatch) -> RGB {
+        let tone = swatch.tone, own = tone.lightness
+        func shade(_ lightness: Double) -> RGB { self.shade(of: tone, at: lightness) }
         guard !isDark else {
-            let purest = isGrey ? own : PerceptualColor.purestLightness(of: tone)
-            var lightness = max(own + (purest - own) * Self.nightPull, Self.nightLight)
+            // A grey stays as dim as it is, under the colours round it.
+            var lightness = PerceptualColor.isGrey(tone) ? max(own, Self.nightGrey)
+                : max(own + (PerceptualColor.purestLightness(of: tone) - own) * Self.nightPull, Self.nightLight)
             while lightness < 1, ColorContrast.displayP3Ratio(shade(lightness), glass) < swatch.darkContrast { lightness += 0.01 }
-            return lit(in: shade(min(lightness, 1)), shade: shade)
+            return shade(min(lightness, 1))
         }
         let paleness = min(max((own - Self.dayTones.deep) / (Self.dayTones.pale - Self.dayTones.deep), 0), 1)
         let floor = swatch.lightContrast > 4.5
@@ -114,6 +123,6 @@ extension InstrumentInk {
             : Self.dayContrast.deep + (Self.dayContrast.pale - Self.dayContrast.deep) * paleness
         var lightness = min(own, glass.lightness)
         while lightness > 0, ColorContrast.displayP3Ratio(shade(lightness), glass) < floor { lightness -= 0.01 }
-        return lit(in: shade(max(lightness, 0)), shade: shade)
+        return shade(max(lightness, 0))
     }
 }

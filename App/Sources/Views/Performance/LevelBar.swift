@@ -2,14 +2,12 @@ import AppKit
 import OTMKit
 import SwiftUI
 
-/// A level bar of small segments under a Performance detail's title: as
-/// many segments as fit its width (`LevelSegments`), lit from the left in
-/// the device's colour for the current reading. nil, for a reading this Mac
-/// doesn't give, leaves every segment dim.
+/// A Performance detail's level: a slot of glass let into the plate, filled
+/// from the left in the device's colour as far as the current reading. nil,
+/// for a reading this Mac doesn't give, leaves the slot empty.
 ///
-/// Core Animation, like `RingGaugeView`: the segments' shape is built once
-/// per size, and a reading only resizes the clip over the lit copy, which
-/// eases in the render server.
+/// Core Animation: a reading only resizes the fill, which eases in the
+/// render server.
 struct LevelBar: NSViewRepresentable {
     var fraction: Double?
     var color: Color
@@ -26,33 +24,28 @@ struct LevelBar: NSViewRepresentable {
 }
 
 final class LevelBarView: NSView {
-    static let segment: CGFloat = 5
-    static let gap: CGFloat = 2.5
+    private static let radius: CGFloat = 4
+    /// The glass left showing round the fill.
+    private static let inset: CGFloat = 2
 
-    /// Every segment, dim.
-    private let track = CAShapeLayer()
-    /// Holds the lit copy and shows as much of it as the reading lights.
-    private let clip = CALayer()
+    /// The light under the slot's foot, a point below it.
+    private let foot = CALayer()
+    private let slot = CALayer()
     private let lit = CAGradientLayer()
-    private let litMask = CAShapeLayer()
     private var fraction: Double?
-    private var color = NSColor.controlAccentColor
-    private var count = 0
-    private var builtSize: CGSize = .zero
-    private var shownLit = -1
+    private var color: NSColor?
+    private var shownWidth: CGFloat = -1
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        clip.anchorPoint = .zero
-        clip.masksToBounds = true
+        for part in [foot, slot] { part.cornerRadius = Self.radius }
+        slot.borderWidth = 1
         lit.anchorPoint = .zero
+        lit.cornerRadius = Self.radius - Self.inset + 0.5
         lit.startPoint = CGPoint(x: 0, y: 0.5)
         lit.endPoint = CGPoint(x: 1, y: 0.5)
-        lit.mask = litMask
-        clip.addSublayer(lit)
-        layer?.addSublayer(track)
-        layer?.addSublayer(clip)
+        for part in [foot, slot, lit] { layer?.addSublayer(part) }
         setAccessibilityElement(true)
         setAccessibilityRole(.levelIndicator)
     }
@@ -65,28 +58,24 @@ final class LevelBarView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     func update(fraction: Double?, color: NSColor, label: String) {
+        let restyles = color != self.color
         self.fraction = fraction
         self.color = color
         if accessibilityLabel() != label { setAccessibilityLabel(label) }
-        applyColors()
+        if restyles { applyColors() }
         applyLevel(animated: true)
     }
 
     override func layout() {
         super.layout()
-        guard bounds.size != builtSize else { return }
-        builtSize = bounds.size
-        count = LevelSegments.count(width: bounds.width, segment: Self.segment, gap: Self.gap)
-        let path = segmentsPath(in: bounds, count: count)
+        guard slot.bounds.size != CGSize(width: bounds.width, height: max(bounds.height - 1, 0)) else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        track.frame = bounds
-        track.path = path
-        lit.frame = bounds
-        litMask.frame = lit.bounds
-        litMask.path = path
+        // The slot, and the lit point under it, inside the view's own height.
+        slot.frame = CGRect(x: 0, y: 1, width: bounds.width, height: max(bounds.height - 1, 0))
+        foot.frame = slot.frame.offsetBy(dx: 0, dy: -1)
         CATransaction.commit()
-        shownLit = -1
+        shownWidth = -1
         applyLevel(animated: false)
     }
 
@@ -95,38 +84,28 @@ final class LevelBarView: NSView {
         applyColors()
     }
 
-    /// The segments spread over the whole width, so the last ends at the edge.
-    private func segmentsPath(in rect: CGRect, count: Int) -> CGPath {
-        let path = CGMutablePath()
-        guard count > 0, rect.width > 0 else { return path }
-        let width = (rect.width - CGFloat(count - 1) * Self.gap) / CGFloat(count)
-        let radius = min(1.5, width / 2)
-        for index in 0..<count {
-            let segment = CGRect(x: CGFloat(index) * (width + Self.gap), y: 0, width: width, height: rect.height)
-            path.addRoundedRect(in: segment, cornerWidth: radius, cornerHeight: radius)
-        }
-        return path
-    }
-
     private func applyColors() {
+        guard let color else { return }
+        let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let ink = dark ? InstrumentInk.night : .day
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            let dim: CGFloat = fraction == nil ? 0.06 : (dark ? 0.13 : 0.10)
-            track.fillColor = NSColor.labelColor.withAlphaComponent(dim).cgColor
-            lit.colors = [color.fillShade.withAlphaComponent(dark ? 0.75 : 0.85).cgColor, color.cgColor]
+            foot.backgroundColor = ink.edgeLight.cgColor
+            slot.backgroundColor = ink.glass.cgColor
+            slot.borderColor = ink.edge.cgColor
+            lit.colors = [color.withAlphaComponent(0.72).cgColor, color.cgColor]
         }
         CATransaction.commit()
     }
 
-    /// Lights the reading's segments, easing between readings.
+    /// Fills the slot as far as the reading, easing between readings. The least load shows.
     private func applyLevel(animated: Bool) {
-        let lit = fraction.map { LevelSegments.lit($0, of: count) } ?? 0
-        guard lit != shownLit, count > 0 else { return }
-        shownLit = lit
-        let width = (bounds.width - CGFloat(count - 1) * Self.gap) / CGFloat(count)
-        let shown = lit == 0 ? 0 : CGFloat(lit) * (width + Self.gap) - Self.gap
+        let room = max(slot.bounds.width - 2 * Self.inset, 0), height = max(slot.bounds.height - 2 * Self.inset, 0)
+        let share = fraction.map { $0.isFinite ? min(max($0, 0), 1) : 0 } ?? 0
+        let width = share > 0 ? max((room * share).rounded(), min(3, room)) : 0
+        guard width != shownWidth else { return }
+        shownWidth = width
         CATransaction.begin()
         if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             CATransaction.setAnimationDuration(0.35)
@@ -134,7 +113,7 @@ final class LevelBarView: NSView {
         } else {
             CATransaction.setDisableActions(true)
         }
-        clip.frame = CGRect(x: 0, y: 0, width: shown, height: bounds.height)
+        lit.frame = CGRect(x: Self.inset, y: slot.frame.minY + Self.inset, width: width, height: height)
         CATransaction.commit()
         setAccessibilityValue(fraction.map { Format.percent($0) } ?? "Not reported")
     }

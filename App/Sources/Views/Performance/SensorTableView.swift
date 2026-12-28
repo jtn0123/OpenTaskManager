@@ -67,6 +67,9 @@ extension ThermalState {
         }
     }
 
+    /// The Thermals page's figure and bar: the type's own ink until macOS holds back.
+    var levelColor: Color { self == .nominal ? GraphColors.shared.retroAccent ?? .primary : color }
+
     static let explanation = "macOS's thermal state (ProcessInfo.thermalState): how hard the system is holding back "
         + "to stay cool, from nominal to critical. A level, not a temperature."
 }
@@ -466,11 +469,13 @@ private final class SensorHeaderView: NSView {
 
     override func updateLayer() {
         layer?.cornerRadius = 6
-        // Opaque, so the rows under it don't show through: the page's
-        // background washed with the card's colour, close to the card itself.
-        layer?.backgroundColor = isPinned
-            ? NSColor.windowBackgroundColor.blended(withFraction: 0.07, of: NSColor(Theme.thermal).fillShade)?.cgColor
-            : nil
+        // Opaque, so the rows under it don't show through: the card's glass,
+        // or the plate washed with the card's colour where cards aren't glass.
+        let retro = GraphColors.shared.retro
+        let ink = InstrumentInk.inks(dark: effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua, display: retro)
+        let fill = retro.isGlass ? ink.glass.nsColor
+            : ink.plate.nsColor.blended(withFraction: 0.07, of: NSColor(Theme.thermal).fillShade)
+        layer?.backgroundColor = isPinned ? fill?.cgColor : nil
     }
 
     override func layout() {

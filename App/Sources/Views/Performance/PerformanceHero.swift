@@ -8,15 +8,15 @@ extension EnvironmentValues {
     @Entry var detailPaneHeight: CGFloat = 0
 }
 
-/// The parts every Performance device page opens with: its title over a
-/// level bar with the current figure (`DeviceHeader`), then one card whose
+/// The parts every Performance device page opens with: its title over its
+/// current figure and a level bar (`DeviceHeader`), then one card whose
 /// main graph fills the pane (`DeviceCard`), with the device's figures in a
 /// grid under it. Everything else on the page follows that card.
 enum Hero {
     /// What shows around the main graph in the pane: the page's padding,
     /// the title and level bar, the card's caption row, time axis and
     /// divider, and the first row of figures, so they're on screen with it.
-    static let reserved: CGFloat = 262
+    static let reserved: CGFloat = 278
     /// A legend's line under the graph.
     static let legendLine: CGFloat = 24
 
@@ -29,27 +29,32 @@ enum Hero {
 
 // MARK: - Title and level
 
-/// A device page's title and subtitle, as `DetailHeader`, over its level
-/// bar and current figure.
+/// A device page's title and what the device is, over its figure and level bar.
 struct DeviceHeader: View {
     var title: String
     var subtitle: String
     var level: LevelRow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             DetailHeader(title: title, subtitle: subtitle)
             level
         }
     }
 }
 
-/// The level bar and, after it, the figure it shows in the device's
-/// colour with a few words on what it is ("busy", "of 16 GB in use").
+/// The device's figure, as large as the Overview's and in the device's
+/// colour, and beside it a few words on what it is ("busy", "of 16 GB in
+/// use") over the bar that shows it.
 struct LevelRow: View {
-    private static let figureFont = NSFont.numeric(size: NSFont.preferredFont(forTextStyle: .title2).pointSize, weight: .semibold)
+    /// The figure's dots, or in type a seventh of its height.
+    private static let pitch: CGFloat = 5
+    /// About the longest figure of any device: every page keeps its room, so
+    /// the bar starts at one place on them all, whatever the reading.
+    private static let widest = "888.8 Kbps"
+    private static let textFont = NSFont.numeric(size: 34, weight: .bold, rounded: true)
 
-    /// 0 to 1; nil leaves the bar dim, for a reading this Mac doesn't give.
+    /// 0 to 1; nil leaves the bar empty, for a reading this Mac doesn't give.
     var fraction: Double?
     var color: Color
     /// The figure, counted to each new reading; or `text` where it isn't a number.
@@ -59,34 +64,30 @@ struct LevelRow: View {
     var caption: String
     /// What the bar measures, for VoiceOver.
     var label: String
-    /// Room for the figure, so its changing width doesn't move the bar.
-    var figureWidth: CGFloat = 64
+    @Environment(\.instrumentLook) private var look
+
+    private var room: CGFloat {
+        let figure = PanelFigure(pitch: Self.pitch, off: look.ink.off, unit: look.ink.ink)
+        return PanelFigures.width(of: Self.widest, figure: figure, style: look.style).rounded(.up)
+    }
 
     var body: some View {
-        let descent = -Self.figureFont.descender
-        return HStack(alignment: .center, spacing: 12) {
-            LevelBar(fraction: fraction, color: color, label: label)
-                .frame(height: 13)
-                .frame(maxWidth: .infinity)
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Group {
-                    if let value {
-                        // Its layers have no baseline of their own: the line's is a descent above its foot.
-                        AnimatedNumber(value: value, format: format, font: Self.figureFont, color: color)
-                            .alignmentGuide(.firstTextBaseline) { $0.height - descent }
-                    } else {
-                        Text(text ?? "—").font(.title2.weight(.semibold)).foregroundStyle(color).lineLimit(1)
-                    }
-                }
-                .frame(minWidth: figureWidth, alignment: .trailing)
-                Text(caption)
-                    .font(.metadata)
-                    .foregroundStyle(.secondaryText)
-                    .lineLimit(1)
-                    .fixedSize()
+        HStack(alignment: .bottom, spacing: 18) {
+            if let value {
+                InstrumentFigure(value: value, pitch: Self.pitch, color: color, format: format)
+                    .frame(minWidth: room, alignment: .leading)
+            } else {
+                Text(text ?? "—").font(Font(Self.textFont)).foregroundStyle(color).lineLimit(1).fixedSize()
+                    .frame(height: 7 * Self.pitch)
             }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(caption).font(.metadata).foregroundStyle(.secondaryText).lineLimit(1)
+                LevelBar(fraction: fraction, color: color, label: label).frame(height: 15)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
+        .accessibilityValue(value.map(format) ?? text ?? "")
     }
 }
 
@@ -158,9 +159,9 @@ struct HeroGraphTitle: View {
 }
 
 extension View {
-    /// A main graph's plot: `height` tall, in a wash of the device's colour
-    /// with a border in it. Its graph draws a fine grid of `rows` rows
-    /// (`fineGridRows`), whose columns scroll with the data.
+    /// A main graph's plot: `height` tall. Off the glass, in a wash of the
+    /// device's colour with a border in it, its graph drawing a fine grid of
+    /// `rows` rows (`fineGridRows`) whose columns scroll with the data.
     func heroPlot(height: CGFloat, tint: Color, rows: Int = 8) -> some View {
         environment(\.fineGridRows, rows)
             .frame(height: height)

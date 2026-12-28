@@ -155,8 +155,7 @@ private struct BenchmarkTile: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.cpu.fillShade.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.cpu.opacity(0.22)))
+        .insetTile(tint: Theme.cpu)
         .accessibilityElement(children: .combine)
     }
 

@@ -73,8 +73,8 @@ final class GraphColors: Observable, Sendable {
         return resolved.withLock { $0.retro }
     }
 
-    /// What a retro display's figures light up in when they have no colour
-    /// of their own, for whichever appearance draws them. Not observed:
+    /// What figures light up in when they have no colour of their own: a
+    /// one-colour display's tint, for whichever appearance draws them, or the type's ink. Not observed:
     /// numbers restyle when `retro` changes.
     var readoutColor: NSColor {
         resolved.withLock { $0.readout }
@@ -93,18 +93,6 @@ final class GraphColors: Observable, Sendable {
     var basePalette: GraphPalette {
         registrar.access(self, keyPath: \.revision)
         return resolved.withLock { GraphPalette.preset($0.preset).overriding($0.overrides) }
-    }
-
-    /// A trace of the retro tint over the window behind the pages, so it
-    /// reads as the display's glass; clear with the look off.
-    var retroWash: Color {
-        registrar.access(self, keyPath: \.revision)
-        let retro = resolved.withLock { $0.retro }
-        guard retro.isOn, !retro.tint.isMulticolor else { return .clear }
-        let tone = Self.nsColor(retro.tint.tone)
-        return Color(nsColor: NSColor(name: nil) { appearance in
-            tone.withAlphaComponent(appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 0.06 : 0.04)
-        })
     }
 
     /// How much the lines outweigh the grid and fills, for the palette in use.
@@ -186,13 +174,16 @@ final class GraphColors: Observable, Sendable {
         let base = GraphPalette.preset(preset).overriding(overrides)
         let palette = retro.isOn ? GraphPalette.retro(retro.tint, instrument: retro.instrument, base: base) : base
         var next = Resolved(preset: preset, overrides: overrides, retro: retro, palette: palette,
-                            readout: retro.isOn ? Self.color(retro.readout) : .labelColor)
+                            readout: retro.isOn && !retro.tint.isMulticolor ? Self.color(retro.readout) : .labelColor)
         for role in Role.allCases {
-            let swatch = palette[role]
-            next.colors[role] = Color(nsColor: Self.color(swatch))
-            next.fills[role] = Self.nsColor(swatch.dark)
+            let shades = Self.shades(palette[role], in: retro)
+            next.colors[role] = Color(nsColor: Self.color(day: shades.day, night: shades.night))
+            next.fills[role] = shades.night
         }
-        next.series = palette.series.map { Color(nsColor: Self.color($0)) }
+        next.series = palette.series.map {
+            let shades = Self.shades($0, in: retro)
+            return Color(nsColor: Self.color(day: shades.day, night: shades.night))
+        }
         let made = next
         registrar.withMutation(of: self, keyPath: \.revision) {
             resolved.withLock { state in
@@ -205,11 +196,20 @@ final class GraphColors: Observable, Sendable {
 
     /// The swatch's light-mode shade in light mode and its tone in dark mode.
     private static func color(_ swatch: GraphPalette.Swatch) -> NSColor {
-        let dark = nsColor(swatch.dark)
-        let light = nsColor(swatch.light)
-        return NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+        color(day: nsColor(swatch.light), night: nsColor(swatch.dark))
+    }
+
+    private static func color(day: NSColor, night: NSColor) -> NSColor {
+        NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? night : day
         }
+    }
+
+    /// A colour by day and by night: by day deep enough for type on the pale
+    /// glass, by night, in Color, lit as the Overview lights it.
+    static func shades(_ swatch: GraphPalette.Swatch, in retro: RetroDisplay) -> (day: NSColor, night: NSColor) {
+        (nsColor(retro.isGlass ? swatch.glassLight : swatch.light),
+         retro.isGlass && retro.tint.isMulticolor ? InstrumentInk.night.tone(for: swatch).nsColor : nsColor(swatch.dark))
     }
 
     static func nsColor(_ rgb: RGB) -> NSColor {

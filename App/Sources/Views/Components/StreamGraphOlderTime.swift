@@ -35,6 +35,7 @@ final class StreamGraphOlderTime {
         var bloom: Double
         /// How much wider than its line the bloom's stroke is.
         var spread: CGFloat
+        var retro: RetroDisplay
         var emphasis: GraphEmphasis
         var isDark: Bool
         /// Moves on when the graph's colours or lines change.
@@ -183,11 +184,13 @@ final class StreamGraphOlderTime {
         drawn = drawing
         layer.frame = CGRect(origin: .zero, size: size)
         layer.rasterizationScale = layout.scale
-        drawUnrecorded(height: size.height, edge: layer.bounds.width, isDark: look.isDark)
+        // On glass, as in the window, an unrecorded stretch is empty glass.
+        for part in [wash, hatch, boundary] { part.isHidden = look.retro.isGlass }
+        if !look.retro.isGlass { drawUnrecorded(height: size.height, edge: layer.bounds.width, isDark: look.isDark) }
         syncLines(count: configuration.lines.count)
 
         var morphs: [(CAShapeLayer, CGPath)] = []
-        for (index, line) in configuration.lines.enumerated() where index < traces.count {
+        for index in configuration.lines.indices where index < traces.count {
             let paths = self.paths(index, configuration: configuration, ceiling: ceiling, padding: look.padding,
                                    height: size.height)
             if let previousCeiling, previousCeiling != ceiling {
@@ -197,7 +200,7 @@ final class StreamGraphOlderTime {
                 morphs += [(layers.line, old.line), (layers.fillMask, old.area), (layers.band, old.band)]
                 if look.bloom > 0 { morphs.append((layers.glow, old.line)) }
             }
-            style(lines[index], line: line, configuration: configuration, look: look, paths: paths)
+            style(lines[index], index: index, configuration: configuration, look: look, paths: paths)
         }
         return morphs
     }
@@ -304,32 +307,30 @@ final class StreamGraphOlderTime {
 
     /// As `StreamGraphView` styles the window's lines, with the band in the
     /// fill's colour, fainter than the area under the line.
-    private func style(_ layers: LineLayers, line: StreamGraphView.Line, configuration: StreamGraphView.Configuration,
+    private func style(_ layers: LineLayers, index: Int, configuration: StreamGraphView.Configuration,
                        look: Look, paths: Paths) {
-        let bright = line.color.fillShade
+        let line = configuration.lines[index]
+        let (bright, wash) = configuration.wash(of: index, retro: look.retro, emphasis: look.emphasis, dark: look.isDark)
         layers.line.path = paths.line
         layers.line.strokeColor = line.color.traceShade.cgColor
         layers.line.lineWidth = line.dashed ? configuration.lineWidth : configuration.lineWidth * GraphEmphasis.traceWidth
         layers.line.lineDashPattern = line.dashed ? [4, 3] : nil
-        layers.glow.isHidden = look.bloom == 0
+        layers.glow.isHidden = look.bloom == 0 || look.retro.isGlass && line.dashed
         layers.glow.path = paths.line
         layers.glow.strokeColor = bright.withAlphaComponent(look.bloom).cgColor
         layers.glow.lineWidth = layers.line.lineWidth + look.spread
         layers.glow.lineDashPattern = layers.line.lineDashPattern
 
         let filled = configuration.stacked || line.fill
-        let fade = CGFloat(configuration.stacked ? look.emphasis.bands : look.emphasis.fill)
-        let top: CGFloat = (configuration.stacked ? 0.70 : (configuration.glows ? 0.45 : 0.35)) * fade
-        let bottom: CGFloat = configuration.stacked ? 0.30 * fade : 0
         layers.fill.isHidden = !filled
         layers.fill.frame = layer.bounds
         layers.fillMask.frame = layers.fill.bounds
         layers.fillMask.path = paths.area
-        layers.fill.colors = [bright.withAlphaComponent(top).cgColor, bright.withAlphaComponent(bottom).cgColor]
+        layers.fill.colors = [bright.withAlphaComponent(wash.top).cgColor, bright.withAlphaComponent(wash.foot).cgColor]
         layers.fill.startPoint = CGPoint(x: 0.5, y: 1)
         layers.fill.endPoint = CGPoint(x: 0.5, y: 0)
         layers.band.isHidden = !filled || configuration.stacked
         layers.band.path = paths.band
-        layers.band.fillColor = bright.withAlphaComponent(top * 0.6).cgColor
+        layers.band.fillColor = bright.withAlphaComponent(wash.top * 0.6).cgColor
     }
 }

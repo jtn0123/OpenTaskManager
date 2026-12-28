@@ -14,35 +14,6 @@ struct HeroHeightTests {
     }
 }
 
-struct LevelSegmentsTests {
-    @Test func segmentsFillTheWidth() {
-        // 7.5 points a segment, the last without its gap.
-        #expect(LevelSegments.count(width: 300) == 40)
-        #expect(LevelSegments.count(width: 297.5) == 40)
-        #expect(LevelSegments.count(width: 297) == 39)
-    }
-
-    @Test func neverFewerThanTen() {
-        #expect(LevelSegments.count(width: 20) == 10)
-        #expect(LevelSegments.count(width: 0) == 10)
-        #expect(LevelSegments.count(width: .nan) == 10)
-    }
-
-    @Test func aLightLoadStillLightsOne() {
-        #expect(LevelSegments.lit(0.001, of: 40) == 1)
-        #expect(LevelSegments.lit(0, of: 40) == 0)
-        #expect(LevelSegments.lit(-1, of: 40) == 0)
-        #expect(LevelSegments.lit(.nan, of: 40) == 0)
-    }
-
-    @Test func onlyAFullReadingLightsAll() {
-        #expect(LevelSegments.lit(0.999, of: 40) == 39)
-        #expect(LevelSegments.lit(1, of: 40) == 40)
-        #expect(LevelSegments.lit(3, of: 40) == 40)
-        #expect(LevelSegments.lit(0.5, of: 40) == 20)
-    }
-}
-
 struct ThermalLevelTests {
     @Test func levelsStepEvenlyToCritical() {
         #expect(ThermalState.nominal.level == 0)

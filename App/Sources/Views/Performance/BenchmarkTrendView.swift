@@ -182,8 +182,7 @@ private struct TrendChart: View {
         }
         .padding(.horizontal, 7)
         .padding(.vertical, 8)
-        .background(tint.fillShade.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(tint.opacity(0.16)))
+        .insetTile(tint: tint)
     }
 
     /// The newest compared run's change from the baseline over its verdict in

@@ -692,7 +692,7 @@ The incident sheet queries only on a window change, never on a timer or tick.
   apart from a pin or a preview, and gaps (`HistoryGap` in OTMKit) are drawn
   with the charts, so neither does replay. Until a live graph's window fills, the
   stretch before its first sample is a light neutral wash with a faint hatch in
-  the scroller (`UnrecordedLook`, which History's gaps share; paths built once
+  the scroller, left bare on glass (`UnrecordedLook`, which History's gaps share; paths built once
   per size, only moved per sample), labelled only by its footer caption, "40 s
   collected · 5 min window", a `CATextLayer` reset only when the rounded figure
   from `GraphCoverage` changes.
@@ -1258,16 +1258,17 @@ Comparison refusals and figure-specific timing warnings remain explicit beside t
   again every tick (about half a percent of a core for the CPU graph's two),
   so that caption row is a small `Layout` instead.
 - Each Performance device page opens the same way (`PerformanceHero.swift`):
-  `DeviceHeader`, its title over a segmented `LevelBar` (Core Animation layers,
-  the lit width eased in the render server; a nil fraction leaves it dim) and the
-  current figure, then one `DeviceCard` whose main graph (`heroPlot`, which
-  sets `fineGridRows`, so the graph draws `FineGridLines`: still rows, columns
-  that scroll with the data as every live graph's do, `FineGridSpacing` in
-  OTMKit) is `Hero.height` tall: the pane's measured height
+  `DeviceHeader`, its title over a `LevelRow`, the current figure large in the
+  device's colour (`InstrumentFigure`) beside a `LevelBar` let into the plate (Core
+  Animation layers, one smooth fill whose width eases in the render server; a nil
+  fraction leaves it empty; every page keeps the same room for its figure, so the bar
+  starts at one place), then one `DeviceCard` whose main graph (`heroPlot`, which
+  sets `fineGridRows`: off glass the graph draws `FineGridLines`, still rows and columns
+  that scroll with the data, `FineGridSpacing` in OTMKit) is `Hero.height` tall: the pane's measured height
   (`detailPaneHeight`, which changes with the window, never per tick) less
   `Hero.reserved`, clamped by `HeroHeight` in OTMKit, with the device's figures
-  under it in `DeviceFigures` (columns from `FigureColumns`). Everything else
-  follows that card. The CPU page's default is a graph per logical CPU
+  under it in `DeviceFigures` (columns from `FigureColumns`): only what the header and
+  the legend don't already say. Everything else follows that card. The CPU page's default is a graph per logical CPU
   (`CoreGraphGrid`: one AppKit view hosting a `StreamGraphView` a tile, busy time
   filled and kernel time, `CPUSample.coreSystem`, as a line; tiles laid out by
   `CoreAreaGrid` in OTMKit, 18 CPUs 6 by 3, core types on rows of their own
@@ -1277,7 +1278,7 @@ Comparison refusals and figure-specific timing warnings remain explicit beside t
   (`cpuLargerGraphs` in Settings, off by default) fills the original area
   with the same graph views and no new per-frame work; the tiles
   are drawn in `CoreTileLook`). A GPU that doesn't report utilization graphs its
-  memory in use there (`GPUHero`), its bar dim. The resource list's rows give a
+  memory in use there (`GPUHero`), its bar empty. The resource list's rows give a
   live graph in the device's colour and two lines of figures (`ResourceText`).
 - History's chart legends draw a sample of each line as it's stroked
   (`HistoryLine.Stroke`, solid, dashed or dotted, over its fill when it has
@@ -1304,28 +1305,30 @@ Comparison refusals and figure-specific timing warnings remain explicit beside t
   smooth|dotMatrix|segments`, `-retroDisplayTint`, `-retroDisplayGlow`,
   `-retroDisplayInstrument`), on by default as Smooth in Color. Color keeps the preset and the user's
   colours, made vivid (`GraphPalette.vivid`: each tone at the sRGB gamut edge
-  in its own OKLCh hue, 0.05 deeper, via `PerceptualColor`), and each graph's
-  panel takes its first line's colour: smoked glass (`RetroDisplay.smokedGlass`)
-  with a trace of it, a near-white grid, edge and labels lit
-  (`RetroDisplay.Ruling`), a tighter, brighter bloom (`RetroDisplay.bloom`), a
-  faint fill (`GraphEmphasis.vivid`), plain cards under it and key names in
-  their lines' colours. Color's Instrument panels toggle (off by default;
+  in its own OKLCh hue, 0.05 deeper, via `PerceptualColor`; the colour-blind preset keeps its own
+  tones, `keepsTones`, since vivid ones ran together). Cards and graphs are the Overview's
+  glass (`RetroDisplay.isGlass`, `panel(lit:dark:)`: dark by night, pale by day), let into
+  the plate every page stands on (`PlateBackground`; `PlateFill` behind what is pinned
+  over a scrolling page; `GlassEdge`, `Recess` and `PlateCut` in Plate.swift). Colour is the
+  readings' alone: lines take `InstrumentInk.tone(for:)` by night and
+  `Swatch.glassLight` by day, fills `InstrumentInk.traceWash` (`overlapWash` over another
+  area, `bandWash` stacked; none under a temperature), tiles on a card a neutral ground (`insetTile`), the graph is ruled in hairlines with no box, columns or hatch
+  (`RetroDisplay.ruling(lit:dark:)`), and the bloom is by night only. Color's Instrument panels toggle (off by default;
   `RetroDisplay.instrument`, in force as `isInstrument`) floods each panel
   with its colour instead (`instrumentGlass`, `instrumentFlood`), ruled in
   that colour, with a brighter bloom, deep fills (`GraphEmphasis.instrument`),
   cards flooded too (`CardSurfaceView.Wash.flooded`);
   the one-colour tints
   put their palette (`GraphPalette.retro`) in place of the preset and the
-  user's colours while on. Live graphs draw as dark panels in either
+  user's colours while on, and Instrument panels and one-colour graphs draw dark in either
   appearance (the view's layer background and border, forced dark, grid and
-  labels in the panel's light, `RetroDisplay.panel(lit:)`), and `AnimatedNumber` draws figures in type (Smooth) or as
+  labels in the panel's light), and `AnimatedNumber` draws figures in type (Smooth) or as
   `ReadoutGlyphs`' dots or bars (`RetroFigures`) into the same cached glyph
   bitmaps, glow baked in and only in dark mode, so ticks cost what they did.
   A one-colour palette is the tint's hue only, lines that share a chart told apart by
   brightness (`RetroDisplay.levels`, even OKLab steps). Under a one-colour tint the window follows
-  (Color leaves it be; card figures take their card's colour):
-  `.tint(GraphColors.retroAccent)` on controls, card titles in the accent, a
-  faint wash behind pages (`retroWash`), and link buttons take
+  (Color leaves it be, its counting figures in the type's own ink unless given a colour):
+  `.tint(GraphColors.retroAccent)` on controls, card titles in the accent, and link buttons take
   `.linkButtonStyle()`, not `.buttonStyle(.link)`, whose colour ignores tint.
   On History a run of readings
   under about 8 points wide (`HistoryPoint.unfilled`) gets no fill, only its

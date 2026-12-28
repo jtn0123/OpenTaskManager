@@ -68,12 +68,19 @@ enum Theme {
     }
 
     static func pressure(_ fraction: Double) -> Color {
-        fraction > 0.9 ? .red : fraction > 0.75 ? .orange : .green
+        fraction > 0.9 ? bad : fraction > 0.75 ? high : good
     }
 
-    /// Contrast the light-mode shades reach against white: WCAG AA for text,
-    /// since the same colours draw headings, legends and state labels.
-    static let lightContrast = 4.5
+    /// The system's state colours, deep enough by day for a figure in them.
+    static let good = data(.systemGreen)
+    static let fair = data(.systemYellow)
+    static let high = data(.systemOrange)
+    static let bad = data(.systemRed)
+
+    /// Contrast the light-mode shades reach against white: WCAG AA for text
+    /// on the day glass, a little darker, since the same colours draw
+    /// headings, legends and state labels there.
+    static let lightContrast = 4.5 * ColorContrast.ratio(InstrumentInk.day.glass, .white)
 
     /// A data colour: this sRGB tone in dark mode, and the same hue deepened
     /// to `lightContrast` in light mode.
@@ -179,7 +186,8 @@ extension NSColor {
     var fillShade: NSColor {
         var shade = self
         NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
-            shade = usingColorSpace(.sRGB) ?? self
+            // Display P3 holds a lit colour whole, and sRGB's too.
+            shade = usingColorSpace(.displayP3) ?? self
         }
         return shade
     }
@@ -302,7 +310,8 @@ extension View {
     }
 }
 
-/// See `plotFrame`. Light mode draws the border in the tint's deeper shade and
+/// See `plotFrame`. On glass there is neither: the graph lies in its card's
+/// own sheet, as the Overview's do. Light mode draws the border in the tint's deeper shade and
 /// a little stronger, so a plot's edge holds up on a pale card; the wash
 /// stays pastel in both.
 private struct PlotFrame: ViewModifier {
@@ -316,10 +325,14 @@ private struct PlotFrame: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius)
         let pastel = tint.fillShade
-        content
-            .background(LinearGradient(colors: [pastel.opacity(wash.top), pastel.opacity(wash.bottom)], startPoint: .top, endPoint: .bottom),
-                        in: shape)
-            .overlay(shape.strokeBorder(tint.opacity(colorScheme == .dark ? border : min(border * 1.8, 0.6)), lineWidth: lineWidth))
+        if GraphColors.shared.retro.isGlass {
+            content
+        } else {
+            content
+                .background(LinearGradient(colors: [pastel.opacity(wash.top), pastel.opacity(wash.bottom)], startPoint: .top, endPoint: .bottom),
+                            in: shape)
+                .overlay(shape.strokeBorder(tint.opacity(colorScheme == .dark ? border : min(border * 1.8, 0.6)), lineWidth: lineWidth))
+        }
     }
 }
 
@@ -328,7 +341,8 @@ extension EnvironmentValues {
     @Entry var statMinWidth: CGFloat = 110
 }
 
-/// Labelled value in the stats grids under each graph. Given a number and a
+/// Labelled value in the stats grids under each graph, in the colour of the
+/// line it reads where it has one. Given a number and a
 /// formatter, the value counts to each new reading instead of jumping.
 struct Stat: View {
     private static let valueFont = NSFont.numeric(size: NSFont.preferredFont(forTextStyle: .title3).pointSize, weight: .medium)
@@ -357,16 +371,12 @@ struct Stat: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label).font(.metadata).foregroundStyle(.secondaryText)
-            HStack(spacing: 6) {
-                if let color {
-                    Circle().fill(color).frame(width: 7, height: 7)
-                        .background(Circle().fill(color.opacity(0.3)).frame(width: 11, height: 11))
-                }
-                if let number, let format {
-                    AnimatedNumber(value: number, format: format, font: Self.valueFont)
-                } else {
-                    Text(value).font(.title3.weight(.medium)).monospacedDigit().lineLimit(1)
-                }
+            if let number, let format {
+                AnimatedNumber(value: number, format: format, font: Self.valueFont, color: color)
+            } else {
+                // In a counting figure's font and line, so a row of both stands on one baseline.
+                Text(value).font(Font(Self.valueFont)).lineLimit(1).foregroundStyle(color ?? .primary)
+                    .frame(height: GlyphCache.lineHeight(Self.valueFont), alignment: .bottom)
             }
         }
         .frame(minWidth: minWidth, alignment: .leading)
@@ -387,8 +397,9 @@ struct FactRow: View {
     }
 }
 
-/// Rounded panel that groups related readings, washed with a colour and
-/// glowing in proportion to `glow` (for example, the load it shows).
+/// Panel that groups related readings: a sheet of the Overview's glass let
+/// into the plate. With the retro look off or its panels flooded, it's washed
+/// with a colour and glows in proportion to `glow` (for example, the load it shows).
 struct Card<Content: View>: View {
     var tint: Color?
     /// 0...1. The halo brightens as this rises.
@@ -416,13 +427,10 @@ struct CardSurface: NSViewRepresentable {
     }
 
     func updateNSView(_ view: CardSurfaceView, context: Context) {
-        // Washes stay pastel in light mode: only lines and text deepen. On a
-        // Color display the colour is the graphs' panels', so the card under
-        // them is plain, its edge and halo still in the colour, unless the
-        // panels are an instrument's, whose case is flooded as they are.
+        // Washes stay pastel in light mode: only lines and text deepen.
+        // Glass takes no colour, which is the readings' alone.
         let retro = GraphColors.shared.retro
-        let wash: CardSurfaceView.Wash = retro.isInstrument ? .flooded
-            : retro.isOn && retro.tint.isMulticolor ? .plain : .tinted
+        let wash: CardSurfaceView.Wash = retro.isGlass ? .glass : retro.isInstrument ? .flooded : .tinted
         view.update(tint: tint.map { NSColor($0).fillShade }, glow: glow, wash: wash)
     }
 }
@@ -430,7 +438,9 @@ struct CardSurface: NSViewRepresentable {
 final class CardSurfaceView: NSView {
     /// How much of its colour a card takes.
     enum Wash {
-        /// None: grey, as under Color, whose graphs' panels carry the colour.
+        /// The Overview's glass, in its own edge, with no colour, halo or sheen.
+        case glass
+        /// Grey, for a card with no colour of its own.
         case plain
         /// A pastel wash.
         case tinted
@@ -440,6 +450,7 @@ final class CardSurfaceView: NSView {
         /// The wash's opacity at the card's top and foot.
         var strength: (top: CGFloat, bottom: CGFloat) {
             switch self {
+            case .glass: (1, 1)
             case .plain: (0.10, 0.03)
             case .tinted: (0.16, 0.03)
             case .flooded: (0.34, 0.10)
@@ -447,8 +458,10 @@ final class CardSurfaceView: NSView {
         }
     }
 
-    private static let radius: CGFloat = 12
+    private var radius: CGFloat { wash == .glass ? 8 : 12 }
 
+    /// The light glass catches under its foot, a point below the card.
+    private let foot = CALayer()
     private let halo = CALayer()
     /// Hides the halo under the card itself, so only the outer glow shows.
     private let haloMask = CAShapeLayer()
@@ -467,7 +480,6 @@ final class CardSurfaceView: NSView {
         halo.shadowOpacity = 0
         haloMask.fillRule = .evenOdd
         halo.mask = haloMask
-        surface.cornerRadius = Self.radius
         surface.masksToBounds = true
         surface.borderWidth = 1
         surface.startPoint = CGPoint(x: 0, y: 1)
@@ -475,6 +487,7 @@ final class CardSurfaceView: NSView {
         sheen.startPoint = CGPoint(x: 0, y: 0.5)
         sheen.endPoint = CGPoint(x: 1, y: 0.5)
         surface.addSublayer(sheen)
+        layer?.addSublayer(foot)
         layer?.addSublayer(halo)
         layer?.addSublayer(surface)
     }
@@ -486,6 +499,7 @@ final class CardSurfaceView: NSView {
 
     func update(tint: NSColor?, glow: Double, wash: Wash) {
         let restyle = !hasStyled || tint != self.tint || wash != self.wash
+        if wash != self.wash { needsLayout = true }
         let glow = min(max(glow.isFinite ? glow : 0, 0), 1)
         guard restyle || glow != self.glow else { return }
         self.tint = tint
@@ -493,6 +507,7 @@ final class CardSurfaceView: NSView {
         self.wash = wash
         hasStyled = true
         if restyle { applyColors() }
+        guard wash != .glass else { return }
         CATransaction.begin()
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             CATransaction.setDisableActions(true)
@@ -512,7 +527,12 @@ final class CardSurfaceView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         halo.frame = bounds
-        let card = CGPath(roundedRect: bounds, cornerWidth: Self.radius, cornerHeight: Self.radius, transform: nil)
+        // A card a few points across, as one is while it's being laid out, takes no more corner than fits.
+        let radius = min(radius, bounds.width / 2, bounds.height / 2)
+        surface.cornerRadius = radius
+        foot.cornerRadius = radius
+        foot.frame = bounds.offsetBy(dx: 0, dy: -1)
+        let card = CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
         halo.shadowPath = card
         let outside = CGMutablePath()
         outside.addRect(bounds.insetBy(dx: -60, dy: -60))
@@ -536,6 +556,19 @@ final class CardSurfaceView: NSView {
     private func applyColors() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let isGlass = wash == .glass
+        foot.isHidden = !isGlass
+        sheen.isHidden = isGlass
+        halo.isHidden = isGlass
+        if isGlass {
+            let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let ink = dark ? InstrumentInk.night : .day
+            surface.colors = [ink.glass.cgColor, ink.glass.cgColor]
+            surface.borderColor = ink.edge.cgColor
+            foot.backgroundColor = ink.edgeLight.cgColor
+            return
+        }
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let base = tint ?? .secondaryLabelColor
             // A card with no colour of its own washes grey, as a plain one.
@@ -547,7 +580,6 @@ final class CardSurfaceView: NSView {
             let light = NSColor.white.withAlphaComponent(0.16).cgColor
             sheen.colors = [NSColor.clear.cgColor, light, NSColor.clear.cgColor]
         }
-        CATransaction.commit()
     }
 }
 

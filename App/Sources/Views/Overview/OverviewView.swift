@@ -34,7 +34,6 @@ struct OverviewView: View {
                 .modifier(GlassEdge(radius: Self.radius))
                 .offset(x: leading)
         }
-        .background { PlateBackground() }
         // Keeps nettop running for Network's busiest app.
         .task { await model.networkActivity.track(model: model) }
     }
@@ -94,21 +93,6 @@ struct OverviewView: View {
     private func open(_ resource: Resource) {
         model.requestedResource = resource
         page = .performance
-    }
-}
-
-/// Glass let into the plate: a dark lip round it, and light caught under its foot.
-private struct GlassEdge: ViewModifier {
-    var radius: Double
-    @Environment(\.instrumentLook) private var look
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius)
-        content
-            .background(look.ink.glass.color)
-            .clipShape(shape)
-            .overlay { shape.strokeBorder(look.ink.edge.color, lineWidth: 1).allowsHitTesting(false) }
-            .background { shape.fill(look.ink.edgeLight.color).offset(y: 1) }
     }
 }
 

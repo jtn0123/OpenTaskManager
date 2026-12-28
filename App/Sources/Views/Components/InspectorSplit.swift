@@ -77,7 +77,7 @@ struct InspectorSplit<Content: View, Detail: View>: View {
                         Divider()
                         detail
                     }
-                    .background(.background)
+                    .background { PlateFill() }
                 }
             }
             if let paneWidth, wantsInspector {

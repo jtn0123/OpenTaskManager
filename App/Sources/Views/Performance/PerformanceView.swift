@@ -39,14 +39,14 @@ struct PerformanceView: View {
                     ResourceRail(resources: resources, snapshot: snapshot, selection: $selected, showsImages: $showsDiskImages,
                                  compactRows: listWidth < 220)
                         .frame(width: listWidth)
-                    Divider()
+                    PlateCut(isVertical: true)
                 }
                 VStack(spacing: 0) {
                     if compact {
                         ResourcePicker(resources: resources, snapshot: snapshot, selection: $selected, showsImages: $showsDiskImages)
                             .padding(.horizontal, 20)
                             .padding(.vertical, 10)
-                        Divider()
+                        PlateCut()
                     }
                     ScrollView {
                         // Every graph on the page covers this one window. Both
@@ -159,10 +159,9 @@ struct PerformanceView: View {
 
 // MARK: - Resource list
 
-/// The resource list beside the detail. Its own selection, not a `List`'s:
-/// the selected row takes a narrow accent marker, a light accent fill and a
-/// bold name, so it reads clearly on the plain rail and stays a step under
-/// the main sidebar's solid selection. Clicking a row picks it and gives the
+/// The resource list beside the detail, on the window's plate. Its own
+/// selection, not a `List`'s: the selected row sits in a recess, as the
+/// sidebar's page does, with a lamp in the resource's colour and a bold name. Clicking a row picks it and gives the
 /// rail the keyboard, where the up and down arrows move through the rows it
 /// shows. Disk images follow the drives under a heading that shows or hides
 /// them, so a mounted installer doesn't line up with the startup disk.
@@ -196,7 +195,6 @@ private struct ResourceRail: View {
             }
             .padding(8)
         }
-        .background(Color.primary.opacity(0.025))
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
@@ -237,7 +235,7 @@ private struct DiskImagesHeading: View {
         .padding(.vertical, 6)
         .padding(.leading, 12)
         .padding(.trailing, 12)
-        .background { RailHighlight(selected: holdsSelection, hovering: hovering) }
+        .background { RailHighlight(color: Theme.disk, selected: holdsSelection, hovering: hovering) }
         .padding(.top, 4)
         .contentShape(Rectangle())
         .onTapGesture { shown.toggle() }
@@ -251,28 +249,19 @@ private struct DiskImagesHeading: View {
     }
 }
 
-/// The selection behind a rail row: an accent fill, stronger in dark mode
-/// where a light tint washes out, with a marker down its leading edge.
+/// The selection behind a rail row: the sidebar's recess, with a lamp down its leading edge.
 private struct RailHighlight: View {
-    @Environment(\.colorScheme) private var colorScheme
+    var color: Color
     var selected: Bool
     var hovering: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8)
         if selected {
-            shape
-                .fill(Color.accentColor.opacity(colorScheme == .dark ? 0.24 : 0.12))
-                .overlay(shape.strokeBorder(Color.accentColor.opacity(colorScheme == .dark ? 0.7 : 0.55), lineWidth: 1.25))
-                .overlay(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.accentColor)
-                        .frame(width: 3)
-                        .padding(.vertical, 9)
-                        .padding(.leading, 3)
-                }
+            Recess().overlay(alignment: .leading) {
+                color.frame(width: 4, height: 22).padding(.leading, 4)
+            }
         } else if hovering {
-            shape.fill(Color.primary.opacity(0.05))
+            RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.05))
         }
     }
 }
@@ -314,7 +303,7 @@ private struct ResourceRow: View {
         .padding(.vertical, 7)
         .padding(.leading, 12)
         .padding(.trailing, 6)
-        .background { RailHighlight(selected: selected, hovering: hovering) }
+        .background { RailHighlight(color: resource.color, selected: selected, hovering: hovering) }
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
         .onHover { hovering = $0 }
@@ -333,13 +322,13 @@ private struct ResourceRow: View {
         case .sensors:
             // With no temperatures (a VM), the thermal pressure the page graphs.
             if let chip = model.sensorHistory.hottest[.chip] {
-                RailGraph(values: chip.values, color: Theme.thermal)
+                RailGraph(values: chip.values, color: Theme.thermal, fill: false)
             } else {
                 RailGraph(values: model.thermalPressureHistory.values, color: Theme.thermal, maxValue: 1)
             }
         case .benchmarks:
             // Nothing to graph: a still glyph in the sparkline's frame.
-            Self.glyph("stopwatch", tint: Theme.other)
+            Self.glyph("stopwatch")
         case let .gpu(id):
             if let gpu = snapshot.gpus.first(where: { $0.id == id }), gpu.deviceUtilization == nil {
                 // No load to draw, and never an empty plot that would pass for
@@ -347,7 +336,7 @@ private struct ResourceRow: View {
                 if gpu.memoryInUse != nil {
                     RailGraph(values: model.gpuDetail[id]?.memoryInUse.values ?? [], color: Theme.gpu)
                 } else {
-                    Self.glyph(Unavailable.symbol, tint: Theme.gpu)
+                    Self.glyph(Unavailable.symbol)
                 }
             } else {
                 RailGraph(values: model.gpuHistory[id]?.values ?? [], color: Theme.gpu, maxValue: 1)
@@ -360,12 +349,12 @@ private struct ResourceRow: View {
     }
 
     /// A still glyph in the sparkline's frame, for a row with nothing to graph.
-    private static func glyph(_ symbol: String, tint: Color) -> some View {
+    private static func glyph(_ symbol: String) -> some View {
         Image(systemName: symbol)
             .font(.title2)
             .foregroundStyle(.secondaryText)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .plotFrame(tint: tint, wash: (0.16, 0.03), border: 0.6, lineWidth: 1, cornerRadius: 5)
+            .modifier(GlassEdge(radius: 5))
     }
 
     private func zipSum(_ a: [Double]?, _ b: [Double]?) -> [Double] {
@@ -374,18 +363,19 @@ private struct ResourceRow: View {
     }
 }
 
-/// A rail row's live graph of its last minute: the device's colour over a
-/// fine grid that scrolls with it, framed in it, as the detail's main graph is.
+/// A rail row's live graph of its last minute, in the device's colour behind
+/// a small window of glass.
 private struct RailGraph: View {
     var values: [Double]
     var color: Color
     var maxValue: Double?
+    /// Off for a temperature, a level with no amount under it.
+    var fill = true
 
     var body: some View {
-        GraphView(series: [GraphSeries(values: values, color: color)], maxValue: maxValue, capacity: 60,
+        GraphView(series: [GraphSeries(values: values, color: color, fill: fill)], maxValue: maxValue, capacity: 60,
                   lineWidth: 1.4, glows: true, cornerRadius: 5)
-            .environment(\.fineGridRows, 4)
-            .plotFrame(tint: color, wash: (0.18, 0.04), border: 0.6, lineWidth: 1, cornerRadius: 5)
+            .modifier(GlassEdge(radius: 5))
     }
 }
 
@@ -394,8 +384,8 @@ private struct RailGraph: View {
 /// The resources as chips over the detail, in place of the list when the
 /// page is too narrow for both: each with its colour, name and current
 /// figure, in as few rows as fit, filled edge to edge like a segmented
-/// control. The selected chip takes the accent and a bold name; one click
-/// switches. Disk images follow the drives behind a chip that shows or
+/// control. The selected chip is pressed into the plate, with a bold name;
+/// one click switches. Disk images follow the drives behind a chip that shows or
 /// hides them, as under the list's heading.
 private struct ResourcePicker: View {
     @Environment(AppModel.self) private var model
@@ -475,25 +465,21 @@ private struct DiskImagesChip: View {
     }
 }
 
-/// A chip's text, size, fill and border: the accent when selected.
+/// A chip's text and size, in the sidebar's recess when selected and otherwise in a faint fill.
 private struct ChipLook: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
     var selected: Bool
     var hovering: Bool
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 7)
-        let dark = colorScheme == .dark
         content
             .font(.callout)
             .lineLimit(1)
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 26)
-            .background(selected ? Color.accentColor.opacity(dark ? 0.26 : 0.13) : Color.primary.opacity(hovering ? 0.08 : 0.04),
-                        in: shape)
-            .overlay(shape.strokeBorder(selected ? Color.accentColor.opacity(0.75) : Color.primary.opacity(0.10),
-                                        lineWidth: selected ? 1.5 : 1))
-            .contentShape(shape)
+            .background {
+                if selected { Recess() } else { RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(hovering ? 0.10 : 0.05)) }
+            }
+            .contentShape(Rectangle())
     }
 }
 

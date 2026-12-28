@@ -200,7 +200,7 @@ struct ContentView: View {
             // overflows inside the column instead (the window's minimum
             // height never followed the pages either).
             .frame(minHeight: 0, maxHeight: .infinity)
-            .background(GraphColors.shared.retroWash)
+            .background { PlateBackground() }
             .environment(\.compactToolbar, sidebar.isNarrow == true)
         }
         .modifier(PlateToolbar())

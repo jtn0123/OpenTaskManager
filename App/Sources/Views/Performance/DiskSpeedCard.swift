@@ -188,8 +188,7 @@ private struct SpeedTile: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.disk.fillShade.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.disk.opacity(0.22)))
+        .insetTile(tint: Theme.disk)
         .accessibilityElement(children: .combine)
     }
 }
