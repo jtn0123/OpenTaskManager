@@ -20,7 +20,7 @@ The QR code includes both the bearer token and the Mac's self-signed TLS certifi
 
 Switching tabs keeps your place. Tap the selected tab again to scroll to the top of the current page without changing its filters.
 
-Tap the status badge to refresh. **Saved** and **Offline** indicate that live readings are unavailable. Remote controls wait for fresh readings. On small screens or with large text, **Overview** and **Processes** may appear as **Home** and **Tasks**.
+Tap the status badge to refresh. **Saved** and **Offline** indicate that live readings are unavailable. Remote controls wait for fresh readings.
 
 ## Monitor in the background
 

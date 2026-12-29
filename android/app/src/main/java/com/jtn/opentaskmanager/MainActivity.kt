@@ -14,7 +14,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -64,7 +63,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -237,9 +235,7 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
                 val overview = ui.overview
                 val showMacHeader = ui.activeTab == CompanionTab.OVERVIEW && overview != null
                 TopAppBar(
-                    expandedHeight = if (showMacHeader) {
-                        64.dp + 24.dp * (LocalDensity.current.fontScale - 1.25f).coerceAtLeast(0f)
-                    } else 64.dp,
+                    expandedHeight = 64.dp,
                     title = {
                         if (showMacHeader) {
                             Column {
@@ -498,7 +494,7 @@ private fun InstrumentBottomBar(
             tabs.forEach { spec ->
                 val selected = activeTab == spec.tab
                 val tabShape = RoundedCornerShape(8.dp)
-                BoxWithConstraints(
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .clip(tabShape)
@@ -521,16 +517,6 @@ private fun InstrumentBottomBar(
                         .padding(vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Keep every destination readable in one row, including on small phones.
-                    val density = LocalDensity.current
-                    val labelSize = with(density) { minOf(11.sp.toDp(), maxWidth / 4.5f).toSp() }
-                    val label = if (with(density) { 11.sp.toDp() } > maxWidth / 5.4f) {
-                        when (spec.tab) {
-                            CompanionTab.OVERVIEW -> "Home"
-                            CompanionTab.PROCESSES -> "Tasks"
-                            else -> spec.label
-                        }
-                    } else spec.label
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -550,13 +536,17 @@ private fun InstrumentBottomBar(
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
-                            text = label,
+                            text = spec.label,
                             modifier = Modifier.clearAndSetSemantics {
-                                contentDescription = if (label == spec.tab.label) label else "$label, ${spec.tab.label}"
+                                contentDescription = if (spec.label == spec.tab.label) {
+                                    spec.label
+                                } else {
+                                    "${spec.label}, ${spec.tab.label}"
+                                }
                             },
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = labelSize,
-                                lineHeight = labelSize * 1.2f,
+                                fontSize = 11.sp,
+                                lineHeight = 13.2.sp,
                                 letterSpacing = 0.sp,
                             ),
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,

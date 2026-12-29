@@ -36,7 +36,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -595,7 +594,7 @@ fun MemoryBreakdownBar(
         }
 
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val columns = (maxWidth / (92.dp * LocalDensity.current.fontScale)).toInt().coerceIn(1, 3)
+            val columns = (maxWidth / 92.dp).toInt().coerceIn(1, 3)
             val segments = buildList {
                 add(Triple("App", app, ink.memory))
                 add(Triple("Wired", wired, ink.memoryWired))

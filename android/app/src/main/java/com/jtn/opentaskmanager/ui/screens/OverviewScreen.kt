@@ -34,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -222,27 +221,16 @@ private fun StatusCard(
             ) {
                 val cores = overview.cpu.logicalCores
                 val share = if (cores > 0) OtmFormat.systemCpuShare(leader.cpuPercent, cores) + " of total" else ""
-                if (LocalDensity.current.fontScale > 1.35f) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            listOf("Top CPU", share).filter { it.isNotEmpty() }.joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ink.ink2,
-                        )
-                        Text(leader.displayName, style = MaterialTheme.typography.titleSmall, color = ink.ink)
-                    }
-                } else {
-                    Text("Top CPU", style = MaterialTheme.typography.bodySmall, color = ink.ink2)
-                    Text(
-                        leader.displayName,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = ink.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(share, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = ink.ink2)
-                }
+                Text("Top CPU", style = MaterialTheme.typography.bodySmall, color = ink.ink2)
+                Text(
+                    leader.displayName,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = ink.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(share, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = ink.ink2)
                 DisclosureArrow()
             }
         }
@@ -262,7 +250,7 @@ private fun MetricGrid(overview: CompanionOverview, onOpen: (Metric) -> Unit) {
     val thermal = power.thermalState.lowercase()
     GlassCard {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val stacked = maxWidth < 310.dp * LocalDensity.current.fontScale
+            val stacked = maxWidth < 310.dp
             Column {
                 MetricPair(stacked, first = { modifier ->
                     MetricCell(
@@ -495,7 +483,7 @@ private fun StorageFootStrip(
     val ink = OtmTheme.ink
     FlowRow(
         modifier = modifier,
-        maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.15f) 1 else 2,
+        maxItemsInEachRow = 2,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -552,7 +540,6 @@ private fun TopProcessesGlassCard(
 ) {
     val ink = OtmTheme.ink
     val topProcs = overview.topProcesses.take(6)
-    val largeText = LocalDensity.current.fontScale > 1.3f
     val figureStyle = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
     val maxCpu = maxOf(1.0, topProcs.maxOfOrNull { it.cpuPercent } ?: 1.0)
     GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -568,9 +555,8 @@ private fun TopProcessesGlassCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                val separator = if (largeText) "\n" else " · "
                 Text(
-                    "${overview.processCount} processes$separator${overview.threadCount} threads",
+                    "${overview.processCount} processes · ${overview.threadCount} threads",
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.labelSmall,
                     color = ink.ink2,
@@ -590,26 +576,23 @@ private fun TopProcessesGlassCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val memory = OtmFormat.bytes(proc.memoryBytes)
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = proc.displayName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = ink.ink,
-                        maxLines = if (largeText) 2 else 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (largeText) Text(memory, style = figureStyle, color = ink.ink2)
-                }
-                if (!largeText) Text(memory, style = figureStyle, color = ink.ink2)
+                Text(
+                    text = proc.displayName,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = ink.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(OtmFormat.bytes(proc.memoryBytes), style = figureStyle, color = ink.ink2)
                 Text(
                     text = OtmFormat.systemCpuShare(proc.cpuPercent, overview.cpu.logicalCores),
                     style = figureStyle,
                     color = ink.cpu,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.width(48.dp * LocalDensity.current.fontScale),
+                    modifier = Modifier.width(48.dp),
                 )
             }
         }
