@@ -32,13 +32,49 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.jtn.opentaskmanager.data.CompanionVolume
 import com.jtn.opentaskmanager.ui.theme.GlassCard
+import com.jtn.opentaskmanager.ui.theme.OtmInk
 import com.jtn.opentaskmanager.ui.theme.OtmTheme
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.roundToInt
+
+/** One text run keeps the number and its quieter unit together for screen readers. */
+internal fun readingText(value: String, unitScale: Float = 0.68f): AnnotatedString = buildAnnotatedString {
+    append(value)
+    val suffix = value.indexOfLast { it.isDigit() } + 1
+    if (suffix in 1 until value.length) {
+        addStyle(
+            SpanStyle(fontSize = unitScale.em, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+            suffix,
+            value.length,
+        )
+    }
+}
+
+internal data class VolumeLevel(val fraction: Float?, val color: Color) {
+    val percent: String get() = fraction?.let { "${(it * 100).roundToInt()}%" } ?: "—"
+}
+
+internal fun CompanionVolume.usageLevel(ink: OtmInk): VolumeLevel {
+    if (totalBytes <= 0L) return VolumeLevel(null, ink.ink2)
+    val used = (usedBytes.toDouble() / totalBytes).coerceIn(0.0, 1.0).toFloat()
+    val color = when {
+        used > 0.90f -> ink.healthProblem
+        used > 0.80f -> ink.healthWarning
+        else -> ink.diskRead
+    }
+    return VolumeLevel(used, color)
+}
 
 /** Keep the hit area stable when the selected value or the text scale changes. */
 @Composable

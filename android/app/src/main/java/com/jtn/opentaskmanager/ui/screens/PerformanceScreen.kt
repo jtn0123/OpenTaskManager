@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -60,6 +60,7 @@ import com.jtn.opentaskmanager.ui.components.LiveSparkline
 import com.jtn.opentaskmanager.ui.components.MemoryBreakdownBar
 import com.jtn.opentaskmanager.ui.components.OtmFormat
 import com.jtn.opentaskmanager.ui.components.PanelNotice
+import com.jtn.opentaskmanager.ui.components.readingText
 import com.jtn.opentaskmanager.ui.theme.GlassCard
 import com.jtn.opentaskmanager.ui.theme.GlassRule
 import com.jtn.opentaskmanager.ui.theme.OtmInk
@@ -72,6 +73,7 @@ import kotlin.math.roundToInt
 
 @Composable
 fun PerformanceScreen(
+    listState: LazyListState,
     ui: CompanionUiState,
     onSelectPage: (PerformancePage) -> Unit,
     onMetricOpened: () -> Unit,
@@ -84,13 +86,10 @@ fun PerformanceScreen(
     val page = ui.performancePage
     val target = ui.requestedMetric
     var firstMetric by rememberSaveable { mutableStateOf(target ?: Metric.CPU) }
-    val metricList = rememberLazyListState()
-    val historyList = rememberLazyListState()
-    val testList = rememberLazyListState()
     LaunchedEffect(target) {
         if (target != null) {
             firstMetric = target
-            metricList.requestScrollToItem(0)
+            listState.requestScrollToItem(0)
             onMetricOpened()
         }
     }
@@ -107,11 +106,7 @@ fun PerformanceScreen(
             }
         }
         LazyColumn(
-            state = when (page) {
-                PerformancePage.METRICS -> metricList
-                PerformancePage.HISTORY -> historyList
-                PerformancePage.TESTS -> testList
-            },
+            state = listState,
             contentPadding = PaddingValues(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
@@ -729,7 +724,7 @@ private fun DeviceGlassCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = heroValue,
+                    text = readingText(heroValue),
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontSize = 28.sp,
                         lineHeight = 30.sp,

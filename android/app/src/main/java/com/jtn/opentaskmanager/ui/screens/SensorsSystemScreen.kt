@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,22 +65,21 @@ import com.jtn.opentaskmanager.ui.components.InstrumentLevelBar
 import com.jtn.opentaskmanager.ui.components.InstrumentTab
 import com.jtn.opentaskmanager.ui.components.OtmFormat
 import com.jtn.opentaskmanager.ui.components.PanelNotice
+import com.jtn.opentaskmanager.ui.components.usageLevel
 import com.jtn.opentaskmanager.ui.theme.GlassCard
 import com.jtn.opentaskmanager.ui.theme.GlassRule
 import com.jtn.opentaskmanager.ui.theme.OtmInk
 import com.jtn.opentaskmanager.ui.theme.OtmTheme
-import kotlin.math.roundToInt
 
 @Composable
 fun SensorsSystemScreen(
+    listState: LazyListState,
     ui: CompanionUiState,
     onSelectPage: (SensorPage) -> Unit,
     onRetry: () -> Unit,
 ) {
     val ink = OtmTheme.ink
     val readings = ui.sensorPage == SensorPage.READINGS
-    val readingsList = rememberLazyListState()
-    val systemList = rememberLazyListState()
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth().selectableGroup().padding(vertical = 4.dp)) {
             SensorPage.entries.forEach { page ->
@@ -110,7 +109,7 @@ fun SensorsSystemScreen(
             return@Column
         }
         LazyColumn(
-            state = if (readings) readingsList else systemList,
+            state = listState,
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 16.dp),
         ) {
@@ -373,17 +372,7 @@ private fun SectionTitleRow(
 @Composable
 private fun VolumeUsageRow(volume: CompanionVolume) {
     val ink = OtmTheme.ink
-    val usedFraction = if (volume.totalBytes > 0L) {
-        (volume.usedBytes.toDouble() / volume.totalBytes.toDouble()).coerceIn(0.0, 1.0).toFloat()
-    } else {
-        0f
-    }
-    val usedPercent = (usedFraction * 100f).roundToInt()
-    val barColor = when {
-        usedFraction > 0.90f -> ink.healthProblem
-        usedFraction > 0.80f -> ink.healthWarning
-        else -> ink.diskRead
-    }
+    val usage = volume.usageLevel(ink)
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -424,19 +413,23 @@ private fun VolumeUsageRow(volume: CompanionVolume) {
                 }
             }
             Text(
-                text = "$usedPercent%",
+                text = usage.percent,
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
-                color = barColor,
+                color = usage.color,
             )
         }
 
         InstrumentLevelBar(
-            fraction = usedFraction,
-            color = barColor,
+            fraction = usage.fraction,
+            color = usage.color,
             height = 7.dp,
         )
 
+        if (usage.fraction == null) {
+            Text("Capacity unavailable", style = MaterialTheme.typography.labelSmall, color = ink.ink2)
+            return@Column
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

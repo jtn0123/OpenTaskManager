@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jtn.opentaskmanager.data.CompanionOverview
+import com.jtn.opentaskmanager.data.CompanionProcess
 import com.jtn.opentaskmanager.data.CompanionVolume
 import com.jtn.opentaskmanager.ui.CompanionUiState
 import com.jtn.opentaskmanager.ui.Metric
@@ -52,22 +54,27 @@ import com.jtn.opentaskmanager.ui.components.InstrumentLevelBar
 import com.jtn.opentaskmanager.ui.components.LiveSparkline
 import com.jtn.opentaskmanager.ui.components.MemoryBreakdownBar
 import com.jtn.opentaskmanager.ui.components.OtmFormat
+import com.jtn.opentaskmanager.ui.components.TraceKey
 import com.jtn.opentaskmanager.ui.components.lastReading
 import com.jtn.opentaskmanager.ui.components.processMeter
+import com.jtn.opentaskmanager.ui.components.readingText
+import com.jtn.opentaskmanager.ui.components.usageLevel
 import com.jtn.opentaskmanager.ui.theme.GlassCard
 import com.jtn.opentaskmanager.ui.theme.GlassRule
 import com.jtn.opentaskmanager.ui.theme.OtmTheme
 
 @Composable
 fun OverviewScreen(
+    listState: LazyListState,
     ui: CompanionUiState,
     onTogglePause: (Boolean) -> Unit,
-    onOpenProcesses: () -> Unit,
+    onOpenProcesses: (CompanionProcess?) -> Unit,
     onOpenPerformance: (Metric) -> Unit,
 ) {
     val overview = ui.overview ?: return
     val ink = OtmTheme.ink
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
         contentPadding = PaddingValues(top = 10.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -138,7 +145,7 @@ private fun StatusCard(
     canControl: Boolean,
     sendingAction: Boolean,
     onTogglePause: (Boolean) -> Unit,
-    onOpenProcesses: () -> Unit,
+    onOpenProcesses: (CompanionProcess?) -> Unit,
 ) {
     val ink = OtmTheme.ink
     val (title, color) = when {
@@ -207,7 +214,7 @@ private fun StatusCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.Button, onClickLabel = "View top processes", onClick = onOpenProcesses)
+                    .clickable(role = Role.Button, onClickLabel = "Inspect process") { onOpenProcesses(leader) }
                     .heightIn(min = 48.dp)
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -411,7 +418,7 @@ private fun MetricCell(
     ) {
         DetailHeading(metric.label, disclosure = onOpen != null)
         Text(
-            value,
+            readingText(value),
             style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.6).sp),
             fontWeight = FontWeight.Bold,
             color = color,
@@ -449,8 +456,8 @@ private fun RateCell(
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         DetailHeading(metric.label)
-        RateLine(firstLabel, first, color)
-        RateLine(secondLabel, second, secondaryColor)
+        RateLine(firstLabel, first, color, dashed = false)
+        RateLine(secondLabel, second, secondaryColor, dashed = true)
         LiveSparkline(
             values = series,
             color = color,
@@ -463,15 +470,16 @@ private fun RateCell(
 }
 
 @Composable
-private fun RateLine(label: String, rate: Double?, color: Color) {
+private fun RateLine(label: String, rate: Double?, color: Color, dashed: Boolean) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = OtmTheme.ink.ink2)
+        TraceKey(color, dashed)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = OtmTheme.ink.ink2)
         Text(
-            rate?.let(OtmFormat::rate) ?: "—",
+            readingText(rate?.let(OtmFormat::rate) ?: "—", unitScale = 0.85f),
             style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Bold,
             color = color,
@@ -492,12 +500,7 @@ private fun StorageFootStrip(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         volumes.forEach { vol ->
-            val usedFrac = if (vol.totalBytes > 0L) {
-                (vol.usedBytes.toDouble() / vol.totalBytes.toDouble()).coerceIn(0.0, 1.0).toFloat()
-            } else {
-                0f
-            }
-            val barColor = if (usedFrac > 0.90f) ink.healthProblem else ink.diskRead
+            val usage = vol.usageLevel(ink)
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -514,16 +517,26 @@ private fun StorageFootStrip(
                         color = ink.ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).padding(end = 6.dp),
+                    )
+                    Text(
+                        text = usage.percent,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Bold,
+                        color = usage.color,
                     )
                 }
                 InstrumentLevelBar(
-                    fraction = usedFrac,
-                    color = barColor,
+                    fraction = usage.fraction,
+                    color = usage.color,
                     height = 6.dp,
                 )
                 Text(
-                    text = "${OtmFormat.bytes(vol.availableBytes)} free of ${OtmFormat.bytes(vol.totalBytes)}",
+                    text = if (usage.fraction == null) {
+                        "Capacity unavailable"
+                    } else {
+                        "${OtmFormat.bytes(vol.availableBytes)} free of ${OtmFormat.bytes(vol.totalBytes)}"
+                    },
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = ink.ink2,
                 )
@@ -535,47 +548,64 @@ private fun StorageFootStrip(
 @Composable
 private fun TopProcessesGlassCard(
     overview: CompanionOverview,
-    onOpenProcesses: () -> Unit,
+    onOpenProcesses: (CompanionProcess?) -> Unit,
 ) {
     val ink = OtmTheme.ink
     val topProcs = overview.topProcesses.take(6)
+    val largeText = LocalDensity.current.fontScale > 1.3f
+    val figureStyle = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
     val maxCpu = maxOf(1.0, topProcs.maxOfOrNull { it.cpuPercent } ?: 1.0)
-    GlassCard(onClick = onOpenProcesses, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            DetailHeading("Top processes", "Share of total CPU")
-            Text(
-                "${overview.processCount} processes · ${overview.threadCount} threads",
-                style = MaterialTheme.typography.labelSmall,
-                color = ink.ink2,
-            )
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = "View all processes") { onOpenProcesses(null) }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            DetailHeading("Top processes", "View all")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                val separator = if (largeText) "\n" else " · "
+                Text(
+                    "${overview.processCount} processes$separator${overview.threadCount} threads",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ink.ink2,
+                )
+                Text("CPU share", style = MaterialTheme.typography.labelSmall, color = ink.ink2)
+            }
         }
         topProcs.forEach { proc ->
             GlassRule()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clickable(role = Role.Button, onClickLabel = "Inspect process") { onOpenProcesses(proc) }
+                    .heightIn(min = 48.dp)
                     .processMeter((proc.cpuPercent / maxCpu).toFloat(), ink.cpu)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = proc.displayName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = ink.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = OtmFormat.bytes(proc.memoryBytes),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = ink.ink2,
-                )
+                val memory = OtmFormat.bytes(proc.memoryBytes)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = proc.displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = ink.ink,
+                        maxLines = if (largeText) 2 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (largeText) Text(memory, style = figureStyle, color = ink.ink2)
+                }
+                if (!largeText) Text(memory, style = figureStyle, color = ink.ink2)
                 Text(
                     text = OtmFormat.systemCpuShare(proc.cpuPercent, overview.cpu.logicalCores),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    style = figureStyle,
                     color = ink.cpu,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.End,

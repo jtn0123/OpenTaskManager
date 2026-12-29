@@ -243,7 +243,7 @@ fun LiveSparkline(
                     )
                 }
 
-                val dashEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(10f, 7f), 0f) else null
+                val dashEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())) else null
 
                 // Subtle phosphor bloom by night only (day glass stays razor crisp).
                 if (ink.isDark) {
@@ -379,11 +379,26 @@ fun InstrumentLevelBar(
 }
 
 @Composable
+internal fun TraceKey(color: Color, dashed: Boolean) {
+    Canvas(Modifier.size(width = 13.dp, height = 8.dp)) {
+        val stroke = 2.dp.toPx()
+        // Each dash is the same length and both ends are rounded, even at low density.
+        if (dashed) {
+            drawLine(color, Offset(stroke / 2, center.y), Offset(4.dp.toPx(), center.y), stroke, StrokeCap.Round)
+            drawLine(color, Offset(9.dp.toPx(), center.y), Offset(size.width - stroke / 2, center.y), stroke, StrokeCap.Round)
+        } else {
+            drawLine(color, Offset(stroke / 2, center.y), Offset(size.width - stroke / 2, center.y), stroke, StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
 fun ChartLegendRow(
     items: List<ChartLegendItem>,
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) return
+    val useLineKeys = items.any { it.dashed }
     val ink = OtmTheme.ink
     FlowRow(
         modifier = modifier.fillMaxWidth(),
@@ -396,13 +411,8 @@ fun ChartLegendRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.semantics(mergeDescendants = true) {},
             ) {
-                if (item.dashed) {
-                    Canvas(Modifier.size(width = 14.dp, height = 8.dp)) {
-                        drawLine(
-                            item.color, Offset(0f, center.y), Offset(size.width, center.y), 2.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx())),
-                        )
-                    }
+                if (useLineKeys) {
+                    TraceKey(item.color, item.dashed)
                 } else {
                     GraphKeySquare(color = item.color, size = 8.dp)
                 }

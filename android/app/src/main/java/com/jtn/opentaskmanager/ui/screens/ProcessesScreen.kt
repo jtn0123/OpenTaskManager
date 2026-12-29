@@ -8,8 +8,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,8 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -52,7 +54,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -87,8 +88,11 @@ import com.jtn.opentaskmanager.ui.theme.RecessedPlateBox
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProcessesScreen(
+    listState: LazyListState,
     ui: CompanionUiState,
     onRetry: () -> Unit,
+    selectedProcess: CompanionProcess?,
+    onSelectProcess: (CompanionProcess?) -> Unit,
     onFilterChange: (sort: String?, search: String?, includeSystem: Boolean?) -> Unit,
     onProcessAction: (process: CompanionProcess, action: String) -> Unit,
     onSampleProcess: (process: CompanionProcess) -> Unit,
@@ -96,13 +100,9 @@ fun ProcessesScreen(
 ) {
     val ink = OtmTheme.ink
     val list = ui.processes
-    var selectedProcess by remember { mutableStateOf<CompanionProcess?>(null) }
     var pendingQuit by remember { mutableStateOf<CompanionProcess?>(null) }
     var forceQuit by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
-    val listState = key(ui.processSort, ui.processSearch, ui.includeSystemProcesses) {
-        rememberLazyListState()
-    }
 
     Column(
         modifier = Modifier
@@ -190,7 +190,7 @@ fun ProcessesScreen(
                     color = ink.ink2,
                 )
                 if (list != null && !ui.processesFailed) {
-                    Text("100% = one CPU core", style = MaterialTheme.typography.labelSmall, color = ink.ink2)
+                    Text("100% = 1 core", style = MaterialTheme.typography.labelSmall, color = ink.ink2)
                 }
             }
             SystemToggleChip(
@@ -257,7 +257,7 @@ fun ProcessesScreen(
                             meterColor = meterColor,
                             onClick = {
                                 focus.clearFocus()
-                                selectedProcess = proc
+                                onSelectProcess(proc)
                             },
                         )
                     }
@@ -282,16 +282,17 @@ fun ProcessesScreen(
         }
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
-            onDismissRequest = { selectedProcess = null },
+            onDismissRequest = { onSelectProcess(null) },
             sheetState = sheetState,
             containerColor = ink.sheetSurface,
             contentColor = ink.ink,
         ) {
             ProcessDetailSheetContent(
                 proc = proc,
+                logicalCores = ui.overview?.cpu?.logicalCores ?: 0,
                 blockedReason = blockedReason,
                 onSample = {
-                    selectedProcess = null
+                    onSelectProcess(null)
                     onSampleProcess(proc)
                 },
                 onQuit = { force ->
@@ -325,7 +326,7 @@ fun ProcessesScreen(
                     enabled = allowed,
                     onClick = {
                         pendingQuit = null
-                        selectedProcess = null
+                        onSelectProcess(null)
                         onProcessAction(proc, if (forceQuit) "forceQuit" else "quit")
                     },
                     colors = ButtonDefaults.buttonColors(
@@ -548,6 +549,7 @@ private fun ProcessKindBadge(label: String, color: Color) {
 @Composable
 private fun ProcessDetailSheetContent(
     proc: CompanionProcess,
+    logicalCores: Int,
     blockedReason: String?,
     onSample: () -> Unit,
     onQuit: (force: Boolean) -> Unit,
@@ -592,13 +594,15 @@ private fun ProcessDetailSheetContent(
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ProcessStatTile(
                     label = "CPU",
                     value = OtmFormat.processCpu(proc.cpuPercent),
-                    detail = "100% = one core",
+                    detail = if (logicalCores > 1) {
+                        "${OtmFormat.systemCpuShare(proc.cpuPercent, logicalCores)} of total CPU"
+                    } else "100% = 1 core",
                     accent = ink.cpu,
                     modifier = Modifier.weight(1f),
                 )
@@ -611,7 +615,7 @@ private fun ProcessDetailSheetContent(
                 )
             }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ProcessStatTile(
@@ -622,7 +626,7 @@ private fun ProcessDetailSheetContent(
                     modifier = Modifier.weight(1f),
                 )
                 ProcessStatTile(
-                    label = if (proc.powerWatts != null) "Power & Threads" else "Threads",
+                    label = if (proc.powerWatts != null) "Power" else "Threads",
                     value = proc.powerWatts?.let { OtmFormat.watts(it) } ?: "${proc.threadCount} threads",
                     detail = if (proc.powerWatts != null) "${proc.threadCount} threads" else "Power unavailable",
                     accent = ink.power,
@@ -721,7 +725,7 @@ private fun ProcessStatTile(
     modifier: Modifier = Modifier,
 ) {
     val ink = OtmTheme.ink
-    GlassCard(radius = 10.dp, modifier = modifier) {
+    GlassCard(radius = 10.dp, modifier = modifier.fillMaxHeight()) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,8 +54,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,11 +75,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jtn.opentaskmanager.data.CompanionProcess
 import com.jtn.opentaskmanager.ui.CompanionTab
 import com.jtn.opentaskmanager.ui.CompanionUiState
 import com.jtn.opentaskmanager.ui.CompanionViewModel
 import com.jtn.opentaskmanager.ui.ConnectionIssue
 import com.jtn.opentaskmanager.ui.MonitorStatus
+import com.jtn.opentaskmanager.ui.PerformancePage
+import com.jtn.opentaskmanager.ui.SensorPage
 import com.jtn.opentaskmanager.ui.components.OtmFormat
 import com.jtn.opentaskmanager.ui.components.PanelNotice
 import com.jtn.opentaskmanager.ui.components.lastReading
@@ -87,6 +95,7 @@ import com.jtn.opentaskmanager.ui.screens.SettingsScreen
 import com.jtn.opentaskmanager.ui.theme.OpenTaskManagerTheme
 import com.jtn.opentaskmanager.ui.theme.OtmTheme
 import com.jtn.opentaskmanager.ui.theme.PlateCut
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val viewModel: CompanionViewModel by viewModels()
@@ -196,6 +205,28 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
     }
 
     val tabStates = rememberSaveableStateHolder()
+    var inspectedProcess by remember { mutableStateOf<CompanionProcess?>(null) }
+    // A second tap scrolls only the visible page. Other tabs keep their position and filters.
+    val scrollScope = rememberCoroutineScope()
+    val overviewList = rememberLazyListState()
+    val metricList = rememberLazyListState()
+    val historyList = rememberLazyListState()
+    val testsList = rememberLazyListState()
+    val processList = key(ui.processSort, ui.processSearch, ui.includeSystemProcesses) { rememberLazyListState() }
+    val readingsList = rememberLazyListState()
+    val systemList = rememberLazyListState()
+    val settingsList = rememberLazyListState()
+    val activeList = when (ui.activeTab) {
+        CompanionTab.OVERVIEW -> overviewList
+        CompanionTab.PERFORMANCE -> when (ui.performancePage) {
+            PerformancePage.METRICS -> metricList
+            PerformancePage.HISTORY -> historyList
+            PerformancePage.TESTS -> testsList
+        }
+        CompanionTab.PROCESSES -> processList
+        CompanionTab.SENSORS -> if (ui.sensorPage == SensorPage.READINGS) readingsList else systemList
+        CompanionTab.SETTINGS -> settingsList
+    }
     BackHandler(enabled = ui.activeTab != CompanionTab.OVERVIEW) {
         viewModel.selectTab(CompanionTab.OVERVIEW)
     }
@@ -264,7 +295,13 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
         bottomBar = {
             InstrumentBottomBar(
                 activeTab = ui.activeTab,
-                onSelect = viewModel::selectTab,
+                onSelect = { tab ->
+                    if (tab != ui.activeTab) {
+                        viewModel.selectTab(tab)
+                    } else if (activeList.canScrollBackward) {
+                        scrollScope.launch { activeList.animateScrollToItem(0) }
+                    }
+                },
             )
         },
     ) { innerPadding ->
@@ -294,15 +331,19 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
             tabStates.SaveableStateProvider(ui.activeTab.name) {
                 when (ui.activeTab) {
                     CompanionTab.OVERVIEW -> OverviewScreen(
+                        listState = activeList,
                         ui = ui,
                         onTogglePause = viewModel::setMacPaused,
-                        onOpenProcesses = {
+                        onOpenProcesses = { process ->
+                            inspectedProcess = process
+                            processList.requestScrollToItem(0)
                             tabStates.removeState(CompanionTab.PROCESSES.name)
                             viewModel.openTopProcesses()
                         },
                         onOpenPerformance = viewModel::openMetric,
                     )
                     CompanionTab.PERFORMANCE -> PerformanceScreen(
+                        listState = activeList,
                         ui = ui,
                         onSelectPage = viewModel::selectPerformancePage,
                         onMetricOpened = viewModel::metricOpened,
@@ -311,19 +352,24 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
                         onTriggerBenchmark = viewModel::triggerBenchmark,
                     )
                     CompanionTab.PROCESSES -> ProcessesScreen(
+                        listState = activeList,
                         ui = ui,
                         onRetry = viewModel::refreshNow,
+                        selectedProcess = inspectedProcess,
+                        onSelectProcess = { inspectedProcess = it },
                         onFilterChange = viewModel::updateProcessFilter,
                         onProcessAction = viewModel::sendProcessAction,
                         onSampleProcess = viewModel::sampleProcess,
                         onDismissSample = viewModel::dismissSampleResult,
                     )
                     CompanionTab.SENSORS -> SensorsSystemScreen(
+                        listState = activeList,
                         ui = ui,
                         onSelectPage = viewModel::selectSensorPage,
                         onRetry = viewModel::refreshNow,
                     )
                     CompanionTab.SETTINGS -> SettingsScreen(
+                        listState = activeList,
                         connection = connection,
                         controlsAllowed = ui.controlsAllowed,
                         alerts = alerts,

@@ -2,6 +2,9 @@ package com.jtn.opentaskmanager
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.jtn.opentaskmanager.data.CompanionVolume
+import com.jtn.opentaskmanager.ui.components.readingText
+import com.jtn.opentaskmanager.ui.components.usageLevel
 import com.jtn.opentaskmanager.ui.theme.OtmInk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -15,6 +18,36 @@ class InstrumentUiMathTest {
         val hi = maxOf(la, lb)
         val lo = minOf(la, lb)
         return (hi + 0.05) / (lo + 0.05)
+    }
+
+    @Test
+    fun storageUsesTheSameWarningLevelsAndHandlesUnknownCapacity() {
+        val volume = CompanionVolume("Disk", "/", totalBytes = 100L, availableBytes = 19L, usedBytes = 81L)
+        for (ink in listOf(OtmInk.Night, OtmInk.Day)) {
+            assertEquals(ink.diskRead, volume.copy(usedBytes = 80).usageLevel(ink).color)
+            assertEquals(ink.healthWarning, volume.usageLevel(ink).color)
+            assertEquals("81%", volume.usageLevel(ink).percent)
+            assertEquals(ink.healthWarning, volume.copy(usedBytes = 90).usageLevel(ink).color)
+            assertEquals(ink.healthProblem, volume.copy(usedBytes = 91).usageLevel(ink).color)
+            assertEquals("100%", volume.copy(usedBytes = 101).usageLevel(ink).percent)
+            val unknown = volume.copy(totalBytes = 0L).usageLevel(ink)
+            assertEquals("—", unknown.percent)
+            assertEquals(ink.ink2, unknown.color)
+        }
+    }
+
+    @Test
+    fun onlyTheUnitChangesSizeAndTheAccessibleReadingIsIntact() {
+        for ((value, unit) in listOf("29.4 GB" to "GB", "35.4 W" to "W", "21%" to "%", "1,024 KB/s" to "KB/s")) {
+            val text = readingText(value)
+            assertEquals(value, text.text)
+            val span = text.spanStyles.single()
+            assertEquals(unit, value.substring(span.start, span.end).trim())
+            assertTrue(span.item.fontSize.value < 1f)
+        }
+        for (value in listOf("—", "0", "")) {
+            assertTrue(readingText(value).spanStyles.isEmpty())
+        }
     }
 
     @Test
