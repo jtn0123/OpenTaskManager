@@ -16,7 +16,7 @@ import okhttp3.OkHttpClient
  */
 fun createAppUpdater(
     context: Context,
-    aroundTunnel: () -> ((OkHttpClient.Builder) -> OkHttpClient.Builder)?,
+    aroundTunnel: suspend () -> ((OkHttpClient.Builder) -> OkHttpClient.Builder)?,
 ): AppUpdater {
     val app = RunningApp(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, Build.VERSION.SDK_INT)
     // Made on first use, and apart from the client for the Mac: no shared connections, trust or keys.

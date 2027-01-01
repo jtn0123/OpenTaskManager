@@ -151,6 +151,12 @@ class SettingsStore(private val context: Context) {
         return !prefs[KEY_BASE_URL].isNullOrBlank() && !prefs[KEY_TOKEN_ENC].isNullOrBlank()
     }
 
+    /** Whether the VPN is on with a saved profile, also without Keystore decryption. */
+    suspend fun usesWireGuardQuick(): Boolean {
+        val prefs = context.otmDataStore.data.first()
+        return prefs[KEY_WG_ENABLED] == true && !prefs[KEY_WG_CONF_ENC].isNullOrBlank()
+    }
+
     val cachedOverviewFlow: Flow<CachedOverviewSnapshot> = context.otmDataStore.data.map { prefs ->
         val raw = prefs[KEY_CACHED_OVERVIEW].orEmpty()
         val parsed = if (raw.isNotBlank()) runCatching { json.decodeFromString<CompanionOverview>(raw) }.getOrNull() else null

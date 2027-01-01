@@ -2,6 +2,7 @@ package com.jtn.opentaskmanager
 
 import android.app.Application
 import com.jtn.opentaskmanager.alerts.AlertNotifier
+import com.jtn.opentaskmanager.data.SettingsStore
 import com.jtn.opentaskmanager.remote.PhoneNetworks
 import com.jtn.opentaskmanager.remote.WireGuardTunnelManager
 import com.jtn.opentaskmanager.update.createAppUpdater
@@ -13,7 +14,8 @@ class OpenTaskManagerApplication : Application() {
     val tunnelManager by lazy { WireGuardTunnelManager(this, phoneNetworks) }
 
     val appUpdater by lazy {
-        createAppUpdater(this, aroundTunnel = tunnelManager::aroundTunnel)
+        val store = SettingsStore(this)
+        createAppUpdater(this, aroundTunnel = { tunnelManager.aroundTunnel(mayStart = store.usesWireGuardQuick()) })
     }
 
     override fun onCreate() {

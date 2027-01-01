@@ -107,13 +107,16 @@ class WireGuardTunnelManager internal constructor(
     /**
      * Sends a client's requests around this tunnel, even one that starts or stops under them. Null
      * while another app's VPN is on: the user chose that one for everything.
+     *
+     * @param mayStart whether the user has this VPN turned on, so that it can start during a request.
      */
-    fun aroundTunnel(): ((OkHttpClient.Builder) -> OkHttpClient.Builder)? {
+    fun aroundTunnel(mayStart: Boolean): ((OkHttpClient.Builder) -> OkHttpClient.Builder)? {
         if (networks.look(isUp()).otherVpn) return null
         // Android leaves only the connections of the app it last prepared for a VPN out of the
         // next one, and forgets that app when the phone restarts. Any VPN that is on would end
-        // here, so this waits until there is none. Android refuses in its lockdown mode.
-        if (!networks.isAnyVpnOn()) runCatching { prepareVpnIntent() }
+        // here, and one that is paused can't be seen and may not come back by itself, so this is
+        // only for users of this VPN while none is on. Android refuses in its lockdown mode.
+        if (mayStart && !networks.isAnyVpnOn()) runCatching { prepareVpnIntent() }
         return networks.aroundTunnel()
     }
 
