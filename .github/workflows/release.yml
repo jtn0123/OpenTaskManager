@@ -24,12 +24,12 @@ concurrency:
 jobs:
   package:
     if: github.repository == 'jtn0123/OpenTaskManager'
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 45
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
