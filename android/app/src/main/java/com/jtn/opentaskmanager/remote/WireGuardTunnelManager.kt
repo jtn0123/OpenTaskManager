@@ -111,8 +111,9 @@ class WireGuardTunnelManager internal constructor(
     fun aroundTunnel(): ((OkHttpClient.Builder) -> OkHttpClient.Builder)? {
         if (networks.look(isUp()).otherVpn) return null
         // Android leaves only the connections of the app it last prepared for a VPN out of the
-        // next one, and forgets that app when the phone restarts. It refuses in its lockdown mode.
-        runCatching { prepareVpnIntent() }
+        // next one, and forgets that app when the phone restarts. Any VPN that is on would end
+        // here, so this waits until there is none. Android refuses in its lockdown mode.
+        if (!networks.isAnyVpnOn()) runCatching { prepareVpnIntent() }
         return networks.aroundTunnel()
     }
 

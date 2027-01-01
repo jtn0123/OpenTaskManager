@@ -106,6 +106,9 @@ class PhoneNetworks(context: Context) : RouteNetworks {
         return { it.sendThrough(network.socketFactory) { host -> network.getAllByName(host).toList() } }
     }
 
+    /** Also counts a VPN that [look] leaves out, such as one of the phone's other profiles. */
+    fun isAnyVpnOn(): Boolean = networks().values.any { it.isVpn }
+
     fun isDefaultVpn(): Boolean =
         connectivity.activeNetwork?.let(::capabilities)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
 
