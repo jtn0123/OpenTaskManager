@@ -187,8 +187,8 @@ class AppUpdaterRaceTest {
             }
             // The last run has to work as if nothing had happened.
             withContext(main) { updater.install() }
-            withTimeout(20_000) { updater.state.first { it.install == InstallStep.Preparing && sessions.committed.isNotEmpty() } }
             withTimeout(20_000) {
+                // Asked again and again, since nothing in the state tells when the session is committed.
                 while (updater.state.value.available != null) {
                     sessions.committed.toList().lastOrNull()?.let { updater.onInstallStatus(it, InstallStatus.Installed) }
                     delay(5)

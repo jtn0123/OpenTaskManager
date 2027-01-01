@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -137,7 +138,7 @@ internal class FakeSessions : PackageSessions {
     /** What Android still holds. */
     val open = mutableListOf<OwnSession>()
     val written = mutableMapOf<Int, ByteArray>()
-    val committed = mutableListOf<Int>()
+    val committed: MutableList<Int> = CopyOnWriteArrayList()
     val abandoned = mutableListOf<Int>()
     var created = 0
 
