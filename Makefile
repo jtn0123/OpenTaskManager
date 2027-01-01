@@ -34,7 +34,7 @@ help:
 	@echo "make icon         Re-render the app icon"
 	@echo "make lint         Run SwiftLint"
 	@echo "make lint-automation  Run actionlint and ShellCheck on workflows and scripts"
-	@echo "make test-scripts Run the release script checks (needs only bash and git)"
+	@echo "make test-scripts Run the release script checks (needs only bash, git and python3)"
 
 generate:
 	xcodegen generate --quiet
@@ -87,6 +87,7 @@ lint-automation:
 
 test-scripts:
 	bash scripts/test-release-source.sh
+	bash scripts/test-android-release.sh
 
 clean:
 	rm -rf .build $(KIT)/.build $(PROJECT)
