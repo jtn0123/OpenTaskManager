@@ -41,6 +41,11 @@ struct ReleaseUpdateTests {
         }
     }
 
+    @Test func phoneReleasesAreNotMacReleases() throws {
+        #expect(try ReleaseCheck.result(response("android-v9.9.9"), current: "0.1.0") == .noPublicRelease)
+        #expect(throws: ReleaseCheckError.invalidResponse) { try ReleaseCheck.result(response("android"), current: "0.1.0") }
+    }
+
     @Test func automaticChecksAreOptInAndAtMostDailyIncludingClockChanges() {
         let date = Date(timeIntervalSince1970: 100_000)
         #expect(!ReleaseCheck.isDue(enabled: false, lastAttempt: nil, now: date))

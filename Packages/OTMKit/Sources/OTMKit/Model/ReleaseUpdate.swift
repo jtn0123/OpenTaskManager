@@ -54,6 +54,9 @@ public struct ReleaseHTTPResponse: Sendable {
 
 public enum ReleaseCheck {
     public static let releasesPage = URL(string: "https://github.com/jtn0123/OpenTaskManager/releases")!
+    /// The phone app's releases share the repository. They are never marked latest, so one in that
+    /// place means there is no Mac release, not a reply that can't be read.
+    private static let phoneTagPrefix = "android-v"
     public static let interval: TimeInterval = 24 * 60 * 60
     public static let maximumBytes = 1_048_576
 
@@ -76,8 +79,9 @@ public enum ReleaseCheck {
         if response.status == 403 || response.status == 429 { throw .rateLimited }
         guard response.status == 200 else { throw .http(response.status) }
         guard response.data.count <= maximumBytes else { throw .tooLarge }
-        guard let payload = try? JSONDecoder().decode(Payload.self, from: response.data),
-              !payload.draft, !payload.prerelease, let version = ReleaseVersion(payload.tagName) else { throw .invalidResponse }
+        guard let payload = try? JSONDecoder().decode(Payload.self, from: response.data) else { throw .invalidResponse }
+        if payload.tagName.hasPrefix(phoneTagPrefix) { return .noPublicRelease }
+        guard !payload.draft, !payload.prerelease, let version = ReleaseVersion(payload.tagName) else { throw .invalidResponse }
         guard version > current else { return .upToDate }
         // The numeric tag is validated above; never open a server-supplied URL.
         let page = releasesPage.appendingPathComponent("tag").appendingPathComponent(payload.tagName)
