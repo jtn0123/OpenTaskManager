@@ -2,6 +2,7 @@ package com.jtn.opentaskmanager.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -9,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.jtn.opentaskmanager.remote.HomeNetworkMemory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -172,6 +174,7 @@ class SettingsStore(private val context: Context) {
             prefs[KEY_HOST_NAME] = settings.hostName
             prefs[KEY_MODEL_NAME] = settings.modelName
             prefs[KEY_CONTROLS_ALLOWED] = settings.controlsAllowed
+            prefs.forgetHomeNetworks()
         }
     }
 
@@ -187,6 +190,7 @@ class SettingsStore(private val context: Context) {
             prefs.remove(KEY_CACHED_AT_MS)
             prefs.remove(KEY_CACHED_ERROR)
             prefs.remove(KEY_ACTIVE_ALERTS)
+            prefs.forgetHomeNetworks()
         }
     }
 
@@ -207,6 +211,7 @@ class SettingsStore(private val context: Context) {
             prefs[KEY_WG_ENABLED] = settings.enabled
             prefs[KEY_WG_NAME] = settings.configName
             prefs[KEY_WG_CONF_ENC] = SecretBox.encrypt(settings.configText)
+            if (!settings.enabled) prefs.forgetHomeNetworks()
         }
     }
 
@@ -215,7 +220,34 @@ class SettingsStore(private val context: Context) {
             prefs.remove(KEY_WG_ENABLED)
             prefs.remove(KEY_WG_NAME)
             prefs.remove(KEY_WG_CONF_ENC)
+            prefs.forgetHomeNetworks()
         }
+    }
+
+    /** Whether the Mac has answered directly on the network with this signature. */
+    suspend fun isHomeNetwork(signature: String): Boolean =
+        signature in context.otmDataStore.data.first().homeNetworks()
+
+    /** Kept only while remote access is on, the one thing that uses it. */
+    suspend fun rememberHomeNetwork(signature: String) {
+        val current = context.otmDataStore.data.first()
+        if (current[KEY_WG_ENABLED] != true || current.homeNetworks().isLatest(signature)) return
+        context.otmDataStore.edit { prefs ->
+            if (prefs[KEY_WG_ENABLED] != true) return@edit
+            val updated = prefs.homeNetworks().remembering(signature)
+            prefs[KEY_HOME_SALT] = updated.saltHex
+            prefs[KEY_HOME_HASHES] = updated.hashes.joinToString(",")
+        }
+    }
+
+    private fun Preferences.homeNetworks() = HomeNetworkMemory(
+        saltHex = this[KEY_HOME_SALT].orEmpty(),
+        hashes = this[KEY_HOME_HASHES].orEmpty().split(',').filter { it.isNotEmpty() },
+    )
+
+    private fun MutablePreferences.forgetHomeNetworks() {
+        remove(KEY_HOME_SALT)
+        remove(KEY_HOME_HASHES)
     }
 
     suspend fun saveTheme(mode: ThemeMode) {
@@ -280,6 +312,9 @@ class SettingsStore(private val context: Context) {
         val KEY_WG_ENABLED = booleanPreferencesKey("wg_enabled")
         val KEY_WG_NAME = stringPreferencesKey("wg_name")
         val KEY_WG_CONF_ENC = stringPreferencesKey("wg_conf_enc")
+
+        val KEY_HOME_SALT = stringPreferencesKey("home_network_salt")
+        val KEY_HOME_HASHES = stringPreferencesKey("home_network_hashes")
 
         val KEY_THEME = stringPreferencesKey("theme_mode")
 

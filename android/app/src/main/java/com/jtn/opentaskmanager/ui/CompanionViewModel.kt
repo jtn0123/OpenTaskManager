@@ -2,6 +2,7 @@ package com.jtn.opentaskmanager.ui
 
 import android.app.Application
 import android.content.Intent
+import android.os.SystemClock
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,9 +31,17 @@ import com.jtn.opentaskmanager.data.PairingService
 import com.jtn.opentaskmanager.data.SettingsStore
 import com.jtn.opentaskmanager.data.ThemeMode
 import com.jtn.opentaskmanager.data.WireGuardSettings
+import com.jtn.opentaskmanager.data.isCertificateFailure
 import com.jtn.opentaskmanager.data.isSavedReading
+import com.jtn.opentaskmanager.remote.MacRoute
+import com.jtn.opentaskmanager.remote.RouteNotice
 import com.jtn.opentaskmanager.remote.TunnelRuntimeStatus
+import com.jtn.opentaskmanager.remote.Via
+import com.jtn.opentaskmanager.update.UpdateActions
+import com.jtn.opentaskmanager.update.UpdateState
 import com.jtn.opentaskmanager.widget.MacHealthWidget
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -44,6 +53,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -84,6 +95,13 @@ enum class ConnectionIssue(val title: String, val message: String) {
     KEY_REFUSED("Pair again", "Your Mac refused this key. Disconnect in Settings and scan the new QR code."),
     CERTIFICATE("Can’t verify your Mac", "Check the certificate in Settings → Phone on your Mac."),
     NO_READINGS("Waiting for readings", "Your Mac is reachable but couldn’t provide readings. Try again in a moment."),
+}
+
+fun connectionIssue(error: Exception): ConnectionIssue = when {
+    error is KeyRefusedException -> ConnectionIssue.KEY_REFUSED
+    error is ApiException || error is SerializationException -> ConnectionIssue.NO_READINGS
+    isCertificateFailure(error) -> ConnectionIssue.CERTIFICATE
+    else -> ConnectionIssue.UNREACHABLE
 }
 
 data class PendingCertTrust(
@@ -127,6 +145,8 @@ data class CompanionUiState(
     val sampleResult: CompanionSampleProcessResponse? = null,
     val isSamplingProcess: Boolean = false,
     val sharedPairingText: String? = null,
+    /** A WireGuard profile was just imported, so ask for the VPN permission while the phone is at hand. */
+    val asksVpnPermission: Boolean = false,
 ) {
     val monitorStatus: MonitorStatus get() = when {
         connectionError == ConnectionIssue.UNREACHABLE -> MonitorStatus.OFFLINE
@@ -181,18 +201,34 @@ data class CompanionUiState(
 class CompanionViewModel(application: Application) : AndroidViewModel(application) {
     private val store = SettingsStore(application)
     private val pairingService = PairingService()
-    private val tunnelManager = (application as OpenTaskManagerApplication).tunnelManager
+    private val app = application as OpenTaskManagerApplication
+    private val phoneNetworks = app.phoneNetworks
+    private val tunnelManager = app.tunnelManager
+    private val route = MacRoute(
+        tunnel = tunnelManager,
+        networks = phoneNetworks,
+        onDirectAnswer = { runCatching { store.rememberHomeNetwork(it) } },
+        onWayChanged = CompanionApi::dropIdleConnections,
+        isWayInUse = { actionJob?.isActive == true },
+        clock = SystemClock::elapsedRealtime,
+    )
+    private val appUpdater = app.appUpdater
+    val updates: StateFlow<UpdateState> = appUpdater.state
+    val updateActions: UpdateActions = appUpdater
 
     // null means preferences are still loading. Avoid flashing pairing on a paired phone.
     val connection: StateFlow<MacConnectionSettings?> = store.connectionFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val alerts: StateFlow<AlertSettings> = store.alertsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, AlertSettings())
-    val wireGuard: StateFlow<WireGuardSettings> = store.wireGuardFlow
-        .stateIn(viewModelScope, SharingStarted.Eagerly, WireGuardSettings())
+
+    // null while loading, so the first request on opening doesn't take remote access to be off.
+    val wireGuard: StateFlow<WireGuardSettings?> = store.wireGuardFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val theme: StateFlow<ThemeMode> = store.themeFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.SYSTEM)
     val tunnelStatus: StateFlow<TunnelRuntimeStatus> = tunnelManager.status
+    val routeNotice: StateFlow<RouteNotice?> = route.notice
 
     private val _ui = MutableStateFlow(CompanionUiState())
     val ui: StateFlow<CompanionUiState> = _ui.asStateFlow()
@@ -235,10 +271,11 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun onForegroundChanged(isForeground: Boolean) {
+        if (isForeground) appUpdater.onForeground()
         foregrounded = isForeground
+        if (isForeground) route.onAppShown() else route.onAppHidden()
         tunnelManager.setAppInUse(this, isForeground && connection.value?.isPaired == true)
         if (isForeground && connection.value?.isPaired == true) {
-            viewModelScope.launch { tunnelManager.refreshStats() }
             startPolling()
         } else {
             stopPolling()
@@ -381,7 +418,10 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun refreshNow() = restartPolling(showProgress = true)
+    fun refreshNow() {
+        route.retrySoon()
+        restartPolling(showProgress = true)
+    }
 
     private fun restartPolling(showProgress: Boolean = false) {
         if (!foregrounded || connection.value?.isPaired != true) return
@@ -480,7 +520,28 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch { store.saveTheme(mode) }
     }
 
-    fun prepareVpnIntent(): Intent? = tunnelManager.prepareVpnIntent()
+    /**
+     * The system's VPN permission dialog when it is needed. Asking can end another app's VPN, so
+     * while one is on this gives null unless the user chose to go [overOtherVpn].
+     */
+    fun vpnPermissionIntent(overOtherVpn: Boolean): Intent? {
+        if (!overOtherVpn && phoneNetworks.look(tunnelStatus.value.isUp).otherVpn) return null
+        return tunnelManager.prepareVpnIntent()
+    }
+
+    fun vpnPermissionAsked() {
+        _ui.update { it.copy(asksVpnPermission = false) }
+    }
+
+    /** Android also closes its dialog at once, and says nothing, when another VPN is always on. */
+    fun vpnPermissionRefused() {
+        _ui.update {
+            it.copy(
+                actionBanner = "Android didn’t allow this VPN. If another VPN is set to always-on, " +
+                    "turn that off in Android’s VPN settings first.",
+            )
+        }
+    }
 
     fun importWireGuardConfig(name: String, rawText: String) {
         viewModelScope.launch {
@@ -489,29 +550,35 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
                 _ui.update { it.copy(actionBanner = valid.exceptionOrNull()?.message ?: "Invalid WireGuard .conf file.") }
                 return@launch
             }
-            store.saveWireGuard(WireGuardSettings(enabled = true, configName = name, configText = rawText))
-            _ui.update { it.copy(actionBanner = "Imported WireGuard profile \"$name\".") }
-            if (tunnelManager.hasVpnPermission()) {
-                tunnelManager.up(rawText)
-            }
+            val imported = WireGuardSettings(enabled = true, configName = name, configText = rawText)
+            // A tunnel running with the previous profile has to end for this one to be used.
+            if (!stopTunnel { store.saveWireGuard(imported) }) return@launch
+            _ui.update { it.copy(actionBanner = "Imported WireGuard profile \"$name\".", asksVpnPermission = true) }
+            reconnect(overOtherVpn = false)
         }
     }
 
-    fun setWireGuardEnabled(enabled: Boolean) {
+    /** Lets the app use the VPN, which starts only when the Mac doesn't answer without it. */
+    fun useWireGuard(overOtherVpn: Boolean) {
         viewModelScope.launch {
-            val current = wireGuard.value
+            val current = store.currentWireGuard()
             if (!current.hasConfig) return@launch
-            if (!enabled) {
-                stopTunnel { store.saveWireGuard(current.copy(enabled = false)) }
-                return@launch
-            }
-            store.saveWireGuard(current.copy(enabled = true))
-            val res = tunnelManager.up(current.configText)
-            if (res.isFailure) {
-                _ui.update { it.copy(actionBanner = res.exceptionOrNull()?.message ?: "Could not start tunnel.") }
-            } else {
-                restartPolling()
-            }
+            if (!current.enabled) store.saveWireGuard(current.copy(enabled = true))
+            reconnect(overOtherVpn)
+        }
+    }
+
+    private suspend fun reconnect(overOtherVpn: Boolean) {
+        val saved = store.currentWireGuard()
+        wireGuard.first { it == saved }
+        route.onUserAsked(overOtherVpn)
+        restartPolling()
+    }
+
+    fun stopUsingWireGuard() {
+        viewModelScope.launch {
+            val current = store.currentWireGuard()
+            if (stopTunnel { store.saveWireGuard(current.copy(enabled = false)) }) restartPolling()
         }
     }
 
@@ -519,6 +586,7 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             if (!stopTunnel { store.clearWireGuard() }) return@launch
             _ui.update { it.copy(actionBanner = "Removed WireGuard profile.") }
+            restartPolling()
         }
     }
 
@@ -584,29 +652,16 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
     private suspend fun fetchOverview(): Boolean {
         val conn = connection.value?.takeIf { it.isPaired } ?: return false
         val overview = try {
-            val api = CompanionApi.fromSettings(conn)
-            try {
-                api.overview()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val wg = wireGuard.value
-                if (!wg.enabled || !wg.hasConfig || tunnelStatus.value.isUp || !tunnelManager.hasVpnPermission()) throw e
-                val started = tunnelManager.up(wg.configText) {
-                    store.currentWireGuard() == wg && store.currentConnection() == conn
-                }
-                if (started.isFailure) throw e
-                api.overview()
-            }
+            val profile = wireGuard.filterNotNull().first()
+            route.request(
+                profile = profile.configText.takeIf { profile.enabled && profile.hasConfig },
+                isCertificatePinned = conn.certSha256.isNotBlank(),
+                isAllowed = { store.currentWireGuard() == profile && store.currentConnection() == conn },
+            ) { via -> api(conn, via).overview() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val issue = when (e) {
-                is KeyRefusedException -> ConnectionIssue.KEY_REFUSED
-                is SSLException, is CertificateMismatchException -> ConnectionIssue.CERTIFICATE
-                is ApiException, is SerializationException -> ConnectionIssue.NO_READINGS
-                else -> ConnectionIssue.UNREACHABLE
-            }
+            val issue = connectionIssue(e)
             _ui.update { it.waitingForReadings().copy(connectionError = issue) }
             runCatching { store.saveCachedError(issue.message) }
             currentCoroutineContext().ensureActive()
@@ -634,6 +689,15 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
         }
         currentCoroutineContext().ensureActive()
         return true
+    }
+
+    private fun api(conn: MacConnectionSettings, via: Via): CompanionApi {
+        val around = if (via == Via.AROUND_TUNNEL) {
+            phoneNetworks.aroundTunnel() ?: throw IOException("No network under the VPN.")
+        } else null
+        return CompanionApi.fromSettings(conn) { client ->
+            client.connectTimeout(via.connectSeconds, TimeUnit.SECONDS).let { around?.invoke(it) ?: it }
+        }
     }
 
     // A slow reply from the previous sort, search or time range must not replace the new results.

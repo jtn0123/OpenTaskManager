@@ -38,6 +38,7 @@ class BackgroundReliabilityTest {
                 isUp = false
                 Result.success(Unit)
             },
+            clock = { 0L },
         )
     }
 
@@ -155,6 +156,20 @@ class BackgroundReliabilityTest {
         )
         assertEquals(HealthCheckOutcome.CouldNotCheck, outcome)
         assertEquals(1, requests)
+    }
+
+    @Test
+    fun aMacSilentOnItsHomeNetworkIsOfflineEvenWithoutTheVpn() = runTest {
+        suspend fun check(canStart: Boolean, isHome: Boolean) = checkMacHealth(
+            useWireGuard = true,
+            isOnHomeNetwork = { isHome },
+            request = { throw IOException("Unreachable") },
+            acquireTunnel = { if (canStart) 1L else null },
+            releaseTunnel = { },
+        )
+        assertTrue(check(canStart = false, isHome = true) is HealthCheckOutcome.Offline)
+        assertEquals(HealthCheckOutcome.CouldNotCheck, check(canStart = false, isHome = false))
+        assertTrue(check(canStart = true, isHome = false) is HealthCheckOutcome.Offline)
     }
 
     @Test

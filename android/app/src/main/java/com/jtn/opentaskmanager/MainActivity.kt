@@ -24,12 +24,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -74,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jtn.opentaskmanager.data.CompanionProcess
+import com.jtn.opentaskmanager.data.WireGuardSettings
 import com.jtn.opentaskmanager.data.incomingPairingShare
 import com.jtn.opentaskmanager.ui.CompanionTab
 import com.jtn.opentaskmanager.ui.CompanionUiState
@@ -85,15 +89,22 @@ import com.jtn.opentaskmanager.ui.SensorPage
 import com.jtn.opentaskmanager.ui.components.OtmFormat
 import com.jtn.opentaskmanager.ui.components.PanelNotice
 import com.jtn.opentaskmanager.ui.components.lastReading
+import com.jtn.opentaskmanager.ui.components.needsSettings
+import com.jtn.opentaskmanager.ui.components.remoteAccessSummary
+import com.jtn.opentaskmanager.ui.components.text
 import com.jtn.opentaskmanager.ui.screens.OverviewScreen
 import com.jtn.opentaskmanager.ui.screens.PairingScreen
 import com.jtn.opentaskmanager.ui.screens.PerformanceScreen
 import com.jtn.opentaskmanager.ui.screens.ProcessesScreen
 import com.jtn.opentaskmanager.ui.screens.SensorsSystemScreen
 import com.jtn.opentaskmanager.ui.screens.SettingsScreen
+import com.jtn.opentaskmanager.ui.screens.UpdateCard
 import com.jtn.opentaskmanager.ui.theme.OpenTaskManagerTheme
 import com.jtn.opentaskmanager.ui.theme.OtmTheme
 import com.jtn.opentaskmanager.ui.theme.PlateCut
+import com.jtn.opentaskmanager.update.showInstallPrompts
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -112,6 +123,8 @@ class MainActivity : ComponentActivity() {
             ),
         )
         handleIntent(intent, isRecreation = savedInstanceState != null)
+
+        showInstallPrompts((application as OpenTaskManagerApplication).appUpdater)
 
         setContent {
             val theme by viewModel.theme.collectAsStateWithLifecycle()
@@ -170,8 +183,9 @@ private fun SyncSystemBarIcons() {
 private fun CompanionRoot(viewModel: CompanionViewModel) {
     val connection = viewModel.connection.collectAsStateWithLifecycle().value
     val alerts by viewModel.alerts.collectAsStateWithLifecycle()
-    val wireGuard by viewModel.wireGuard.collectAsStateWithLifecycle()
+    val wireGuard = viewModel.wireGuard.collectAsStateWithLifecycle().value ?: WireGuardSettings()
     val tunnelStatus by viewModel.tunnelStatus.collectAsStateWithLifecycle()
+    val routeNotice by viewModel.routeNotice.collectAsStateWithLifecycle()
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -189,6 +203,10 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
         Box(Modifier.fillMaxSize().background(ink.plate))
         return
     }
+    // Not the whole state, which changes several times a second during a download.
+    val hasUpdate by remember(viewModel) {
+        viewModel.updates.map { it.available != null }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = false)
     if (!connection.isPaired) {
         Scaffold(
             containerColor = ink.plate,
@@ -203,6 +221,12 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
                     onDismissTrust = viewModel::dismissPendingCertTrust,
                     onConsumeSharedText = viewModel::consumeSharedText,
                     onClearError = viewModel::clearPairingError,
+                    updateCard = {
+                        // Settings can't be reached yet, and the update may be what makes pairing work.
+                        if (hasUpdate) {
+                            UpdateCard(viewModel.updates, viewModel.updateActions, Modifier.widthIn(max = 480.dp))
+                        }
+                    },
                 )
             }
         }
@@ -298,6 +322,7 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
         bottomBar = {
             InstrumentBottomBar(
                 activeTab = ui.activeTab,
+                hasUpdate = hasUpdate,
                 onSelect = { tab ->
                     if (tab != ui.activeTab) {
                         viewModel.selectTab(tab)
@@ -313,14 +338,22 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
         ) {
             val error = ui.connectionError
             if (ui.activeTab != CompanionTab.SETTINGS && error != null) {
+                val isUnreachable = error == ConnectionIssue.UNREACHABLE
+                val vpnNotice = routeNotice?.takeIf { isUnreachable || it.needsSettings }
+                val needsSettings = vpnNotice?.needsSettings == true
+                val reasons = listOfNotNull(
+                    // Another device may have answered at the Mac's address, or the Mac has a new certificate.
+                    error.message.takeIf { vpnNotice == null || !isUnreachable },
+                    vpnNotice?.text(tunnelStatus),
+                )
                 val lastSample = ui.overview?.timestampMs?.takeIf { it > 0L } ?: ui.lastUpdatedMs
                 PanelNotice(
                     title = if (ui.overview == null) error.title else lastReading(lastSample),
-                    message = error.message,
-                    action = "Retry",
-                    onClick = viewModel::refreshNow,
+                    message = reasons.joinToString(" "),
+                    action = if (needsSettings) "Settings" else "Retry",
+                    onClick = { if (needsSettings) viewModel.selectTab(CompanionTab.SETTINGS) else viewModel.refreshNow() },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    offline = error == ConnectionIssue.UNREACHABLE,
+                    offline = isUnreachable,
                 )
             }
             if (ui.overview == null && ui.activeTab != CompanionTab.SETTINGS) {
@@ -377,15 +410,23 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
                         controlsAllowed = ui.controlsAllowed,
                         alerts = alerts,
                         wireGuard = wireGuard,
-                        tunnelStatus = tunnelStatus,
+                        remoteAccess = remoteAccessSummary(
+                            wireGuard, tunnelStatus, routeNotice,
+                            isMacAnswering = ui.receivedOverview && ui.connectionError == null,
+                        ),
+                        asksVpnPermission = ui.asksVpnPermission,
                         theme = theme,
-                        prepareVpnIntent = viewModel::prepareVpnIntent,
+                        vpnPermissionIntent = viewModel::vpnPermissionIntent,
+                        onVpnPermissionAsked = viewModel::vpnPermissionAsked,
+                        onVpnPermissionRefused = viewModel::vpnPermissionRefused,
                         onSaveAlerts = viewModel::saveAlerts,
                         onImportWireGuard = viewModel::importWireGuardConfig,
-                        onToggleWireGuard = viewModel::setWireGuardEnabled,
+                        onUseWireGuard = viewModel::useWireGuard,
+                        onStopUsingWireGuard = viewModel::stopUsingWireGuard,
                         onRemoveWireGuard = viewModel::removeWireGuardConfig,
                         onSelectTheme = viewModel::saveTheme,
                         onDisconnect = viewModel::disconnect,
+                        updateCard = { UpdateCard(viewModel.updates, viewModel.updateActions) },
                     )
                 }
             }
@@ -470,6 +511,7 @@ private data class NavTabSpec(
 @Composable
 private fun InstrumentBottomBar(
     activeTab: CompanionTab,
+    hasUpdate: Boolean,
     onSelect: (CompanionTab) -> Unit,
 ) {
     val ink = OtmTheme.ink
@@ -500,6 +542,7 @@ private fun InstrumentBottomBar(
         ) {
             tabs.forEach { spec ->
                 val selected = activeTab == spec.tab
+                val showsUpdate = hasUpdate && spec.tab == CompanionTab.SETTINGS
                 val tabShape = RoundedCornerShape(8.dp)
                 Box(
                     modifier = Modifier
@@ -536,19 +579,30 @@ private fun InstrumentBottomBar(
                                 .background(if (selected) ink.lamp else ink.plate2.copy(alpha = 0f)),
                         )
                         Spacer(Modifier.height(1.dp))
-                        Icon(
-                            imageVector = spec.icon,
-                            contentDescription = null,
-                            tint = if (selected) ink.ink else ink.ink2,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Box {
+                            Icon(
+                                imageVector = spec.icon,
+                                contentDescription = null,
+                                tint = if (selected) ink.ink else ink.ink2,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            if (showsUpdate) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 4.dp, y = (-2).dp)
+                                        .size(7.dp)
+                                        .background(ink.lamp, CircleShape),
+                                )
+                            }
+                        }
                         Text(
                             text = spec.label,
                             modifier = Modifier.clearAndSetSemantics {
-                                contentDescription = if (spec.label == spec.tab.label) {
-                                    spec.label
-                                } else {
-                                    "${spec.label}, ${spec.tab.label}"
+                                contentDescription = when {
+                                    showsUpdate -> "${spec.label}, update available"
+                                    spec.label == spec.tab.label -> spec.label
+                                    else -> "${spec.label}, ${spec.tab.label}"
                                 }
                             },
                             style = MaterialTheme.typography.labelSmall.copy(

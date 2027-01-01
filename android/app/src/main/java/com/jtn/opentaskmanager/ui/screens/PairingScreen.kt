@@ -88,6 +88,7 @@ fun PairingScreen(
     onDismissTrust: () -> Unit,
     onConsumeSharedText: () -> Unit,
     onClearError: () -> Unit,
+    updateCard: @Composable () -> Unit,
 ) {
     val ink = OtmTheme.ink
     val context = LocalContext.current
@@ -298,6 +299,7 @@ fun PairingScreen(
                 }
             }
         }
+        updateCard()
         Text(
             "Direct connection. No cloud account required.",
             style = MaterialTheme.typography.bodySmall,

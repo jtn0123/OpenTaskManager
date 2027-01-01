@@ -1,15 +1,22 @@
 package com.jtn.opentaskmanager.data
 
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 
 const val PROCESS_REQUEST_LIMIT = 400
 
@@ -92,39 +99,45 @@ class CompanionApi(
     private suspend inline fun <reified T> get(path: String): T =
         executeGet("${baseUrl.trimEnd('/')}$path")
 
-    private suspend inline fun <reified T> executeGet(url: String): T = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(url)
-            .header("Authorization", "Bearer $token")
-            .get()
-            .build()
-        execute(request)
-    }
+    private suspend inline fun <reified T> executeGet(url: String): T =
+        execute(Request.Builder().url(url).get())
 
-    private suspend inline fun <reified Req, reified Res> post(path: String, body: Req): Res = withContext(Dispatchers.IO) {
-        val payload = json.encodeToString(body).toRequestBody(JSON_MEDIA_TYPE)
-        val request = Request.Builder()
+    private suspend inline fun <reified Req, reified Res> post(path: String, body: Req): Res = execute(
+        Request.Builder()
             .url("${baseUrl.trimEnd('/')}$path")
-            .header("Authorization", "Bearer $token")
-            .post(payload)
-            .build()
-        execute(request)
+            .post(json.encodeToString(body).toRequestBody(JSON_MEDIA_TYPE)),
+    )
+
+    private suspend inline fun <reified T> execute(request: Request.Builder): T = withContext(Dispatchers.IO) {
+        val reply = client.newCall(request.header("Authorization", "Bearer $token").build()).await()
+        if (reply.code in 200..299) return@withContext json.decodeFromString(reply.body)
+        val parsedError = runCatching { json.decodeFromString<CompanionActionResponse>(reply.body).message }.getOrNull()
+        val message = parsedError?.takeIf { it.isNotBlank() } ?: "Request failed (HTTP ${reply.code})."
+        throw when (reply.code) {
+            401 -> KeyRefusedException()
+            403 -> ControlsDisabledException(message)
+            else -> ApiException(reply.code, message)
+        }
     }
 
-    private inline fun <reified T> execute(request: Request): T {
-        client.newCall(request).execute().use { response ->
-            val raw = response.body.string()
-            if (response.isSuccessful) {
-                return json.decodeFromString(raw)
+    private class Reply(val code: Int, val body: String)
+
+    /** Cancelling the coroutine ends the request at once instead of leaving it to time out. */
+    private suspend fun Call.await(): Reply = suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        enqueue(object : Callback {
+            override fun onResponse(call: Call, response: Response) {
+                val reply = try {
+                    response.use { Reply(it.code, it.body.string()) }
+                } catch (e: IOException) {
+                    continuation.resumeWithException(e)
+                    return
+                }
+                continuation.resume(reply)
             }
-            val parsedError = runCatching { json.decodeFromString<CompanionActionResponse>(raw).message }.getOrNull()
-            val message = parsedError?.takeIf { it.isNotBlank() } ?: "Request failed (HTTP ${response.code})."
-            when (response.code) {
-                401 -> throw KeyRefusedException()
-                403 -> throw ControlsDisabledException(message)
-                else -> throw ApiException(response.code, message)
-            }
-        }
+
+            override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(e)
+        })
     }
 
     companion object {
@@ -157,9 +170,18 @@ class CompanionApi(
             }
         }
 
-        fun fromSettings(settings: MacConnectionSettings, timeoutSeconds: Long = 12): CompanionApi {
-            val client = cachedClient(settings.certSha256, timeoutSeconds = timeoutSeconds)
+        /** [configure] changes the client for these requests alone. */
+        fun fromSettings(
+            settings: MacConnectionSettings,
+            timeoutSeconds: Long = 12,
+            configure: ((OkHttpClient.Builder) -> OkHttpClient.Builder)? = null,
+        ): CompanionApi {
+            val shared = cachedClient(settings.certSha256, timeoutSeconds = timeoutSeconds)
+            val client = configure?.invoke(shared.newBuilder())?.build() ?: shared
             return CompanionApi(settings.baseUrl, settings.token, client)
         }
+
+        /** Connections stay on the network they were made on, so a change of network leaves dead ones. */
+        fun dropIdleConnections() = clientCache.values.forEach { it.connectionPool.evictAll() }
     }
 }

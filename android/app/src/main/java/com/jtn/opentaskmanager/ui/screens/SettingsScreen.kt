@@ -48,6 +48,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,9 +74,9 @@ import com.jtn.opentaskmanager.data.MacConnectionSettings
 import com.jtn.opentaskmanager.data.ThemeMode
 import com.jtn.opentaskmanager.data.TlsPinning
 import com.jtn.opentaskmanager.data.WireGuardSettings
-import com.jtn.opentaskmanager.remote.TunnelRuntimeStatus
 import com.jtn.opentaskmanager.ui.components.InstrumentTab
-import com.jtn.opentaskmanager.ui.components.OtmFormat
+import com.jtn.opentaskmanager.ui.components.RemoteAccessSummary
+import com.jtn.opentaskmanager.ui.components.RemoteAccessTone
 import com.jtn.opentaskmanager.ui.components.ToggleRow
 import com.jtn.opentaskmanager.ui.theme.GlassCard
 import com.jtn.opentaskmanager.ui.theme.GlassRule
@@ -92,15 +93,20 @@ fun SettingsScreen(
     controlsAllowed: Boolean?,
     alerts: AlertSettings,
     wireGuard: WireGuardSettings,
-    tunnelStatus: TunnelRuntimeStatus,
+    remoteAccess: RemoteAccessSummary,
+    asksVpnPermission: Boolean,
     theme: ThemeMode,
-    prepareVpnIntent: () -> android.content.Intent?,
+    vpnPermissionIntent: (overOtherVpn: Boolean) -> android.content.Intent?,
+    onVpnPermissionAsked: () -> Unit,
+    onVpnPermissionRefused: () -> Unit,
     onSaveAlerts: (AlertSettings) -> Unit,
     onImportWireGuard: (name: String, content: String) -> Unit,
-    onToggleWireGuard: (Boolean) -> Unit,
+    onUseWireGuard: (overOtherVpn: Boolean) -> Unit,
+    onStopUsingWireGuard: () -> Unit,
     onRemoveWireGuard: () -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
     onDisconnect: () -> Unit,
+    updateCard: @Composable () -> Unit,
 ) {
     val ink = OtmTheme.ink
     val context = LocalContext.current
@@ -125,9 +131,17 @@ fun SettingsScreen(
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            onToggleWireGuard(true)
-        }
+        // Android has already ended any other VPN by then.
+        if (result.resultCode == Activity.RESULT_OK) onUseWireGuard(true) else onVpnPermissionRefused()
+    }
+    fun useWireGuard(overOtherVpn: Boolean) {
+        val permission = vpnPermissionIntent(overOtherVpn)
+        if (permission != null) vpnPermissionLauncher.launch(permission) else onUseWireGuard(overOtherVpn)
+    }
+    LaunchedEffect(asksVpnPermission) {
+        if (!asksVpnPermission) return@LaunchedEffect
+        onVpnPermissionAsked()
+        vpnPermissionIntent(false)?.let(vpnPermissionLauncher::launch)
     }
 
     val wireGuardFilePicker = rememberLauncherForActivityResult(
@@ -239,12 +253,11 @@ fun SettingsScreen(
         }
 
         item {
-            val (tunnelLabel, tunnelColor) = when {
-                !wireGuard.hasConfig -> "Not set" to ink.ink2
-                tunnelStatus.isUp -> "Connected" to ink.healthOk
-                !tunnelStatus.lastError.isNullOrBlank() -> "Error" to ink.healthProblem
-                wireGuard.enabled -> "Standby" to ink.healthWarning
-                else -> "Off" to ink.ink2
+            val accessColor = when (remoteAccess.tone) {
+                RemoteAccessTone.QUIET -> ink.ink2
+                RemoteAccessTone.GOOD -> ink.healthOk
+                RemoteAccessTone.WAITING -> ink.healthWarning
+                RemoteAccessTone.PROBLEM -> ink.healthProblem
             }
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -254,8 +267,8 @@ fun SettingsScreen(
                         title = "Remote access",
                         trailing = {
                             SettingsStatusPill(
-                                label = tunnelLabel,
-                                color = tunnelColor,
+                                label = remoteAccess.label,
+                                color = accessColor,
                             )
                         },
                     )
@@ -292,36 +305,27 @@ fun SettingsScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    if (tunnelStatus.isUp) {
-                                        "Connected · ↑ ${OtmFormat.bytes(tunnelStatus.sentBytes)} " +
-                                            "↓ ${OtmFormat.bytes(tunnelStatus.receivedBytes)}"
-                                    } else {
-                                        tunnelStatus.lastError ?: "Tunnel standby"
-                                    },
+                                    remoteAccess.detail,
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = if (!tunnelStatus.isUp && !tunnelStatus.lastError.isNullOrBlank()) {
-                                        ink.healthProblem
-                                    } else {
-                                        ink.ink2
-                                    },
+                                    color = if (remoteAccess.tone == RemoteAccessTone.PROBLEM) ink.healthProblem else ink.ink2,
                                 )
                             }
                             Switch(
                                 modifier = Modifier.semantics { contentDescription = "Use WireGuard" },
                                 checked = wireGuard.enabled,
                                 onCheckedChange = { wantOn ->
-                                    if (wantOn) {
-                                        val intent = prepareVpnIntent()
-                                        if (intent != null) {
-                                            vpnPermissionLauncher.launch(intent)
-                                        } else {
-                                            onToggleWireGuard(true)
-                                        }
-                                    } else {
-                                        onToggleWireGuard(false)
-                                    }
+                                    if (wantOn) useWireGuard(overOtherVpn = false) else onStopUsingWireGuard()
                                 },
                             )
+                        }
+                        if (remoteAccess.canConnect) {
+                            OutlinedButton(
+                                onClick = { useWireGuard(overOtherVpn = true) },
+                                shape = RoundedCornerShape(9.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = ink.ink),
+                                border = BorderStroke(1.dp, ink.edge),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            ) { Text("Connect") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
@@ -440,6 +444,8 @@ fun SettingsScreen(
             }
         }
 
+        item { updateCard() }
+
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -531,7 +537,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsSectionHeader(
+internal fun SettingsSectionHeader(
     icon: ImageVector,
     tint: Color,
     title: String,
@@ -561,7 +567,7 @@ private fun SettingsSectionHeader(
 }
 
 @Composable
-private fun SettingsStatusPill(
+internal fun SettingsStatusPill(
     label: String,
     color: Color,
     showDot: Boolean = true,

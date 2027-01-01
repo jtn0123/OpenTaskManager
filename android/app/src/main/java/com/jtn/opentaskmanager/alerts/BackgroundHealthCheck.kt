@@ -13,9 +13,13 @@ sealed interface HealthCheckOutcome {
     data object CouldNotCheck : HealthCheckOutcome
 }
 
-/** A failed direct route says nothing about Mac health when the VPN route is unavailable. */
+/**
+ * A failed direct route says nothing about Mac health when the VPN route is unavailable, except
+ * on a network where the Mac has answered directly before.
+ */
 suspend fun checkMacHealth(
     useWireGuard: Boolean,
+    isOnHomeNetwork: suspend () -> Boolean = { false },
     request: suspend () -> CompanionOverview,
     acquireTunnel: suspend () -> Long?,
     releaseTunnel: suspend (Long) -> Unit,
@@ -39,7 +43,9 @@ suspend fun checkMacHealth(
                 null
             }
         }
-        if (lease == null) return HealthCheckOutcome.CouldNotCheck
+        if (lease == null) {
+            return if (isOnHomeNetwork()) HealthCheckOutcome.Offline(directError) else HealthCheckOutcome.CouldNotCheck
+        }
         currentCoroutineContext().ensureActive()
         HealthCheckOutcome.Online(request())
     } catch (e: CancellationException) {

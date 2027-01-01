@@ -7,6 +7,7 @@ import java.security.cert.X509Certificate
 import java.util.Base64
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 import okhttp3.OkHttpClient
@@ -115,6 +116,13 @@ object TlsPinning {
         )
     }
 }
+
+/**
+ * Whether a request failed because something answered without the Mac's certificate. A connection
+ * that breaks during the handshake is no such proof, though Java reports that as a TLS error too.
+ */
+fun isCertificateFailure(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.take(8).any { it is CertificateException || it is SSLPeerUnverifiedException }
 
 class CertificateMismatchException(val expected: String, val actual: String) :
     CertificateException(
