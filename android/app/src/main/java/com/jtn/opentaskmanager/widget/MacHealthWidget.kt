@@ -103,12 +103,13 @@ private fun WidgetBody(isPaired: Boolean, cached: CachedOverviewSnapshot) {
                 return@Column
             }
 
-            val (statusLabel, statusColor, pillBg) = when {
-                !cached.lastError.isNullOrBlank() -> Triple("OFFLINE", OtmColors.HealthProblem, Color(0xFF281214))
-                overview.isPaused -> Triple("PAUSED", OtmColors.HealthWarning, Color(0xFF261E0F))
-                overview.health.level == "problem" -> Triple("STRAIN", OtmColors.HealthProblem, Color(0xFF281214))
-                overview.health.level == "warning" -> Triple("BUSY", OtmColors.HealthWarning, Color(0xFF261E0F))
-                else -> Triple("EASY", OtmColors.HealthOk, Color(0xFF10241D))
+            val now = System.currentTimeMillis()
+            val status = widgetReadingStatus(cached, now)
+            val (statusColor, pillBg) = when (status) {
+                WidgetReadingStatus.OFFLINE, WidgetReadingStatus.STRAIN -> OtmColors.HealthProblem to Color(0xFF281214)
+                WidgetReadingStatus.PAUSED, WidgetReadingStatus.BUSY -> OtmColors.HealthWarning to Color(0xFF261E0F)
+                WidgetReadingStatus.SAVED -> OtmInk.Night.ink2 to Color(0xFF1A1C20)
+                WidgetReadingStatus.EASY -> OtmColors.HealthOk to Color(0xFF10241D)
             }
 
             Row(
@@ -123,7 +124,7 @@ private fun WidgetBody(isPaired: Boolean, cached: CachedOverviewSnapshot) {
                 )
                 Spacer(GlanceModifier.width(8.dp))
                 WidgetStatusPill(
-                    label = statusLabel,
+                    label = status.name,
                     dotColor = statusColor,
                     pillBg = pillBg,
                 )
@@ -131,7 +132,8 @@ private fun WidgetBody(isPaired: Boolean, cached: CachedOverviewSnapshot) {
 
             Spacer(GlanceModifier.height(4.dp))
             Text(
-                text = cached.lastError ?: overview.health.headline,
+                text = if (status == WidgetReadingStatus.SAVED) savedReadingAge(cached.fetchedAtMs, now)
+                    else cached.lastError ?: overview.health.headline,
                 style = TextStyle(color = muted, fontSize = 11.sp),
                 maxLines = 1,
             )

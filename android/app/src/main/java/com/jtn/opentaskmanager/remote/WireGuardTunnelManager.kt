@@ -28,9 +28,12 @@ data class TunnelRuntimeStatus(
  * Manages an optional app-only WireGuard tunnel (using WireGuard's userspace GoBackend)
  * so the phone can reach the Mac when away from home Wi-Fi.
  */
-class WireGuardTunnelManager(context: Context) {
+class WireGuardTunnelManager internal constructor(context: Context) {
     private val appContext = context.applicationContext
-    private val backend by lazy { GoBackend(appContext) }
+
+    /** Creating the backend loads WireGuard's native library, so it waits for the first tunnel. */
+    private val lazyBackend = lazy { GoBackend(appContext) }
+    private val backend by lazyBackend
     private val _status = MutableStateFlow(TunnelRuntimeStatus())
     val status: StateFlow<TunnelRuntimeStatus> = _status.asStateFlow()
 
@@ -40,6 +43,24 @@ class WireGuardTunnelManager(context: Context) {
             _status.value = _status.value.copy(isUp = newState == Tunnel.State.UP)
         }
     }
+
+    private val session = TunnelSession(
+        isUp = { backend.getState(tunnel) == Tunnel.State.UP },
+        start = ::startTunnel,
+        stop = ::stopTunnel,
+    )
+
+    fun setAppInUse(owner: Any, inUse: Boolean) = session.setAppInUse(owner, inUse)
+
+    suspend fun up(rawConfigText: String, isAllowed: suspend () -> Boolean = { true }): Result<Unit> =
+        session.up(rawConfigText, isAllowed)
+
+    suspend fun down(onStopped: suspend () -> Unit = {}): Result<Unit> = session.down(onStopped)
+
+    suspend fun acquireBackground(rawConfigText: String, isAllowed: suspend () -> Boolean = { true }): Long? =
+        session.acquireBackground(rawConfigText, isAllowed)
+
+    suspend fun releaseBackground(lease: Long) = session.releaseBackground(lease)
 
     fun prepareVpnIntent(): Intent? = VpnService.prepare(appContext)
 
@@ -68,10 +89,10 @@ class WireGuardTunnelManager(context: Context) {
             .build()
     }
 
-    suspend fun up(rawConfigText: String): Result<Unit> = withContext(Dispatchers.IO) {
+    private suspend fun startTunnel(rawConfigText: String): Result<Unit> = withContext(Dispatchers.IO) {
         val parsed = validateConfig(rawConfigText).getOrElse { err ->
             val msg = err.message ?: "Invalid WireGuard configuration."
-            _status.value = _status.value.copy(isUp = false, lastError = msg)
+            _status.value = _status.value.copy(isUp = backend.getState(tunnel) == Tunnel.State.UP, lastError = msg)
             return@withContext Result.failure(err)
         }
         try {
@@ -81,30 +102,43 @@ class WireGuardTunnelManager(context: Context) {
             Result.success(Unit)
         } catch (e: BackendException) {
             val msg = describe(e.reason)
-            _status.value = _status.value.copy(isUp = false, lastError = msg)
+            _status.value = _status.value.copy(isUp = backend.getState(tunnel) == Tunnel.State.UP, lastError = msg)
             Result.failure(IllegalStateException(msg, e))
         } catch (e: TimeoutException) {
             val msg = "The WireGuard VPN service did not start in time."
-            _status.value = _status.value.copy(isUp = false, lastError = msg)
+            _status.value = _status.value.copy(isUp = backend.getState(tunnel) == Tunnel.State.UP, lastError = msg)
             Result.failure(IllegalStateException(msg, e))
         } catch (e: ExecutionException) {
             val msg = "The WireGuard VPN service could not start."
-            _status.value = _status.value.copy(isUp = false, lastError = msg)
+            _status.value = _status.value.copy(isUp = backend.getState(tunnel) == Tunnel.State.UP, lastError = msg)
             Result.failure(IllegalStateException(msg, e))
         } catch (e: IllegalStateException) {
             val msg = "The tunnel can only be started while the app is open."
-            _status.value = _status.value.copy(isUp = false, lastError = msg)
+            _status.value = _status.value.copy(isUp = backend.getState(tunnel) == Tunnel.State.UP, lastError = msg)
             Result.failure(IllegalStateException(msg, e))
         }
     }
 
-    suspend fun down() = withContext(Dispatchers.IO) {
-        runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }
-        _status.value = TunnelRuntimeStatus(isUp = false)
+    private suspend fun stopTunnel(): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }.fold(
+            onSuccess = {
+                _status.value = TunnelRuntimeStatus(isUp = backend.getState(tunnel) == Tunnel.State.UP)
+                Result.success(Unit)
+            },
+            onFailure = { error ->
+                _status.value = _status.value.copy(
+                    isUp = backend.getState(tunnel) == Tunnel.State.UP,
+                    lastError = error.message ?: "Could not stop the WireGuard tunnel.",
+                )
+                Result.failure(error)
+            },
+        )
     }
 
-    suspend fun refreshStats() = withContext(Dispatchers.IO) {
+    suspend fun refreshStats(): Unit = withContext(Dispatchers.IO) {
+        if (!lazyBackend.isInitialized()) return@withContext
         runCatching {
+            _status.value = _status.value.copy(isUp = backend.getState(tunnel) == Tunnel.State.UP)
             val stats = backend.getStatistics(tunnel)
             val handshake = stats.peers()
                 .maxOfOrNull { stats.peer(it)?.latestHandshakeEpochMillis() ?: 0L }

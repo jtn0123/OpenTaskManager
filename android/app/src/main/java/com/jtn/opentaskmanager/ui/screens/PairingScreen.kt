@@ -91,7 +91,7 @@ fun PairingScreen(
 ) {
     val ink = OtmTheme.ink
     val context = LocalContext.current
-    var linkText by remember { mutableStateOf("") }
+    var linkText by rememberSaveable { mutableStateOf("") }
     var hostText by remember { mutableStateOf("") }
     var portText by remember { mutableStateOf("8847") }
     var tokenText by remember { mutableStateOf("") }
@@ -126,8 +126,10 @@ fun PairingScreen(
     }
     LaunchedEffect(ui.sharedPairingText) {
         ui.sharedPairingText?.takeIf { it.isNotBlank() }?.let {
+            clearError()
+            manual = false
+            linkText = it
             onConsumeSharedText()
-            acceptLink(it)
         }
     }
 

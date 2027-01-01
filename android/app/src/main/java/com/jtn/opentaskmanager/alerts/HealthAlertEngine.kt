@@ -14,7 +14,15 @@ data class HealthAlert(
 data class AlertEvaluation(
     val activeKeys: Set<String>,
     val notifications: List<HealthAlert>,
-)
+) {
+    /** Keep only delivered active conditions; cleared conditions still clear while muted. */
+    fun keysAfterDelivery(previousKeys: Set<String>, postedKeys: Set<String>): Set<String> {
+        val undelivered = notifications.filter { !it.isRecovery && it.key !in postedKeys }.map { it.key }.toSet()
+        val pendingRecovery = notifications.any { it.key == "offline_recovered" && it.key !in postedKeys }
+        return (activeKeys - undelivered) +
+            if (pendingRecovery && "offline" in previousKeys) setOf("offline") else emptySet()
+    }
+}
 
 /**
  * Pure, deterministic alert evaluator modeled on PVE Monitor's alert engine:

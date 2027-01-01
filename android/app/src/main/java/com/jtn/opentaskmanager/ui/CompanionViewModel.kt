@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.jtn.opentaskmanager.OpenTaskManagerApplication
 import com.jtn.opentaskmanager.alerts.HealthCheckWorker
 import com.jtn.opentaskmanager.data.AlertSettings
 import com.jtn.opentaskmanager.data.ApiException
@@ -29,8 +30,8 @@ import com.jtn.opentaskmanager.data.PairingService
 import com.jtn.opentaskmanager.data.SettingsStore
 import com.jtn.opentaskmanager.data.ThemeMode
 import com.jtn.opentaskmanager.data.WireGuardSettings
+import com.jtn.opentaskmanager.data.isSavedReading
 import com.jtn.opentaskmanager.remote.TunnelRuntimeStatus
-import com.jtn.opentaskmanager.remote.WireGuardTunnelManager
 import com.jtn.opentaskmanager.widget.MacHealthWidget
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
@@ -131,12 +132,12 @@ data class CompanionUiState(
         connectionError == ConnectionIssue.UNREACHABLE -> MonitorStatus.OFFLINE
         connectionError != null -> if (overview == null) MonitorStatus.UNAVAILABLE else MonitorStatus.CACHED
         overview == null -> MonitorStatus.CONNECTING
-        !receivedOverview -> MonitorStatus.CACHED
+        !receivedOverview || overview.isSavedReading -> MonitorStatus.CACHED
         overview.isPaused -> MonitorStatus.PAUSED
         else -> MonitorStatus.LIVE
     }
 
-    val controlsAllowed: Boolean? get() = overview?.controlsAllowed?.takeIf {
+    val controlsAllowed: Boolean? get() = overview?.takeUnless { it.isSavedReading }?.controlsAllowed?.takeIf {
         receivedOverview && connectionError == null
     }
 
@@ -180,7 +181,7 @@ data class CompanionUiState(
 class CompanionViewModel(application: Application) : AndroidViewModel(application) {
     private val store = SettingsStore(application)
     private val pairingService = PairingService()
-    private val tunnelManager = WireGuardTunnelManager(application)
+    private val tunnelManager = (application as OpenTaskManagerApplication).tunnelManager
 
     // null means preferences are still loading. Avoid flashing pairing on a paired phone.
     val connection: StateFlow<MacConnectionSettings?> = store.connectionFlow
@@ -223,6 +224,7 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             connection.collect { conn ->
                 if (conn == null) return@collect
+                tunnelManager.setAppInUse(this@CompanionViewModel, foregrounded && conn.isPaired)
                 if (conn.isPaired && foregrounded) {
                     startPolling()
                 } else if (!conn.isPaired) {
@@ -234,7 +236,9 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun onForegroundChanged(isForeground: Boolean) {
         foregrounded = isForeground
+        tunnelManager.setAppInUse(this, isForeground && connection.value?.isPaired == true)
         if (isForeground && connection.value?.isPaired == true) {
+            viewModelScope.launch { tunnelManager.refreshStats() }
             startPolling()
         } else {
             stopPolling()
@@ -369,8 +373,8 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
             stopPolling()
             actionJob?.cancel()
             lastCachePersistMs = 0L
-            tunnelManager.down()
-            store.disconnect()
+            if (!stopTunnel { store.disconnect() }) return@launch
+            tunnelManager.setAppInUse(this@CompanionViewModel, false)
             HealthCheckWorker.syncSchedule(getApplication(), alerts.value, isPaired = false)
             _ui.value = CompanionUiState()
             runCatching { MacHealthWidget().updateAll(getApplication()) }
@@ -497,26 +501,37 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val current = wireGuard.value
             if (!current.hasConfig) return@launch
-            store.saveWireGuard(current.copy(enabled = enabled))
-            if (enabled) {
-                val res = tunnelManager.up(current.configText)
-                if (res.isFailure) {
-                    _ui.update { it.copy(actionBanner = res.exceptionOrNull()?.message ?: "Could not start tunnel.") }
-                } else {
-                    restartPolling()
-                }
+            if (!enabled) {
+                stopTunnel { store.saveWireGuard(current.copy(enabled = false)) }
+                return@launch
+            }
+            store.saveWireGuard(current.copy(enabled = true))
+            val res = tunnelManager.up(current.configText)
+            if (res.isFailure) {
+                _ui.update { it.copy(actionBanner = res.exceptionOrNull()?.message ?: "Could not start tunnel.") }
             } else {
-                tunnelManager.down()
+                restartPolling()
             }
         }
     }
 
     fun removeWireGuardConfig() {
         viewModelScope.launch {
-            tunnelManager.down()
-            store.clearWireGuard()
+            if (!stopTunnel { store.clearWireGuard() }) return@launch
             _ui.update { it.copy(actionBanner = "Removed WireGuard profile.") }
         }
+    }
+
+    private suspend fun stopTunnel(onStopped: suspend () -> Unit): Boolean {
+        val result = tunnelManager.down(onStopped)
+        if (result.isFailure) {
+            _ui.update { it.copy(actionBanner = result.exceptionOrNull()?.message ?: "Could not stop tunnel.") }
+        }
+        return result.isSuccess
+    }
+
+    override fun onCleared() {
+        tunnelManager.setAppInUse(this@CompanionViewModel, false)
     }
 
     private fun startPolling() {
@@ -577,7 +592,10 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
             } catch (e: Exception) {
                 val wg = wireGuard.value
                 if (!wg.enabled || !wg.hasConfig || tunnelStatus.value.isUp || !tunnelManager.hasVpnPermission()) throw e
-                if (tunnelManager.up(wg.configText).isFailure) throw e
+                val started = tunnelManager.up(wg.configText) {
+                    store.currentWireGuard() == wg && store.currentConnection() == conn
+                }
+                if (started.isFailure) throw e
                 api.overview()
             }
         } catch (e: CancellationException) {
@@ -596,18 +614,25 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
         }
 
         val now = System.currentTimeMillis()
+        val saved = overview.isSavedReading
         _ui.update {
-            it.copy(overview = overview, receivedOverview = true, lastUpdatedMs = now, connectionError = null)
+            it.copy(
+                overview = overview,
+                receivedOverview = !saved,
+                lastUpdatedMs = if (saved) it.lastUpdatedMs else now,
+                connectionError = null,
+            )
         }
+        if (saved) return false
+        // An error clears on the first fresh success, even inside the normal persist window.
         // Widget and local storage failures must not turn a live Mac into an offline one.
-        if (now - lastCachePersistMs >= 30_000L) {
-            runCatching {
-                store.saveCachedOverview(overview)
+        runCatching {
+            if (store.saveCachedOverview(overview, lastPersistMs = lastCachePersistMs, nowMs = now)) {
                 lastCachePersistMs = now
                 MacHealthWidget().updateAll(getApplication())
             }
-            currentCoroutineContext().ensureActive()
         }
+        currentCoroutineContext().ensureActive()
         return true
     }
 

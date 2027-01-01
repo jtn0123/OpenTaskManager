@@ -60,6 +60,7 @@ import com.jtn.opentaskmanager.ui.components.LiveSparkline
 import com.jtn.opentaskmanager.ui.components.MemoryBreakdownBar
 import com.jtn.opentaskmanager.ui.components.OtmFormat
 import com.jtn.opentaskmanager.ui.components.PanelNotice
+import com.jtn.opentaskmanager.ui.components.currentFailure
 import com.jtn.opentaskmanager.ui.components.readingText
 import com.jtn.opentaskmanager.ui.theme.GlassCard
 import com.jtn.opentaskmanager.ui.theme.GlassRule
@@ -194,6 +195,7 @@ private fun CpuCard(overview: CompanionOverview, ink: OtmInk) {
                     coreUsage = overview.cpu.coreUsage,
                     color = ink.cpu,
                     tiers = overview.cpu.tiers,
+                    tierForCPU = overview.cpu.tierForCPU,
                     height = 44.dp,
                 )
             }
@@ -559,7 +561,7 @@ private fun TestsCard(
             items.forEachIndexed { idx, spec ->
                 if (idx > 0) GlassRule()
                 val latest = benchmarks?.results?.filter { it.kind == spec.kind }?.maxByOrNull { it.timestampMs }
-                val failure = benchmarks?.failures?.get(spec.kind)
+                val failure = benchmarks?.currentFailure(spec.kind)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -1,6 +1,7 @@
 package com.jtn.opentaskmanager.hub
 
 import com.jtn.opentaskmanager.data.CachedOverviewSnapshot
+import com.jtn.opentaskmanager.data.isCachedReadingStale
 import kotlin.math.roundToInt
 
 enum class HubLevel(val id: String) {
@@ -34,8 +35,7 @@ fun computeHubStatus(
         }
     }
 
-    val ageMs = nowMs - cached.fetchedAtMs
-    val isStale = cached.fetchedAtMs <= 0L || ageMs > STALE_THRESHOLD_MS
+    val isStale = isCachedReadingStale(cached.fetchedAtMs, nowMs)
     val host = overview.hostName.ifBlank { "Mac" }
 
     if (cached.lastError != null && isStale) {
@@ -57,5 +57,3 @@ fun computeHubStatus(
     }
     return HubStatus(level = level, text = summary, asOfMs = cached.fetchedAtMs.takeIf { it > 0L })
 }
-
-private const val STALE_THRESHOLD_MS = 90 * 60 * 1000L

@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -439,7 +441,7 @@ fun ChartLegendRow(
 
 /**
  * Solid smooth core usage bars directly on glass (matching macOS Overview CoreMeters):
- * fastest tier in CPU blue, slower tier in vivid teal, separated by a subtle tier gap.
+ * fastest tier in CPU blue, slower tiers toward teal, separated by subtle tier gaps.
  */
 @Composable
 fun CoreUsageBars(
@@ -448,12 +450,18 @@ fun CoreUsageBars(
     modifier: Modifier = Modifier,
     tiers: List<CompanionCPUTier> = emptyList(),
     height: Dp = 44.dp,
+    tierForCPU: List<Int> = emptyList(),
 ) {
     if (coreUsage.isEmpty()) return
     val ink = OtmTheme.ink
-    val secondaryColor = ink.slowerTier
-    val fastTierCount = tiers.sortedBy { it.level }.firstOrNull()?.logicalCPUs
-        ?.takeIf { it > 0 && it < coreUsage.size }
+    val groups = remember(coreUsage.size, tiers, tierForCPU) { coreUsageGroups(coreUsage.size, tiers, tierForCPU) }
+    val groupColors = groups.mapIndexed { index, group ->
+        when {
+            group.tier == null -> ink.ink2
+            groups.size == 1 -> color
+            else -> lerp(color, ink.slowerTier, index.toFloat() / groups.lastIndex)
+        }
+    }
     val ruleColor = ink.rule
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -470,58 +478,57 @@ fun CoreUsageBars(
             drawLine(ruleColor.copy(alpha = 0.85f), Offset(0f, h), Offset(w, h), strokeWidth = 0.75.dp.toPx())
 
             val count = coreUsage.size
-            val tierGap = if (fastTierCount != null) 8.dp.toPx() else 0f
+            val tierGap = 8.dp.toPx()
             val gap = (if (count > 16) 2.5.dp else 3.5.dp).toPx()
-            val barWidth = ((w - gap * (count - 1) - tierGap) / count).coerceAtLeast(2.5f)
+            val barWidth = ((w - gap * (count - 1) - tierGap * (groups.size - 1)) / count).coerceAtLeast(2.5f)
             val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
 
             var x = 0f
-            coreUsage.forEachIndexed { idx, raw ->
-                if (fastTierCount != null && idx == fastTierCount) {
-                    x += tierGap
-                }
-                val isFast = fastTierCount == null || idx < fastTierCount
-                val barColor = if (isFast) color else secondaryColor
-                val trackColor = barColor.copy(alpha = if (ink.isDark) 0.11f else 0.13f)
+            groups.forEachIndexed { groupIndex, group ->
+                if (groupIndex > 0) x += tierGap
+                group.cpuIndices.forEach { cpuIndex ->
+                    val raw = coreUsage[cpuIndex]
+                    val barColor = groupColors[groupIndex]
+                    val trackColor = barColor.copy(alpha = if (ink.isDark) 0.11f else 0.13f)
 
-                drawRoundRect(
-                    color = trackColor,
-                    topLeft = Offset(x, 0f),
-                    size = Size(barWidth, h),
-                    cornerRadius = radius,
-                )
-
-                val safe = if (raw.isFinite()) raw else 0.0
-                val frac = safe.coerceIn(0.0, 1.0).toFloat()
-                val barH = (h * frac).coerceAtLeast(if (frac > 0.01f) 3f else 0f)
-                if (barH > 0f) {
-                    val topY = h - barH
                     drawRoundRect(
-                        color = barColor,
-                        topLeft = Offset(x, topY),
-                        size = Size(barWidth, barH),
+                        color = trackColor,
+                        topLeft = Offset(x, 0f),
+                        size = Size(barWidth, h),
                         cornerRadius = radius,
                     )
+
+                    val safe = if (raw.isFinite()) raw else 0.0
+                    val frac = safe.coerceIn(0.0, 1.0).toFloat()
+                    val barH = (h * frac).coerceAtLeast(if (frac > 0.01f) 3f else 0f)
+                    if (barH > 0f) {
+                        val topY = h - barH
+                        drawRoundRect(
+                            color = barColor,
+                            topLeft = Offset(x, topY),
+                            size = Size(barWidth, barH),
+                            cornerRadius = radius,
+                        )
+                    }
+                    x += barWidth + gap
                 }
-                x += barWidth + gap
             }
         }
 
-        if (tiers.size >= 2) {
-            val ordered = tiers.sortedBy { it.level }
+        if (groups.size >= 2) {
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                ordered.forEachIndexed { idx, tier ->
+                groups.forEachIndexed { idx, group ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        GraphKeySquare(color = if (idx == 0) color else secondaryColor, size = 7.dp)
+                        GraphKeySquare(color = groupColors[idx], size = 7.dp)
                         Text(
-                            text = "${tier.logicalCPUs} ${tier.name.lowercase()}",
+                            text = "${group.cpuIndices.size} ${group.tier?.name.orEmpty().lowercase()}",
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = ink.ink2,
                         )

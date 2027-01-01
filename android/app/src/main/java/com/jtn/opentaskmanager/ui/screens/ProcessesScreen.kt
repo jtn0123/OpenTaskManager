@@ -77,7 +77,14 @@ import com.jtn.opentaskmanager.ui.CompanionUiState
 import com.jtn.opentaskmanager.ui.components.InstrumentTab
 import com.jtn.opentaskmanager.ui.components.OtmFormat
 import com.jtn.opentaskmanager.ui.components.PanelNotice
+import com.jtn.opentaskmanager.ui.components.diskMeterFraction
+import com.jtn.opentaskmanager.ui.components.diskRateText
+import com.jtn.opentaskmanager.ui.components.mayBeTruncated
+import com.jtn.opentaskmanager.ui.components.memoryKindText
+import com.jtn.opentaskmanager.ui.components.missingProcessText
 import com.jtn.opentaskmanager.ui.components.processMeter
+import com.jtn.opentaskmanager.ui.components.rowCountText
+import com.jtn.opentaskmanager.ui.components.threadCountText
 import com.jtn.opentaskmanager.ui.theme.GlassCard
 import com.jtn.opentaskmanager.ui.theme.GlassRule
 import com.jtn.opentaskmanager.ui.theme.OtmInk
@@ -180,8 +187,7 @@ fun ProcessesScreen(
                 ui.processesFailed -> "Processes unavailable"
                 ui.connectionError != null -> if (list == null) "List unavailable" else "Saved process list"
                 list == null -> "Searching…"
-                ui.processSearch.isNotBlank() || !ui.includeSystemProcesses -> "${list.processes.size} shown"
-                else -> "${list.processes.size} of ${list.totalCount}"
+                else -> list.rowCountText(ui.processSearch.isNotBlank() || !ui.includeSystemProcesses)
             }
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(
@@ -274,7 +280,7 @@ fun ProcessesScreen(
                 "These are saved readings. Reconnect to use process actions."
             ui.processesFailed -> "Couldn’t refresh the process list. Actions will return when the list updates."
             !ui.receivedProcesses -> "Checking the current process list…"
-            live == null -> "This process is no longer in the current list. Showing its last readings."
+            live == null -> missingProcessText(list?.mayBeTruncated == true)
             proc.pid <= 1 -> "This system process is protected."
             ui.sendingAction -> "Waiting for your Mac…"
             !ui.canActOn(original) -> "Turn on “Allow remote actions” in Settings → Phone on your Mac to quit or sample processes."
@@ -478,7 +484,7 @@ private fun ProcessGlassRow(
                 }
             }
             Text(
-                text = "PID ${proc.pid} · ${proc.userName} · ${proc.threadCount} thr",
+                text = "PID ${proc.pid} · ${proc.userName} · ${proc.threadCountText()} thr",
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = ink.ink2,
                 maxLines = 1,
@@ -493,7 +499,7 @@ private fun ProcessGlassRow(
                 OtmFormat.processCpu(proc.cpuPercent),
             )
             "disk" -> Triple(
-                OtmFormat.rate(proc.diskReadBytesPerSec + proc.diskWriteBytesPerSec),
+                proc.diskRateText(proc.diskReadBytesPerSec + proc.diskWriteBytesPerSec),
                 ink.diskRead,
                 "${OtmFormat.processCpu(proc.cpuPercent)} · ${OtmFormat.bytes(proc.memoryBytes)}",
             )
@@ -609,7 +615,7 @@ private fun ProcessDetailSheetContent(
                 ProcessStatTile(
                     label = "Memory",
                     value = OtmFormat.bytes(proc.memoryBytes),
-                    detail = "Memory footprint",
+                    detail = proc.memoryKindText(),
                     accent = ink.memory,
                     modifier = Modifier.weight(1f),
                 )
@@ -620,15 +626,15 @@ private fun ProcessDetailSheetContent(
             ) {
                 ProcessStatTile(
                     label = "Disk I/O",
-                    value = "R ${OtmFormat.rate(proc.diskReadBytesPerSec)}",
-                    detail = "W ${OtmFormat.rate(proc.diskWriteBytesPerSec)}",
+                    value = "R ${proc.diskRateText(proc.diskReadBytesPerSec)}",
+                    detail = "W ${proc.diskRateText(proc.diskWriteBytesPerSec)}",
                     accent = ink.diskRead,
                     modifier = Modifier.weight(1f),
                 )
                 ProcessStatTile(
                     label = if (proc.powerWatts != null) "Power" else "Threads",
-                    value = proc.powerWatts?.let { OtmFormat.watts(it) } ?: "${proc.threadCount} threads",
-                    detail = if (proc.powerWatts != null) "${proc.threadCount} threads" else "Power unavailable",
+                    value = proc.powerWatts?.let { OtmFormat.watts(it) } ?: "${proc.threadCountText()} threads",
+                    detail = if (proc.powerWatts != null) "${proc.threadCountText()} threads" else "Power unavailable",
                     accent = ink.power,
                     modifier = Modifier.weight(1f),
                 )
@@ -765,9 +771,7 @@ private fun processMeterSpec(
         frac to ink.memory
     }
     "disk" -> {
-        val total = proc.diskReadBytesPerSec + proc.diskWriteBytesPerSec
-        val frac = (total / diskCeiling).coerceIn(0.0, 1.0).toFloat()
-        frac to ink.diskRead
+        proc.diskMeterFraction(diskCeiling) to ink.diskRead
     }
     "power" -> {
         val frac = ((proc.powerWatts ?: 0.0) / powerCeiling).coerceIn(0.0, 1.0).toFloat()

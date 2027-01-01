@@ -47,6 +47,7 @@ data class CompanionCPU(
     val physicalCores: Int = 0,
     val logicalCores: Int = 0,
     val tiers: List<CompanionCPUTier> = emptyList(),
+    val tierForCPU: List<Int> = emptyList(),
 )
 
 @Serializable
@@ -187,6 +188,7 @@ data class CompanionOverview(
     val timestampMs: Long = 0,
     val uptimeSeconds: Double = 0.0,
     val intervalSeconds: Double = 1.0,
+    val sampleAgeSeconds: Double? = null,
     val isPaused: Boolean = false,
     val controlsAllowed: Boolean = false,
     val hostName: String = "",
@@ -212,6 +214,7 @@ data class CompanionOverview(
 data class CompanionProcessList(
     val timestampMs: Long = 0,
     val totalCount: Int = 0,
+    val matchCount: Int? = null,
     val logicalCores: Int = 1,
     val controlsAllowed: Boolean = false,
     val processes: List<CompanionProcess> = emptyList(),
@@ -271,6 +274,7 @@ data class CompanionBenchmarkSummary(
     val activeTasks: CompanionTaskStatus = CompanionTaskStatus(),
     val results: List<CompanionBenchmarkResult> = emptyList(),
     val failures: Map<String, String> = emptyMap(),
+    val failureTimestampsMs: Map<String, Long> = emptyMap(),
 )
 
 @Serializable

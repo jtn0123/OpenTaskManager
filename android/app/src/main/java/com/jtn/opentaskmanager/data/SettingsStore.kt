@@ -222,15 +222,26 @@ class SettingsStore(private val context: Context) {
         context.otmDataStore.edit { prefs -> prefs[KEY_THEME] = mode.id }
     }
 
-    suspend fun saveCachedOverview(overview: CompanionOverview) {
+    suspend fun saveCachedOverview(
+        overview: CompanionOverview,
+        lastPersistMs: Long? = null,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        if (overview.isSavedReading) return false
+        var saved = false
         context.otmDataStore.edit { prefs ->
+            if (lastPersistMs != null && !shouldPersistOverview(nowMs, lastPersistMs, prefs[KEY_CACHED_ERROR] != null)) {
+                return@edit
+            }
+            saved = true
             prefs[KEY_CACHED_OVERVIEW] = json.encodeToString(overview)
-            prefs[KEY_CACHED_AT_MS] = System.currentTimeMillis()
+            prefs[KEY_CACHED_AT_MS] = nowMs
             prefs.remove(KEY_CACHED_ERROR)
             prefs[KEY_HOST_NAME] = overview.hostName
             prefs[KEY_MODEL_NAME] = overview.modelName
             prefs[KEY_CONTROLS_ALLOWED] = overview.controlsAllowed
         }
+        return saved
     }
 
     suspend fun saveCachedError(message: String) {

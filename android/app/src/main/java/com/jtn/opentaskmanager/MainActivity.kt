@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jtn.opentaskmanager.data.CompanionProcess
+import com.jtn.opentaskmanager.data.incomingPairingShare
 import com.jtn.opentaskmanager.ui.CompanionTab
 import com.jtn.opentaskmanager.ui.CompanionUiState
 import com.jtn.opentaskmanager.ui.CompanionViewModel
@@ -110,7 +111,7 @@ class MainActivity : ComponentActivity() {
                 android.graphics.Color.TRANSPARENT,
             ),
         )
-        handleIntent(intent)
+        handleIntent(intent, isRecreation = savedInstanceState != null)
 
         setContent {
             val theme by viewModel.theme.collectAsStateWithLifecycle()
@@ -136,10 +137,16 @@ class MainActivity : ComponentActivity() {
         viewModel.onForegroundChanged(false)
     }
 
-    private fun handleIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-            viewModel.handleIncomingShareText(intent.getStringExtra(Intent.EXTRA_TEXT))
-        }
+    private fun handleIntent(intent: Intent?, isRecreation: Boolean = false) {
+        val text = incomingPairingShare(
+            isRecreation, intent?.action, intent?.type, intent?.getStringExtra(Intent.EXTRA_TEXT),
+        )
+        // Do this for onNewIntent as well, so Android cannot restore a consumed share.
+        setIntent(Intent(this, MainActivity::class.java).apply {
+            action = Intent.ACTION_MAIN
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        })
+        viewModel.handleIncomingShareText(text)
     }
 }
 

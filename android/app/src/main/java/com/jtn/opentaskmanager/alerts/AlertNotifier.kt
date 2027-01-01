@@ -38,15 +38,17 @@ object AlertNotifier {
         manager.createNotificationChannel(recovery)
     }
 
-    fun post(context: Context, alerts: List<HealthAlert>) {
-        if (alerts.isEmpty()) return
+    fun post(context: Context, alerts: List<HealthAlert>): Set<String> {
+        if (alerts.isEmpty()) return emptySet()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS,
             ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) return
+            if (!granted) return emptySet()
         }
+        val nm = NotificationManagerCompat.from(context)
+        if (!nm.areNotificationsEnabled()) return emptySet()
         ensureChannels(context)
         val launch = PendingIntent.getActivity(
             context,
@@ -56,9 +58,11 @@ object AlertNotifier {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val nm = NotificationManagerCompat.from(context)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val posted = mutableSetOf<String>()
         for (alert in alerts) {
             val channel = if (alert.isRecovery) CHANNEL_RECOVERY else CHANNEL_ALERTS
+            if (manager?.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) continue
             val notification = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(alert.title)
@@ -67,7 +71,13 @@ object AlertNotifier {
                 .setContentIntent(launch)
                 .setAutoCancel(true)
                 .build()
-            nm.notify(alert.key.hashCode(), notification)
+            try {
+                nm.notify(alert.key.hashCode(), notification)
+                posted += alert.key
+            } catch (_: SecurityException) {
+                // Permission may have been revoked between checking it and posting.
+            }
         }
+        return posted
     }
 }

@@ -11,6 +11,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
+const val PROCESS_REQUEST_LIMIT = 400
+
 class KeyRefusedException : Exception("Your Mac refused the companion key. Re-scan the QR code in OpenTaskManager Settings.")
 class ControlsDisabledException(message: String) : Exception(message)
 class ApiException(val statusCode: Int, message: String) : Exception(message)
@@ -33,7 +35,7 @@ class CompanionApi(
         sort: String = "cpu",
         query: String = "",
         includeSystem: Boolean = true,
-        limit: Int = 150,
+        limit: Int = PROCESS_REQUEST_LIMIT,
     ): CompanionProcessList {
         val url = "${baseUrl.trimEnd('/')}/api/v1/processes".toHttpUrl().newBuilder()
             .addQueryParameter("sort", sort)

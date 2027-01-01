@@ -101,6 +101,7 @@ fun OverviewScreen(
                             coreUsage = overview.cpu.coreUsage,
                             color = ink.cpu,
                             tiers = overview.cpu.tiers,
+                            tierForCPU = overview.cpu.tierForCPU,
                             height = 44.dp,
                         )
                     }
