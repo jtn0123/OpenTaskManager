@@ -17,7 +17,10 @@ struct PerformanceView: View {
     /// The page's width, which sets the resource list's.
     @State private var width: CGFloat = 0
     /// Whether the disk images under their heading in the list are shown.
-    @AppStorage("performanceShowsDiskImages") private var showsDiskImages = false
+    @Setting(Settings.performanceShowsDiskImages) private var showsDiskImages: Bool
+    @Setting(Settings.fitsCollectedGraphData) private var fitsGraphs: Bool
+    /// The detail pane's visible height, which each device's main graph fills (`Hero`).
+    @State private var paneHeight: CGFloat = 0
 
     /// The narrowest the detail gets beside the resource list. Below it, as
     /// in the narrowest window, the list gives way to a picker over the
@@ -36,26 +39,38 @@ struct PerformanceView: View {
                     ResourceRail(resources: resources, snapshot: snapshot, selection: $selected, showsImages: $showsDiskImages,
                                  compactRows: listWidth < 220)
                         .frame(width: listWidth)
-                    Divider()
+                    PlateCut(isVertical: true)
                 }
                 VStack(spacing: 0) {
                     if compact {
                         ResourcePicker(resources: resources, snapshot: snapshot, selection: $selected, showsImages: $showsDiskImages)
                             .padding(.horizontal, 20)
                             .padding(.vertical, 10)
-                        Divider()
+                        PlateCut()
                     }
                     ScrollView {
+                        // Every graph on the page covers this one window. Both
+                        // values change a handful of times as it fills, not per
+                        // tick. Squeezed main graphs keep the whole window, so
+                        // they have nothing to fit.
+                        let collected = model.cpuHistory.count
+                        let canFit = GraphCoverage.canFit(samples: collected, span: AppModel.graphSpan) && !model.squeezesOlderTime
                         detail(for: selected, snapshot: snapshot)
+                            .environment(\.graphWindow, GraphFit.window(samples: collected, fits: fitsGraphs && canFit))
+                            .environment(\.offersGraphFit, canFit)
+                            .environment(\.detailPaneHeight, paneHeight)
                             .padding(20)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { paneHeight = $0 }
                     .defaultScrollAnchor(LaunchArgument.string("openScroll") == "bottom" ? .bottom : .top)
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .onAppear { openRequestedResource(snapshot) }
             .task { await BenchmarkWorkspace.shared.loadSummary() }
+            // A card's Compare in Benchmarks; the workspace scrolls to the comparison itself.
+            .onChange(of: BenchmarkWorkspace.shared.openRequest) { selected = .benchmarks }
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -72,18 +87,21 @@ struct PerformanceView: View {
         width > 0 && width - listWidth - 1 < Self.minimumDetailWidth
     }
 
-    /// Opens the interface another page asked for ("Show traffic" on the
-    /// System page). Otherwise `--args -openResource memory` (cpu, memory,
+    /// Opens what another page asked for (a click on the Overview, "Show
+    /// traffic" on the System page), or Thermals for the power of a Mac that
+    /// doesn't measure it. Otherwise `--args -openResource memory` (cpu, memory,
     /// gpu, disk, network, power, sensors, benchmarks) picks the first matching resource
     /// once, for screenshots. With `-openScroll bottom` the detail starts
     /// scrolled to the end.
     private func openRequestedResource(_ snapshot: SystemSnapshot) {
-        if let interface = model.requestedNetworkInterface {
-            model.requestedNetworkInterface = nil
-            if resources(snapshot).contains(.network(interface)) { selected = .network(interface) }
+        if let requested = model.requestedResource {
+            model.requestedResource = nil
+            let listed = resources(snapshot)
+            if listed.contains(requested) { selected = requested } else if requested == .power { selected = .sensors }
             return
         }
-        guard !opened, let name = LaunchArgument.string("openResource") else { return }
+        guard !opened, let name = LaunchArgument.string("openBenchmarkGuided").map({ _ in "benchmarks" })
+            ?? LaunchArgument.string("openResource") else { return }
         opened = true
         let match = resources(snapshot).first { resource in
             switch resource {
@@ -141,10 +159,9 @@ struct PerformanceView: View {
 
 // MARK: - Resource list
 
-/// The resource list beside the detail. Its own selection, not a `List`'s:
-/// the selected row takes a narrow accent marker, a light accent fill and a
-/// bold name, so it reads clearly on the plain rail and stays a step under
-/// the main sidebar's solid selection. Clicking a row picks it and gives the
+/// The resource list beside the detail, on the window's plate. Its own
+/// selection, not a `List`'s: the selected row sits in a recess, as the
+/// sidebar's page does, with a lamp in the resource's colour and a bold name. Clicking a row picks it and gives the
 /// rail the keyboard, where the up and down arrows move through the rows it
 /// shows. Disk images follow the drives under a heading that shows or hides
 /// them, so a mounted installer doesn't line up with the startup disk.
@@ -178,7 +195,6 @@ private struct ResourceRail: View {
             }
             .padding(8)
         }
-        .background(Color.primary.opacity(0.025))
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
@@ -219,7 +235,7 @@ private struct DiskImagesHeading: View {
         .padding(.vertical, 6)
         .padding(.leading, 12)
         .padding(.trailing, 12)
-        .background { RailHighlight(selected: holdsSelection, hovering: hovering) }
+        .background { RailHighlight(color: Theme.disk, selected: holdsSelection, hovering: hovering) }
         .padding(.top, 4)
         .contentShape(Rectangle())
         .onTapGesture { shown.toggle() }
@@ -233,27 +249,19 @@ private struct DiskImagesHeading: View {
     }
 }
 
-/// The selection behind a rail row: an accent fill, stronger in dark mode
-/// where a light tint washes out, with a marker down its leading edge.
+/// The selection behind a rail row: the sidebar's recess, with a lamp down its leading edge.
 private struct RailHighlight: View {
-    @Environment(\.colorScheme) private var colorScheme
+    var color: Color
     var selected: Bool
     var hovering: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8)
         if selected {
-            shape
-                .fill(Color.accentColor.opacity(colorScheme == .dark ? 0.24 : 0.12))
-                .overlay(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.accentColor)
-                        .frame(width: 3)
-                        .padding(.vertical, 9)
-                        .padding(.leading, 3)
-                }
+            Recess().overlay(alignment: .leading) {
+                color.frame(width: 4, height: 22).padding(.leading, 4)
+            }
         } else if hovering {
-            shape.fill(Color.primary.opacity(0.05))
+            RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.05))
         }
     }
 }
@@ -269,22 +277,33 @@ private struct ResourceRow: View {
     @State private var hovering = false
 
     var body: some View {
-        let text = ResourceText(resource, snapshot: snapshot, sensors: model.sensors)
+        let text = ResourceText(resource, snapshot: snapshot, sensors: model.sensors, topology: model.topology)
         HStack(spacing: 10) {
             sparkline
-                .frame(width: compact ? 48 : 64, height: 40)
-            VStack(alignment: .leading, spacing: 2) {
+                .frame(width: compact ? 56 : 76, height: 48)
+            VStack(alignment: .leading, spacing: 1) {
                 // A volume's or an image's name can be long, often one unbroken
                 // word ("UC_SIRI_…_Cryptex"): cut in the middle, whole in the tooltip.
-                Text(text.title).font(.headline.weight(selected ? .bold : .medium)).lineLimit(1).truncationMode(.middle)
-                Text(text.subtitle).font(.subheadline).foregroundStyle(.secondaryText).monospacedDigit().lineLimit(3)
+                Text(text.title).font(.headline.weight(selected ? .bold : .semibold)).lineLimit(1).truncationMode(.middle)
+                if !text.figure.isEmpty {
+                    Text(text.figure).font(.callout.weight(.medium)).monospacedDigit().lineLimit(1)
+                }
+                if !text.detail.isEmpty {
+                    Text(text.detail).font(.metadata).foregroundStyle(.secondaryText).monospacedDigit().lineLimit(2)
+                }
+                if let unreported = text.unreported {
+                    Label(unreported, systemImage: Unavailable.symbol)
+                        .font(.metadata)
+                        .foregroundStyle(.secondaryText)
+                        .lineLimit(2)
+                }
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 7)
         .padding(.leading, 12)
         .padding(.trailing, 6)
-        .background { RailHighlight(selected: selected, hovering: hovering) }
+        .background { RailHighlight(color: resource.color, selected: selected, hovering: hovering) }
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
         .onHover { hovering = $0 }
@@ -292,27 +311,50 @@ private struct ResourceRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, select)
+        .samplingDemand(.sensors, when: resource == .sensors)
     }
 
     @ViewBuilder private var sparkline: some View {
         switch resource {
-        case .cpu: Sparkline(values: model.cpuHistory.values, color: Theme.cpu, maxValue: 1)
-        case .memory: Sparkline(values: model.memoryHistory.values, color: Theme.memory, maxValue: 1)
-        case .power: Sparkline(values: model.powerHistory.values, color: Theme.power)
-        case .sensors: Sparkline(values: model.sensorHistory.hottest[.chip]?.values ?? [], color: Theme.thermal)
+        case .cpu: RailGraph(values: model.cpuHistory.values, color: Theme.cpu, maxValue: 1)
+        case .memory: RailGraph(values: model.memoryHistory.values, color: Theme.memory, maxValue: 1)
+        case .power: RailGraph(values: model.powerHistory.values, color: Theme.power)
+        case .sensors:
+            // With no temperatures (a VM), the thermal pressure the page graphs.
+            if let chip = model.sensorHistory.hottest[.chip] {
+                RailGraph(values: chip.values, color: Theme.thermal, fill: false)
+            } else {
+                RailGraph(values: model.thermalPressureHistory.values, color: Theme.thermal, maxValue: 1)
+            }
         case .benchmarks:
             // Nothing to graph: a still glyph in the sparkline's frame.
-            Image(systemName: "stopwatch")
-                .font(.title2)
-                .foregroundStyle(.secondaryText)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .plotFrame(tint: Theme.other, wash: (0.16, 0.03), border: 0.5, lineWidth: 0.75, cornerRadius: 3)
-        case let .gpu(id): Sparkline(values: model.gpuHistory[id]?.values ?? [], color: Theme.gpu, maxValue: 1)
+            Self.glyph("stopwatch")
+        case let .gpu(id):
+            if let gpu = snapshot.gpus.first(where: { $0.id == id }), gpu.deviceUtilization == nil {
+                // No load to draw, and never an empty plot that would pass for
+                // one not recorded yet: the memory in use the subtitle gives.
+                if gpu.memoryInUse != nil {
+                    RailGraph(values: model.gpuDetail[id]?.memoryInUse.values ?? [], color: Theme.gpu)
+                } else {
+                    Self.glyph(Unavailable.symbol)
+                }
+            } else {
+                RailGraph(values: model.gpuHistory[id]?.values ?? [], color: Theme.gpu, maxValue: 1)
+            }
         case let .disk(id):
-            Sparkline(values: zipSum(model.diskReadHistory[id]?.values, model.diskWriteHistory[id]?.values), color: Theme.disk)
+            RailGraph(values: zipSum(model.diskReadHistory[id]?.values, model.diskWriteHistory[id]?.values), color: Theme.disk)
         case let .network(id):
-            Sparkline(values: zipSum(model.networkInHistory[id]?.values, model.networkOutHistory[id]?.values), color: Theme.network)
+            RailGraph(values: zipSum(model.networkInHistory[id]?.values, model.networkOutHistory[id]?.values), color: Theme.network)
         }
+    }
+
+    /// A still glyph in the sparkline's frame, for a row with nothing to graph.
+    private static func glyph(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.title2)
+            .foregroundStyle(.secondaryText)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(GlassEdge(radius: 5))
     }
 
     private func zipSum(_ a: [Double]?, _ b: [Double]?) -> [Double] {
@@ -321,13 +363,29 @@ private struct ResourceRow: View {
     }
 }
 
+/// A rail row's live graph of its last minute, in the device's colour behind
+/// a small window of glass.
+private struct RailGraph: View {
+    var values: [Double]
+    var color: Color
+    var maxValue: Double?
+    /// Off for a temperature, a level with no amount under it.
+    var fill = true
+
+    var body: some View {
+        GraphView(series: [GraphSeries(values: values, color: color, fill: fill)], maxValue: maxValue, capacity: 60,
+                  lineWidth: 1.4, glows: true, cornerRadius: 5)
+            .modifier(GlassEdge(radius: 5))
+    }
+}
+
 // MARK: - Picker for narrow windows
 
 /// The resources as chips over the detail, in place of the list when the
 /// page is too narrow for both: each with its colour, name and current
 /// figure, in as few rows as fit, filled edge to edge like a segmented
-/// control. The selected chip takes the accent and a bold name; one click
-/// switches. Disk images follow the drives behind a chip that shows or
+/// control. The selected chip is pressed into the plate, with a bold name;
+/// one click switches. Disk images follow the drives behind a chip that shows or
 /// hides them, as under the list's heading.
 private struct ResourcePicker: View {
     @Environment(AppModel.self) private var model
@@ -345,10 +403,11 @@ private struct ResourcePicker: View {
                                    holdsSelection: !showsImages && images.contains(selection))
                 }
                 if showsImages || !images.contains(resource) {
-                    ResourceChip(text: ResourceText(resource, snapshot: snapshot, sensors: model.sensors),
+                    ResourceChip(text: ResourceText(resource, snapshot: snapshot, sensors: model.sensors, topology: model.topology),
                                  color: resource.color, selected: resource == selection) {
                         selection = resource
                     }
+                    .samplingDemand(.sensors, when: resource == .sensors)
                 }
             }
         }
@@ -368,14 +427,15 @@ private struct ResourceChip: View {
                 Circle().fill(color).frame(width: 7, height: 7)
                 // A long volume or image name is cut in the middle when the row is short of room, the whole of it in the tooltip.
                 Text(text.title).fontWeight(selected ? .bold : .medium).truncationMode(.middle)
-                Text(text.figure).foregroundStyle(.secondaryText).monospacedDigit()
+                Text(text.chip).foregroundStyle(.secondaryText).monospacedDigit()
             }
             .modifier(ChipLook(selected: selected, hovering: hovering))
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(text.help ?? text.subtitle.replacingOccurrences(of: "\n", with: " · "))
-        .accessibilityLabel("\(text.title), \(text.subtitle)")
+        .help(text.help ?? [text.figure, text.detail].filter { !$0.isEmpty }.joined(separator: " · "))
+        .accessibilityLabel([text.title, text.figure, text.detail, text.unreported].compactMap { $0 }.filter { !$0.isEmpty }
+            .joined(separator: ", "))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -405,25 +465,21 @@ private struct DiskImagesChip: View {
     }
 }
 
-/// A chip's text, size, fill and border: the accent when selected.
+/// A chip's text and size, in the sidebar's recess when selected and otherwise in a faint fill.
 private struct ChipLook: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
     var selected: Bool
     var hovering: Bool
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 7)
-        let dark = colorScheme == .dark
         content
             .font(.callout)
             .lineLimit(1)
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 26)
-            .background(selected ? Color.accentColor.opacity(dark ? 0.26 : 0.13) : Color.primary.opacity(hovering ? 0.08 : 0.04),
-                        in: shape)
-            .overlay(shape.strokeBorder(selected ? Color.accentColor.opacity(0.75) : Color.primary.opacity(0.10),
-                                        lineWidth: selected ? 1.5 : 1))
-            .contentShape(shape)
+            .background {
+                if selected { Recess() } else { RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(hovering ? 0.10 : 0.05)) }
+            }
+            .contentShape(Rectangle())
     }
 }
 
@@ -465,67 +521,92 @@ private struct ChipRows: Layout {
 /// What the list and the picker say about a resource.
 private struct ResourceText {
     var title: String
-    /// The list's lines under the title.
-    var subtitle: String
-    /// The picker's one short figure.
+    /// The list's first line under the title: the reading its graph draws.
     var figure: String
+    /// The list's second line: what goes with it.
+    var detail = ""
+    /// The picker's one short figure.
+    var chip: String
     /// A disk's names in full, as a tooltip: nothing in it changes per tick.
     var help: String?
+    /// A reading this Mac doesn't give, which the list says under the
+    /// figures beside `Unavailable.symbol`: "Utilization not reported".
+    var unreported: String?
 
     @MainActor
-    init(_ resource: Resource, snapshot: SystemSnapshot, sensors: SensorSample?) {
+    init(_ resource: Resource, snapshot: SystemSnapshot, sensors: SensorSample?, topology: CPUTopology) {
         switch resource {
         case .cpu:
             title = "CPU"
-            subtitle = Format.percent(snapshot.cpu.usage)
-            figure = subtitle
+            chip = Format.percent(snapshot.cpu.usage)
+            figure = "\(chip) busy"
+            let load = snapshot.cpu.loadAverage.first.map { " · load \(Format.fixed($0, 2))" } ?? ""
+            detail = "\(topology.logicalCores) CPUs" + load
         case .memory:
             let memory = snapshot.memory
             title = "Memory"
-            subtitle = "\(Self.unbroken(Format.bytes(memory.used))) / \(Self.unbroken(Format.bytes(memory.physical))) "
-                + "(\(Format.percent(memory.usedFraction)))"
-            figure = Format.percent(memory.usedFraction)
+            chip = Format.percent(memory.usedFraction)
+            figure = "\(Self.unbroken(Format.bytes(memory.used))) · \(chip)"
+            detail = "Pressure \(memory.pressure.rawValue)"
         case .power:
             let watts = snapshot.power.systemWatts.map(Format.watts)
-            let battery = snapshot.power.battery.map { "\($0.percent)%" }
+            let battery = snapshot.power.battery.map { "Battery \($0.percent)%" }
             title = "Power"
-            subtitle = (watts ?? "—") + (battery.map { " · \($0)" } ?? "")
             figure = watts ?? battery ?? "—"
+            detail = watts == nil ? "" : battery ?? (snapshot.power.adapter == nil ? "" : "AC power")
+            chip = watts ?? battery ?? "—"
         case .sensors:
-            let chip = sensors?.hottest(.chip).map(Format.celsius)
+            let chipTemperature = sensors?.hottest(.chip).map(Format.celsius)
             let fans = sensors?.fans.map { $0.isStopped ? "off" : Format.rpm($0.rpm) } ?? []
             let pressure = snapshot.power.thermalState
             title = "Thermals"
-            subtitle = [chip, fans.isEmpty ? nil : "Fans " + fans.joined(separator: ", ")].compactMap { $0 }.joined(separator: "\n")
             // With no sensors (a VM), macOS's thermal pressure is all there is.
-            if subtitle.isEmpty { subtitle = "Pressure \(pressure.rawValue)" }
-            figure = chip ?? fans.first ?? pressure.title
+            figure = chipTemperature.map { "\($0) chip" } ?? pressure.title
+            detail = fans.isEmpty ? (chipTemperature == nil ? "No sensors" : "Pressure \(pressure.rawValue)")
+                : "Fans " + fans.joined(separator: ", ")
+            chip = chipTemperature ?? fans.first ?? pressure.title
         case .benchmarks:
             let age = BenchmarkWorkspace.shared.newest.map { Format.ago(Date().timeIntervalSince($0)) }
             title = "Benchmarks"
-            subtitle = age.map { "Newest \($0)" } ?? "No runs yet"
-            figure = age ?? "No runs yet"
+            figure = age.map { "Newest \($0)" } ?? "No runs yet"
+            chip = age ?? "No runs yet"
             help = "The CPU, GPU, disk and Internet tests' saved runs, to compare and run together"
         case let .gpu(id):
             let gpu = snapshot.gpus.first { $0.id == id }
-            let usage = gpu?.deviceUtilization.map { Format.percent($0) }
             title = "GPU"
-            subtitle = gpu.map { "\($0.name)\n\(usage ?? Unavailable.gpuUtilization)" } ?? ""
-            figure = usage ?? "—"
+            if let busy = gpu?.deviceUtilization {
+                chip = Format.percent(busy)
+                figure = "\(chip) busy"
+                detail = gpu?.tellingName ?? gpu?.memoryInUse.map { "\(Self.unbroken(Format.bytes($0))) memory" } ?? ""
+            } else {
+                // Its memory in use, which the list's sparkline draws, in
+                // place of the load it doesn't report.
+                let memory = gpu?.memoryInUse.map { Self.unbroken(Format.bytes($0)) }
+                chip = memory ?? "—"
+                figure = memory ?? "—"
+                detail = gpu?.tellingName ?? (memory == nil ? "" : "Memory in use")
+                unreported = gpu == nil ? nil : Unavailable.gpuUtilization
+                help = gpu.map { _ in
+                    memory == nil ? Unavailable.gpuUtilizationDetail
+                        : "This GPU's driver doesn't report how busy it is, so its memory in use is shown instead."
+                }
+            }
         case let .disk(id):
             let disk = snapshot.disks.first { $0.id == id }
             title = disk.map(DiskText.title) ?? id
-            subtitle = disk.map { "\(DiskText.identity($0))\n\(Format.percent($0.activeFraction)) active" } ?? ""
-            figure = disk.map { "\(Format.percent($0.activeFraction)) active" } ?? "—"
+            chip = disk.map { "\(Format.percent($0.activeFraction)) active" } ?? "—"
+            figure = chip
+            // Its transfer rate over which disk it is, each on a line of its own.
+            detail = disk.map {
+                Self.unbroken(Format.bytesPerSecond($0.readBytesPerSecond + $0.writeBytesPerSecond)) + "\n" + DiskText.identity($0)
+            } ?? ""
             help = disk.map(DiskText.help)
         case let .network(id):
             let link = snapshot.network.first { $0.id == id }
             title = link?.displayName ?? id
-            subtitle = link.map {
-                Self.unbroken("↓ \(Format.bitsPerSecond($0.receivedBytesPerSecond))") + "  "
-                    + Self.unbroken("↑ \(Format.bitsPerSecond($0.sentBytesPerSecond))")
-            } ?? ""
-            figure = subtitle
+            figure = link.map { Self.unbroken("↓ \(Format.bitsPerSecond($0.receivedBytesPerSecond))") } ?? ""
+            detail = link.map { Self.unbroken("↑ \(Format.bitsPerSecond($0.sentBytesPerSecond))") } ?? ""
+            chip = [figure, detail].joined(separator: "  ")
         }
     }
 

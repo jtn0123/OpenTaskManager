@@ -1,0 +1,101 @@
+package com.jtn.opentaskmanager.alerts
+
+import com.jtn.opentaskmanager.data.AlertSettings
+import com.jtn.opentaskmanager.data.CompanionOverview
+import kotlin.math.roundToInt
+
+data class HealthAlert(
+    val key: String,
+    val title: String,
+    val message: String,
+    val isRecovery: Boolean = false,
+)
+
+data class AlertEvaluation(
+    val activeKeys: Set<String>,
+    val notifications: List<HealthAlert>,
+) {
+    /** Keep only delivered active conditions; cleared conditions still clear while muted. */
+    fun keysAfterDelivery(previousKeys: Set<String>, postedKeys: Set<String>): Set<String> {
+        val undelivered = notifications.filter { !it.isRecovery && it.key !in postedKeys }.map { it.key }.toSet()
+        val pendingRecovery = notifications.any { it.key == "offline_recovered" && it.key !in postedKeys }
+        return (activeKeys - undelivered) +
+            if (pendingRecovery && "offline" in previousKeys) setOf("offline") else emptySet()
+    }
+}
+
+/**
+ * Pure, deterministic alert evaluator modeled on PVE Monitor's alert engine:
+ * fires once on transition into a problem state and emits a quiet recovery notice
+ * when previously active problems clear.
+ */
+object HealthAlertEngine {
+    fun evaluateOnline(
+        overview: CompanionOverview,
+        settings: AlertSettings,
+        previousActiveKeys: Set<String>,
+    ): AlertEvaluation {
+        val current = linkedMapOf<String, Pair<String, String>>()
+        val host = overview.hostName.ifBlank { "Your Mac" }
+
+        if (!overview.isPaused) {
+            val cpuPct = (overview.cpu.usage * 100.0).roundToInt()
+            if (settings.alertOnHighCpu && cpuPct >= settings.cpuThresholdPercent) {
+                val top = overview.topProcesses.firstOrNull()?.let { " · Top: ${it.displayName}" }.orEmpty()
+                current["cpu"] = "High CPU on $host ($cpuPct%)" to "CPU load reached $cpuPct%$top."
+            }
+            if (settings.alertOnMemoryPressure && overview.memory.pressure != "normal") {
+                current["memory"] = "Memory pressure: ${overview.memory.pressure}" to
+                    "$host reports ${overview.memory.pressure} memory pressure."
+            }
+            if (settings.alertOnThermalPressure &&
+                (overview.power.thermalState == "serious" || overview.power.thermalState == "critical")
+            ) {
+                current["thermal"] = "Thermal pressure: ${overview.power.thermalState}" to
+                    "$host reports ${overview.power.thermalState} thermal state."
+            }
+        }
+
+        val toNotify = mutableListOf<HealthAlert>()
+        for ((key, pair) in current) {
+            if (key !in previousActiveKeys) {
+                toNotify += HealthAlert(key = key, title = pair.first, message = pair.second, isRecovery = false)
+            }
+        }
+        if ("offline" in previousActiveKeys && settings.alertOnOffline) {
+            toNotify += HealthAlert(
+                key = "offline_recovered",
+                title = "$host is back online",
+                message = overview.health.headline,
+                isRecovery = true,
+            )
+        }
+        return AlertEvaluation(activeKeys = current.keys.toSet(), notifications = toNotify)
+    }
+
+    fun evaluateOffline(
+        hostName: String,
+        errorMessage: String,
+        settings: AlertSettings,
+        previousActiveKeys: Set<String>,
+    ): AlertEvaluation {
+        if (!settings.alertOnOffline) {
+            return AlertEvaluation(activeKeys = previousActiveKeys, notifications = emptyList())
+        }
+        val host = hostName.ifBlank { "Your Mac" }
+        val active = previousActiveKeys + "offline"
+        val notify = if ("offline" !in previousActiveKeys) {
+            listOf(
+                HealthAlert(
+                    key = "offline",
+                    title = "$host unreachable",
+                    message = errorMessage.ifBlank { "Could not reach OpenTaskManager on your Mac." },
+                    isRecovery = false,
+                )
+            )
+        } else {
+            emptyList()
+        }
+        return AlertEvaluation(activeKeys = active, notifications = notify)
+    }
+}

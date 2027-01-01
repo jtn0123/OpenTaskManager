@@ -2,6 +2,16 @@
 import Testing
 
 struct FormatTests {
+    @Test func hexadecimalKeepsDeviceAndColorWidths() {
+        #expect(Format.hexadecimal(0, width: 4) == "0000")
+        #expect(Format.hexadecimal(0x0781, width: 4) == "0781")
+        #expect(Format.hexadecimal(0x55FD, width: 4) == "55fd")
+        #expect(Format.hexadecimal(0xAB, width: 2, uppercase: true) == "AB")
+        #expect(Format.hexadecimal(0x12345, width: 4) == "12345")
+        #expect(Format.hexadecimal(-1, width: 4) == "ffffffff")
+        #expect(Format.hexadecimal(0x1_0000_0001, width: 4) == "0001")
+    }
+
     @Test(arguments: [
         (UInt64(0), "0 B"),
         (UInt64(1023), "1023 B"),
@@ -73,6 +83,23 @@ struct FormatTests {
         #expect(Format.trail("/other/file.bin", under: "/demo") == "other › file.bin")
         #expect(Format.trail("/demo", under: "/demo/Projects") == "demo")
     }
+
+    @Test func pathPartsPutTheNameOverItsFolder() {
+        let kext = PathParts("/System/Library/Extensions/apfs.kext")
+        #expect(kext.name == "apfs.kext")
+        #expect(kext.folder == "/System/Library/Extensions")
+        #expect(PathParts("/Applications/Safari.app/") == PathParts("/Applications/Safari.app"), "trailing slashes don't count")
+        #expect(PathParts("/Applications/Safari.app//").name == "Safari.app")
+        #expect(PathParts("/bin").folder == "/", "a name at the root is in /")
+        #expect(PathParts("Projects/webapp").folder == "Projects", "a relative path keeps its folder")
+    }
+
+    @Test(arguments: [("sleep", "sleep"), ("/", "/"), ("//", "/"), ("", "")])
+    func pathPartsWithoutAFolder(path: String, name: String) {
+        let parts = PathParts(path)
+        #expect(parts.name == name)
+        #expect(parts.folder == nil)
+    }
 }
 
 struct HistoryTests {
@@ -100,6 +127,42 @@ struct HistoryTests {
         #expect(history.values == [6, 7, 8])
         history.removeAll()
         #expect(history.append(9) == nil)
+    }
+
+    @Test func addsValuesAlignedOnTheNewest() {
+        var wrapped = History<Int>(capacity: 3)
+        for value in 1...5 { wrapped.append(value) }
+        var short = History<Int>(capacity: 4)
+        short.append(10)
+        var sums = [Double](repeating: 0, count: 4)
+        // Each history's newest lands in the last slot, whatever its length.
+        wrapped.addValues(to: &sums) { Double($0) }
+        short.addValues(to: &sums) { Double($0) * 2 }
+        #expect(sums == [0, 3, 4, 25])
+        // A history longer than the sums gives only its newest values.
+        var two = [Double](repeating: 0, count: 2)
+        wrapped.addValues(to: &two) { Double($0) }
+        #expect(two == [4, 5])
+        History<Int>(capacity: 2).addValues(to: &two) { Double($0) }
+        #expect(two == [4, 5])
+    }
+
+    @Test func aSampleIsFoundByHowLongAgoItWas() {
+        var history = History<Int>(capacity: 3)
+        #expect(history.value(ago: 0) == nil)
+        for value in 1...5 { history.append(value) }
+        #expect((0...3).map { history.value(ago: $0) } == [5, 4, 3, nil])
+        #expect(history.value(ago: -1) == nil)
+    }
+
+    @Test func thePeakIsOverTheNewestSamples() {
+        var history = History<Double>(capacity: 5)
+        #expect(history.peak(last: 3) == 0)
+        for value in [0.9, 0.8, 0.2, 0.7, 0.1, .nan, 0.3] { history.append(value) }
+        #expect(history.peak(last: 2) == 0.3)
+        #expect(history.peak(last: 4) == 0.7)
+        #expect(history.peak(last: 50) == 0.7, "0.9 and 0.8 have left the ring")
+        #expect(history.peak(last: 0) == 0 && history.peak(last: -1) == 0)
     }
 
     @Test func runningSumFollowsTheWindow() {
@@ -179,10 +242,51 @@ struct HistoryTests {
         #expect(Format.ago(.nan) == "—")
     }
 
+    @Test func compactBytesKeepThreeDigits() {
+        let gigabyte = 1_073_741_824.0
+        #expect(Format.compactBytes(26.9 * gigabyte) == "26.9 GB")
+        #expect(Format.compactBytes(488 * 1_048_576) == "488 MB")
+        #expect(Format.compactBytes(48 * gigabyte) == "48.0 GB")
+        #expect(Format.compactBytes(48 * gigabyte, trimsWhole: true) == "48 GB")
+        #expect(Format.compactBytes(1_024 * gigabyte, trimsWhole: true) == "1 TB")
+        #expect(Format.compactBytes(1_000 * gigabyte) == "1.0 TB")
+        #expect(Format.compactBytes(412.4 * gigabyte) == "412 GB")
+        #expect(Format.compactBytes(5.25 * 1_048_576).hasSuffix(" MB"))
+        #expect(Format.compactBytes(12.6 * 1_048_576) == "13 MB")
+        #expect(Format.compactBytes(0) == "0 B")
+        #expect(Format.compactBytes(-1) == "—" && Format.compactBytes(.nan) == "—")
+    }
+
+    @Test func aRateComesApartForAReadout() {
+        #expect(Format.rateParts(25.6 * 1_048_576) == ("25.6", "MB/s"))
+        #expect(Format.rateParts(0) == ("0.0", "KB/s"))
+        #expect(Format.rateParts(312) == ("0.3", "KB/s"))
+        #expect(Format.rateParts(1_010 * 1_024) == ("1.0", "MB/s"))
+        #expect(Format.rateParts(640 * 1_048_576) == ("640", "MB/s"))
+        #expect(Format.rateParts(.infinity) == ("—", ""))
+    }
+
     @Test func sensorReadings() {
         #expect(Format.celsius(61.6) == "62 °C")
         #expect(Format.celsius(.nan) == "—")
         #expect(Format.rpm(1357.4).hasSuffix(" rpm"))
         #expect(Format.rpm(0) == "0 rpm")
+    }
+
+    @Test func rateFigureCountsInTheUnitBesideIt() {
+        let kilobyte = 1024.0, megabyte = 1_048_576.0
+        #expect(Format.rateFigure(2 * megabyte, toward: 2 * megabyte) == Format.rateParts(2 * megabyte).figure)
+        #expect(Format.rateFigure(900 * kilobyte, toward: 2 * megabyte) == "0.9")
+        #expect(Format.rateFigure(5 * megabyte, toward: 300 * kilobyte) == "999")
+        #expect(Format.rateFigure(25.6 * megabyte, toward: 25.6 * megabyte, whole: true) == "26")
+        #expect(Format.rateFigure(8 * megabyte, toward: 8 * megabyte, whole: true) == "8.0")
+        #expect(Format.rateFigure(.nan, toward: 1) == "—")
+    }
+
+    @Test func rateSharesReadInTheWholesUnit() {
+        let megabyte = 1_048_576.0
+        #expect(Format.rateShare(3.9 * megabyte, of: 5.7 * megabyte) == (part: "3.9", whole: " of 5.7 MB/s"))
+        #expect(Format.rateShare(0.2 * megabyte, of: 5 * megabyte) == (part: "0.2", whole: " of 5.0 MB/s"))
+        #expect(Format.rateShare(2 * megabyte, of: megabyte) == (part: "2.0", whole: " MB/s"))
     }
 }

@@ -20,7 +20,7 @@ struct HistoryMomentPanel: View {
         Card(tint: Theme.cpu) {
             if let point {
                 heading(point)
-                Divider()
+                PlateCut()
                 HistoryMomentDetails(point: point, bucket: bucket, recorder: recorder, events: events, selected: scrubber.selectedEvent)
             } else {
                 Text("Nothing recorded yet").font(.headline)
@@ -38,6 +38,7 @@ struct HistoryMomentPanel: View {
             HStack(alignment: .center) {
                 HistoryMomentBadge(scrubber: scrubber)
                 Spacer()
+                IncidentInvestigateButton(scrubber: scrubber, latest: points.last?.time)
                 HistoryMomentAction(scrubber: scrubber, player: player)
             }
             Text(HistoryMoment.label(point.time, bucket: bucket))
@@ -46,7 +47,7 @@ struct HistoryMomentPanel: View {
             Text("\(HistoryMoment.scope(bucket)) average")
                 .font(.callout)
                 .foregroundStyle(.secondaryText)
-                .help("Each figure below is its average over the \(Format.timeSpan(max(bucket, FlightRecorder.span))) "
+                .help("Each figure below is its average over the \(Format.timeSpan(bucket)) "
                     + "up to this time; CPU's peak is the busiest single update in it.")
             if let gap = scrubber.selectedGap {
                 Text("After a gap: nothing recorded \(HistoryGapStyle.describe(gap))")
@@ -112,6 +113,7 @@ struct HistoryMomentSummary: View {
                 .font(.subheadline)
                 .lineLimit(1)
                 Spacer(minLength: 0)
+                IncidentInvestigateButton(scrubber: scrubber, latest: points.last?.time)
                 HistoryMomentAction(scrubber: scrubber, player: player)
                 Button {
                     showsDetails.toggle()
@@ -152,6 +154,8 @@ struct HistoryMomentSummary: View {
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
+            // The process picked under Processes at this moment; one line, so the band keeps its height.
+            HistoryMomentProcessLine(time: point?.time)
         }
         .help(scrubber.hint ?? "")
     }
@@ -209,14 +213,16 @@ struct HistoryMomentDetails: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             figures(point.values)
+            // The process picked under Processes, when there is one.
+            HistoryMomentProcess(time: point.time)
             // A recording from before events were kept has none to list.
             if !events.isEmpty {
-                Divider()
-                HistoryMomentEvents(events: events, time: point.time, bucket: max(bucket, FlightRecorder.span), selected: selected)
+                PlateCut()
+                HistoryMomentEvents(events: events, time: point.time, bucket: bucket, selected: selected)
             }
-            Divider()
+            PlateCut()
             apps
         }
         .task(id: AppsKey(time: point.time, recording: recorder?.url)) {
@@ -256,13 +262,13 @@ struct HistoryMomentDetails: View {
     private func row(_ name: String, _ color: Color, _ value: String, detail: String = "") -> some View {
         GridRow(alignment: .firstTextBaseline) {
             HStack(spacing: 6) {
-                Circle().fill(color).frame(width: 7, height: 7)
+                GraphKeySquare(color: color)
                 Text(name).foregroundStyle(.secondaryText)
             }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(value).fontWeight(.medium).monospacedDigit()
+            VStack(alignment: .leading, spacing: 1) {
+                Text(value).fontWeight(.semibold).monospacedDigit()
                 if !detail.isEmpty {
-                    Text(detail).font(.callout).foregroundStyle(.secondaryText).monospacedDigit()
+                    Text(detail).font(.metadata).foregroundStyle(.secondaryText).monospacedDigit()
                 }
             }
         }
@@ -288,17 +294,21 @@ private struct HistoryMomentBadge: View {
     var body: some View {
         let (state, color): (String, Color) = switch scrubber.focus {
         case .preview: ("Preview", .secondary)
-        case .pinned: ("Pinned", .accentColor)
+        case .pinned: ("Pinned", GraphColors.shared.retroAccent ?? Theme.cpu)
         case .playback(_, let playing): (playing ? "Playing" : "Paused", HistorySessionStyle.tint)
-        case .end: (scrubber.endName, .green)
+        case .end: (scrubber.endName, Theme.good)
         }
-        Text(state.uppercased())
-            .font(.metadata.weight(.bold))
-            .foregroundStyle(color)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(color.opacity(0.14), in: Capsule())
-            .fixedSize()
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(state.uppercased())
+                .font(.metadata.weight(.semibold))
+                .foregroundStyle(color)
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2)
+        .background(color.fillShade.opacity(0.12), in: Capsule())
+        .overlay(Capsule().strokeBorder(color.opacity(0.28), lineWidth: 0.75))
+        .fixedSize()
     }
 }
 

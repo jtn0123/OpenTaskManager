@@ -13,6 +13,10 @@ struct ProcessTableConfiguration {
     var cpuScale: CPUScale
     var heatmap: Bool
     var fastTierName: String
+    /// Name's width where there's room (`Settings.processNameWidth`).
+    var nameWidth: CGFloat
+    /// Bumped whenever the palette or retro display setting changes.
+    var colorsRevision: Int
 }
 
 /// Lets the page act on the table directly: the inspector's Show Helpers
@@ -44,7 +48,11 @@ struct ProcessOutlineView: NSViewRepresentable {
     @Binding var ascending: Bool
     var model: AppModel
     var onShowInspector: () -> Void
+    /// Option-Delete: force quit the selection, once confirmed.
+    var onForceQuit: () -> Void
     var onToggleColumn: (ProcessColumn) -> Void
+    /// Called with Name's width once the user has dragged its edge.
+    var onNameWidthChange: (CGFloat) -> Void
     /// Called when the width the columns that always stay need (Name at its
     /// narrowest) changes, so the page knows when the inspector fits beside.
     var onMinimumWidthChange: (CGFloat) -> Void
@@ -52,6 +60,8 @@ struct ProcessOutlineView: NSViewRepresentable {
     /// so the Columns menu can say so.
     var onHiddenToFitChange: (Set<ProcessColumn>) -> Void
     var link: ProcessTableLink
+    /// Keeps the single selected process scrolled into view across re-sorts (#23).
+    var followSelection = false
     /// Called when a process row is expanded or collapsed, with the rows now
     /// expanded, so the inspector can say what the selected row shows.
     var onExpandedChange: (Set<Int64>) -> Void
@@ -62,29 +72,33 @@ struct ProcessOutlineView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let outline = ProcessOutline()
-        outline.usesAlternatingRowBackgroundColors = true
+        let onGlass = GraphColors.shared.retro.isGlass
+        outline.usesAlternatingRowBackgroundColors = !onGlass
         outline.allowsMultipleSelection = true
         outline.allowsColumnReordering = true
         outline.allowsColumnResizing = true
-        // Name takes up the slack instead: see `ProcessOutline.fitNameColumn`.
+        // Name is sized by hand instead: see `ProcessOutline.fitNameColumn`.
         outline.columnAutoresizingStyle = .noColumnAutoresizing
         outline.intercellSpacing = NSSize(width: ProcessColumn.spacing, height: 0)
-        outline.headerView = NSTableHeaderView(frame: NSRect(x: 0, y: 0, width: 0, height: ProcessHeaderCell.headerHeight))
-        outline.rowHeight = 22
+        outline.headerView = ProcessHeaderView(frame: NSRect(x: 0, y: 0, width: 0, height: ProcessHeaderCell.headerHeight))
+        outline.rowHeight = 26
         outline.style = .fullWidth
         outline.indentationPerLevel = 14
         outline.floatsGroupRows = true
+        if onGlass {
+            outline.backgroundColor = ProcessOutline.glassBackground
+        }
 
         for column in ProcessColumn.allCases {
             let tableColumn = NSTableColumn(identifier: .init(column.rawValue))
             let header = ProcessHeaderCell(textCell: column.title)
             header.alignment = column.isNumeric ? .right : .left
+            header.totalColor = column.headerColor
             tableColumn.headerCell = header
             tableColumn.headerToolTip = column.headerHelp
             tableColumn.width = column.width
             tableColumn.minWidth = column.minWidth
-            // Name fills whatever the others leave, so it isn't dragged.
-            tableColumn.resizingMask = column == .name ? [] : .userResizingMask
+            tableColumn.resizingMask = .userResizingMask
             if let key = column.sortKey {
                 // Numbers default to descending: biggest consumers first.
                 tableColumn.sortDescriptorPrototype = NSSortDescriptor(key: key.rawValue, ascending: !column.isNumeric)
@@ -94,8 +108,9 @@ struct ProcessOutlineView: NSViewRepresentable {
             if column == .name { outline.outlineTableColumn = tableColumn }
         }
         // Renamed from "ProcessOutline" when the columns got their minimum
-        // widths, so saved layouts from before start from the new defaults.
-        outline.autosaveName = "ProcessTable"
+        // widths, and from "ProcessTable" when User widened to fit service
+        // accounts' names, so saved layouts from before start from the new defaults.
+        outline.autosaveName = "ProcessColumns"
         outline.autosaveTableColumns = true
 
         let coordinator = context.coordinator
@@ -104,6 +119,11 @@ struct ProcessOutlineView: NSViewRepresentable {
         outline.target = coordinator
         outline.doubleAction = #selector(Coordinator.doubleClicked(_:))
         outline.onDelete = { [weak coordinator] in coordinator?.endSelected() }
+        outline.onForceQuit = { [weak coordinator] in coordinator?.parent.onForceQuit() }
+        outline.onNameWidthChange = { [weak coordinator] width in
+            // The table fits its columns during SwiftUI's update too.
+            DispatchQueue.main.async { coordinator?.parent.onNameWidthChange(width) }
+        }
         outline.onHiddenToFitChange = { [weak coordinator] in coordinator?.reportHiddenToFit($0) }
         let columnMenu = NSMenu()
         columnMenu.delegate = coordinator
@@ -120,6 +140,8 @@ struct ProcessOutlineView: NSViewRepresentable {
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
+        scroll.drawsBackground = onGlass
+        if onGlass { scroll.backgroundColor = ProcessOutline.glassBackground }
         return scroll
     }
 
@@ -164,6 +186,8 @@ struct ProcessOutlineView: NSViewRepresentable {
         private var revealing: Int64?
         /// A process to open the rows above and scroll to, once it's in the table.
         private var pendingReveal: ProcessIdentity?
+        /// Last palette/retro revision applied to the table's chrome and headers.
+        private var styledRevision = -1
 
         struct Peaks {
             var memory: Double = 0
@@ -199,6 +223,10 @@ struct ProcessOutlineView: NSViewRepresentable {
             // Reloading mid-click would swallow the click; the next tick catches up.
             guard NSEvent.pressedMouseButtons == 0 else { return }
             self.configuration = configuration
+            if styledRevision != configuration.colorsRevision {
+                styledRevision = configuration.colorsRevision
+                outline.applyGlassStyle()
+            }
             syncSortDescriptor(outline)
             updateColumns(outline, configuration: configuration)
 
@@ -275,6 +303,7 @@ struct ProcessOutlineView: NSViewRepresentable {
             // Shows and hides columns only when the choice or what this Mac
             // reports changed, or a column was resized while the pointer was down.
             outline.unreported = configuration.unreportedColumns
+            outline.preferredNameWidth = configuration.nameWidth
             outline.userHidden = configuration.hiddenColumns.hidden(unreported: configuration.unreportedColumns)
             if outline.needsColumnFit { outline.fitColumns() }
             for (index, tableColumn) in outline.tableColumns.enumerated() {
@@ -427,6 +456,9 @@ struct ProcessOutlineView: NSViewRepresentable {
             if rows != outline.selectedRowIndexes {
                 outline.selectRowIndexes(rows, byExtendingSelection: false)
             }
+            if parent.followSelection, rows.count == 1, let row = rows.first {
+                outline.scrollRowToVisible(row)
+            }
         }
 
         private func syncSortDescriptor(_ outline: NSOutlineView) {
@@ -469,7 +501,7 @@ struct ProcessOutlineView: NSViewRepresentable {
             (item as? Item)?.node.section == nil
         }
 
-        /// Name stays first: it holds the disclosure triangles and takes up the slack.
+        /// Name stays first: it holds the disclosure triangles.
         func outlineView(_ outlineView: NSOutlineView, shouldReorderColumn columnIndex: Int, toColumn newColumnIndex: Int) -> Bool {
             columnIndex != 0 && newColumnIndex != 0
         }
@@ -498,10 +530,15 @@ struct ProcessOutlineView: NSViewRepresentable {
 
         func outlineViewColumnDidResize(_ notification: Notification) {
             // A column the user dragged wider or narrower takes its room from
-            // Name, and from the columns that give way once Name is at its narrowest.
+            // any to spare, then Name, then the columns that give way once
+            // Name is at its narrowest. Name's own edge sets its width.
             guard let column = notification.userInfo?["NSTableColumn"] as? NSTableColumn,
-                  column.identifier.rawValue != ProcessColumn.name.rawValue else { return }
-            (outline as? ProcessOutline)?.columnWasResized()
+                  let outline = outline as? ProcessOutline else { return }
+            if column.identifier.rawValue == ProcessColumn.name.rawValue {
+                outline.nameWasResized()
+            } else {
+                outline.columnWasResized()
+            }
         }
 
         func outlineViewSelectionDidChange(_ notification: Notification) {
@@ -509,6 +546,10 @@ struct ProcessOutlineView: NSViewRepresentable {
             let processes = Set(outline.selectedRowIndexes.compactMap { (outline.item(atRow: $0) as? Item)?.identity })
             syncedSelection = processes
             parent.selection = processes
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
+            ProcessRowView()
         }
 
         func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
@@ -644,12 +685,14 @@ extension ProcessOutlineView.Coordinator {
         let single = pids.count == 1 ? model.process(pids[0]) : nil
 
         menu.addItem(ActionItem("End Task") { model.endTask(pids) })
-        menu.addItem(ActionItem("Force Quit") { [weak self] in
-            self?.confirm("Force quit \(pids.count == 1 ? (single?.name ?? "this process") : "\(pids.count) processes")?",
-                          detail: "Unsaved data will be lost.") { model.forceQuit(pids) }
+        menu.addItem(ActionItem("Force Quit…") { [weak self] in
+            let names = pids.map { pid in model.process(pid).map(model.displayName(for:)) ?? "PID \(pid)" }
+            self?.confirm(ForceQuitPrompt.title(names: names), detail: ForceQuitPrompt.message(names: names),
+                          button: "Force Quit", destructive: true) { model.forceQuit(pids) }
         })
-        menu.addItem(ActionItem("End Process Tree") { [weak self] in
-            self?.confirm("End the selected process tree?", detail: "Every process it started will be asked to quit.") {
+        menu.addItem(ActionItem("End Process Tree…") { [weak self] in
+            self?.confirm("End the selected process tree?", detail: "Every process it started will be asked to quit.",
+                          button: "End Process Tree") {
                 model.endProcessTree(pids, force: false)
             }
         })
@@ -708,12 +751,14 @@ extension ProcessOutlineView.Coordinator {
         return item
     }
 
-    private func confirm(_ message: String, detail: String, action: @escaping () -> Void) {
+    /// Asks first, with a button that names what it does.
+    private func confirm(_ message: String, detail: String, button: String, destructive: Bool = false,
+                         action: @escaping () -> Void) {
         let alert = NSAlert()
         alert.messageText = message
         alert.informativeText = detail
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "Continue")
+        alert.addButton(withTitle: button).hasDestructiveAction = destructive
         alert.addButton(withTitle: "Cancel")
         if alert.runModal() == .alertFirstButtonReturn { action() }
     }
@@ -778,15 +823,18 @@ extension ProcessOutlineView.Coordinator {
     }
 
     /// Expands the sections and rows above `item`, outermost first, through
-    /// the delegate, which records each as expanded by the user.
+    /// the delegate, which records each as expanded by the user. Found in
+    /// the rows' own tree: the outline knows nothing of the rows under one
+    /// it has never expanded (a group member picked in the inspector).
     func expandParents(of item: Item, in outline: NSOutlineView) {
-        var ancestors: [Any] = []
-        var ancestor = outline.parent(forItem: item)
-        while let current = ancestor {
-            ancestors.insert(current, at: 0)
-            ancestor = outline.parent(forItem: current)
+        func path(to id: Int64, in items: [Item]) -> [Item]? {
+            for candidate in items {
+                if candidate.id == id { return [] }
+                if let below = path(to: id, in: candidate.children) { return [candidate] + below }
+            }
+            return nil
         }
-        ancestors.forEach { outline.expandItem($0) }
+        path(to: item.id, in: roots)?.forEach { outline.expandItem($0) }
     }
 
     /// Scrolls the row to the middle of the table, unless it's in view

@@ -14,3 +14,13 @@ xcuserdata/
 # macOS
 .DS_Store
 .claude/worktrees/
+
+# Local release archives
+/dist/
+
+# Android companion build artifacts
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties

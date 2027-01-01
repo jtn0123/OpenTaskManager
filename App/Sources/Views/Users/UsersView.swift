@@ -26,6 +26,8 @@ struct UsersView: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .samplingDemand(.restrictedProcesses)
+        .samplingDemand(.users)
         .task { await followSessions() }
         .onChange(of: model.users.count, initial: true) {
             openRequestedUser()
@@ -115,9 +117,12 @@ struct UsersView: View {
     /// ten seconds rather than every sample.
     private func followSessions() async {
         while !Task.isCancelled {
+            await model.samplingDemand.waitUntilVisible()
+            guard !Task.isCancelled else { return }
             let (user, list) = await Task.detached(priority: .utility) {
                 (UserAccounts.consoleUser(), UserAccounts.sessions())
             }.value
+            guard !Task.isCancelled, model.samplingDemand.hasVisibleWindow else { continue }
             if user != console { console = user }
             if list != sessions { sessions = list }
             try? await Task.sleep(for: .seconds(10))
@@ -301,7 +306,7 @@ private struct SystemAccountsCard: View {
     var body: some View {
         let totals = UserUsageBuilder.total(users)
         let scale = model.cpuScale
-        let cpuHistory = AppModel.tailSum(users.compactMap { model.userHistory[$0.uid]?.cpu.values }).map(scale.value)
+        let cpuHistory = GraphMath.tailSum(users.compactMap { model.userHistory[$0.uid]?.cpu.values }).map(scale.value)
         Card(tint: UsersText.systemTint, glow: min(totals.cpuPercent / Double(100 * max(scale.logicalCores, 1)), 1)) {
             Button { isOpen.toggle() } label: {
                 HeadingRow(spacing: 12, indent: 82) {
@@ -334,7 +339,7 @@ private struct SystemAccountsCard: View {
             .help(isOpen ? "Hide system accounts" : "Show each system account")
 
             if isOpen {
-                Divider()
+                PlateCut()
                 SystemAccountGrid(users: users, expanded: $expanded)
             }
         }
@@ -557,6 +562,7 @@ private struct Badge: View {
     var color: Color
 
     var body: some View {
+        let onGlass = GraphColors.shared.retro.isGlass
         HStack(spacing: 4) {
             Circle().fill(color).frame(width: 6, height: 6)
             Text(text)
@@ -565,6 +571,11 @@ private struct Badge: View {
         .foregroundStyle(color)
         .padding(.horizontal, 7)
         .padding(.vertical, 2)
-        .background(color.fillShade.opacity(0.18), in: Capsule())
+        .background(onGlass ? color.fillShade.opacity(0.12) : color.fillShade.opacity(0.18), in: Capsule())
+        .overlay {
+            if onGlass {
+                Capsule().strokeBorder(color.opacity(0.28), lineWidth: 0.75)
+            }
+        }
     }
 }

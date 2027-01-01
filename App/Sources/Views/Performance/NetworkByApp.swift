@@ -7,7 +7,9 @@ import SwiftUI
 /// redraws when nettop is read every 3 s, not on every tick.
 struct NetworkAppsSection: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("networkByProcess") private var byProcess = false
+    /// The page's window, in the main sampler's samples (`GraphFit`).
+    @Environment(\.graphWindow) private var window
+    @Setting(Settings.networkByProcess) private var byProcess: Bool
 
     private static let bands = 5
     private static let rows = 8
@@ -78,11 +80,12 @@ struct NetworkAppsSection: View {
     private func breakdown(_ history: NetworkActivityHistory<Int32>, store: NetworkActivityStore) -> some View {
         let ranking = history.ranking(bands: Self.bands, rows: Self.rows)
         let other = history.remainder(excluding: ranking.bands)
-        let series = ranking.bands.enumerated().map { GraphSeries(values: history.totals[$1] ?? [], color: Theme.series($0)) }
+        let colors = Theme.appColors(for: ranking.bands.map(Int64.init), in: byProcess ? "network processes" : "network")
+        let series = ranking.bands.enumerated().map { GraphSeries(values: history.totals[$1] ?? [], color: colors[$0]) }
             + [GraphSeries(values: other, color: Theme.other)]
         let peak = ranking.rows.compactMap { history.latest[$0]?.total }.max() ?? 0
         // The throughput graph's window, in the store's readings.
-        let span = NetworkActivityStore.graphSpan(interval: model.updateSpeed.rawValue)
+        let span = NetworkActivityStore.graphSpan(interval: model.samplingInterval, samples: window)
         return VStack(alignment: .leading, spacing: 10) {
             VStack(spacing: 3) {
                 GraphView(series: series, capacity: span, glows: true, stacked: true,
@@ -90,7 +93,8 @@ struct NetworkAppsSection: View {
                     .chartFrame(height: DetailGraph.secondary, tint: Theme.network)
                     // Scroll across the store's interval, not the main sampler's.
                     .environment(\.sampleInterval, NetworkActivityStore.refreshSeconds)
-                TimeAxis(samples: span, interval: NetworkActivityStore.refreshSeconds)
+                // Named as the page's window: the store's readings round a fitted one to 3 s.
+                TimeAxis()
             }
             VStack(spacing: 4) {
                 columnTitles
@@ -99,7 +103,7 @@ struct NetworkAppsSection: View {
                     let identity = store.identity(pid)
                     let band = ranking.bands.firstIndex(of: pid)
                     NetworkUsageRow(
-                        swatch: band.map { Theme.series($0) } ?? Theme.other, icon: identity.icon, name: identity.name,
+                        swatch: band.map { colors[$0] } ?? Theme.other, icon: identity.icon, name: identity.name,
                         badge: !byProcess && usage.processes > 1 ? "(\(usage.processes))" : nil,
                         usage: usage, fraction: peak > 0 ? usage.total / peak : 0
                     )
@@ -119,7 +123,7 @@ struct NetworkAppsSection: View {
             Text("Receive").frame(width: NetworkUsageRow.rateColumnWidth, alignment: .trailing)
             Text("Send").frame(width: NetworkUsageRow.rateColumnWidth, alignment: .trailing)
         }
-        .font(.tableText)
+        .font(.metadata)
         .foregroundStyle(.secondaryText)
         .padding(.horizontal, 6)
     }
@@ -130,68 +134,13 @@ struct NetworkAppsSection: View {
     }
 }
 
-/// The apps receiving and sending the most right now, beside Top CPU, Memory
-/// and Energy on the Overview. Like the Performance section, it reads only
-/// the store, and nettop runs only while the card is on screen.
-struct TopNetworkCard: View {
-    @Environment(AppModel.self) private var model
-
-    /// Quiet readings an app keeps its row for, so a pause in the traffic
-    /// doesn't empty the card or swap it for the Overview's one-line strip.
-    static let holdReadings = 10
-
-    /// Whether the card has rows: something moved within the hold. Without
-    /// any, the Overview shows a one-line strip in its place.
-    static func hasRanking(_ store: NetworkActivityStore) -> Bool {
-        store.hasMeasured && store.apps.hasMoved(inLast: holdReadings)
-    }
-
-    var body: some View {
-        let store = model.networkActivity
-        let history = store.apps
-        let top = history.ranking(bands: 0, rows: 6, holding: Self.holdReadings).rows
-        let peak = top.compactMap { history.latest[$0]?.total }.max() ?? 0
-        Card {
-            HStack(alignment: .firstTextBaseline) {
-                Label("Top Network", systemImage: "network")
-                    .font(.headline)
-                    .foregroundStyle(Theme.network)
-                Spacer(minLength: 8)
-                Text("every \(Format.timeSpan(NetworkActivityStore.refreshSeconds))")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondaryText)
-                    .help("Read with nettop every \(Format.timeSpan(NetworkActivityStore.refreshSeconds)) while this page is open")
-            }
-            if !store.hasMeasured {
-                if store.isUnavailable {
-                    UnavailableNote(text: Unavailable.processNetwork)
-                } else {
-                    Text("Measuring…").font(.callout).foregroundStyle(.secondaryText)
-                }
-            } else if top.isEmpty {
-                Text("Quiet right now.").font(.callout).foregroundStyle(.secondaryText)
-            }
-            VStack(spacing: 4) {
-                ForEach(top, id: \.self) { pid in
-                    let usage = history.latest[pid] ?? NetworkUsage(received: 0, sent: 0, processes: 0)
-                    let identity = store.identity(pid)
-                    NetworkUsageRow(icon: identity.icon, name: identity.name, usage: usage,
-                                    fraction: peak > 0 ? usage.total / peak : 0)
-                        .help("\(identity.name): receiving \(Format.bitsPerSecond(usage.received)), sending \(Format.bitsPerSecond(usage.sent))")
-                }
-            }
-        }
-        .task { await store.track(model: model) }
-    }
-}
-
 /// One app or process in the network lists: its receive and send rates in
 /// the Network page's colours, over a bar for its share of the busiest row.
 struct NetworkUsageRow: View {
     /// Wide enough for the widest rate ("99.9 Mbps") and its arrow, so the
     /// columns line up from row to row.
     static let rateColumnWidth: CGFloat = {
-        let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .regular)
+        let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .body).pointSize, weight: .regular)
         return ceil(("99.9 Mbps" as NSString).size(withAttributes: [.font: font]).width) + 14
     }()
 
@@ -205,7 +154,7 @@ struct NetworkUsageRow: View {
     var body: some View {
         HStack(spacing: 8) {
             if let swatch {
-                RoundedRectangle(cornerRadius: 2.5).fill(swatch.gradient).frame(width: 10, height: 10)
+                GraphKeySquare(color: swatch)
             }
             Image(nsImage: icon).resizable().frame(width: 16, height: 16)
             Text(name).lineLimit(1)
@@ -216,7 +165,7 @@ struct NetworkUsageRow: View {
             rate(usage.received, symbol: "arrow.down", color: Theme.network)
             rate(usage.sent, symbol: "arrow.up", color: Theme.networkSecondary)
         }
-        .font(.callout)
+        .font(.tableText)
         .padding(.horizontal, 6)
         .padding(.vertical, 3)
         .background(alignment: .leading) {

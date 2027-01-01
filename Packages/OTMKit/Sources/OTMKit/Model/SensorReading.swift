@@ -109,6 +109,9 @@ public enum SensorSource: String, Sendable, Codable {
         }
     }
 
+    /// Read from a sensor itself, not from a counter or worked out.
+    public var isHardwareSensor: Bool { self == .hidSensor || self == .smc }
+
     /// A word or two for a group heading.
     public var shortTitle: String {
         switch self {

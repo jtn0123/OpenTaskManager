@@ -22,6 +22,65 @@ public enum Format {
         return "\(fixed(scaled, digits)) \(byteUnits[unit])"
     }
 
+    /// Sizes at a glance, for figures set large: "26.9 GB", "3.8 GB",
+    /// "488 MB". One decimal from gigabytes up, where it says something, and
+    /// under 10 of a smaller unit; three digits at most, 1,000 of a unit
+    /// reading as one of the next. `trimsWhole` drops a decimal of zero,
+    /// for sizes that are round by nature ("48 GB", "1 TB").
+    public static func compactBytes(_ value: Double, trimsWhole: Bool = false) -> String {
+        guard value.isFinite, value >= 0 else { return "—" }
+        let (scaled, unit) = compactScale(value, from: 0)
+        let whole = unit == 0 || scaled >= 99.95 || unit < 3 && scaled >= 9.95
+        let digits = whole || trimsWhole && fixed(scaled, 1).hasSuffix(".0") ? 0 : 1
+        return "\(fixed(scaled, digits)) \(byteUnits[unit])"
+    }
+
+    /// `value` in the first unit, from `unit` up, that holds it in three digits.
+    static func compactScale(_ value: Double, from unit: Int) -> (scaled: Double, unit: Int) {
+        var scaled = value
+        for _ in 0..<unit { scaled /= 1024 }
+        var unit = unit
+        while scaled >= 999.5, unit < byteUnits.count - 1 {
+            scaled /= 1024
+            unit += 1
+        }
+        return (scaled, unit)
+    }
+
+    /// A rate as a figure and its unit, apart, for a readout that draws the
+    /// figure in dots and the unit in type: "25.6" and "MB/s". Never under
+    /// kilobytes, so an idle link reads "0.0 KB/s" and not "0 B/s" one
+    /// second and "312 B/s" the next.
+    public static func rateParts(_ bytesPerSecond: Double) -> (figure: String, unit: String) {
+        guard bytesPerSecond.isFinite, bytesPerSecond >= 0 else { return ("—", "") }
+        let (scaled, unit) = compactScale(bytesPerSecond, from: 1)
+        return (fixed(scaled, scaled >= 99.95 ? 0 : 1), byteUnits[unit] + "/s")
+    }
+
+    /// A figure on its way to `target`, in the target's unit, whose name
+    /// already stands beside it: from 900 KB/s to 2 MB/s it counts "0.9" to
+    /// "2.0", never "900" of the new unit. `whole` leaves the decimal off
+    /// from 10 up, where there's no room for it.
+    public static func rateFigure(_ bytesPerSecond: Double, toward target: Double, whole: Bool = false) -> String {
+        guard bytesPerSecond.isFinite, bytesPerSecond >= 0, target.isFinite, target >= 0 else { return "—" }
+        let unit = compactScale(target, from: 1).unit
+        let scaled = min(bytesPerSecond / pow(1024, Double(unit)), 999)
+        return fixed(scaled, scaled >= (whole ? 9.95 : 99.95) ? 0 : 1)
+    }
+
+    /// One part of a rate beside the whole: "3.9" and " of 5.7 MB/s", both in
+    /// the whole's unit. The two can be read a moment apart, so a part larger
+    /// than its whole stands alone, in its own unit.
+    public static func rateShare(_ part: Double, of whole: Double) -> (part: String, whole: String) {
+        let alone = rateParts(part), inItsOwnUnit = (alone.figure, alone.unit.isEmpty ? "" : " " + alone.unit)
+        guard part.isFinite, part >= 0, whole.isFinite, whole >= part else { return inItsOwnUnit }
+        let (scaled, unit) = compactScale(whole, from: 1)
+        let share = part / pow(1024, Double(unit)), digits = scaled >= 99.95 ? 0 : 1
+        // "0 of 133 MB/s" would say it moved nothing.
+        guard part == 0 || share > (digits == 0 ? 0.5 : 0.05) else { return inItsOwnUnit }
+        return (fixed(share, digits), " of \(fixed(scaled, digits)) \(byteUnits[unit])/s")
+    }
+
     public static func bytesPerSecond(_ value: Double) -> String {
         "\(bytes(value))/s"
     }
@@ -138,7 +197,15 @@ public enum Format {
     }
 
     public static func fixed(_ value: Double, _ digits: Int) -> String {
-        String(format: "%.\(max(digits, 0))f", value)
+        // The numeric format specifiers match the arguments passed to Foundation's C formatting API.
+        unsafe String(format: "%.\(max(digits, 0))f", value)
+    }
+
+    /// Hex digits for a color component or device ID, padded to its display width.
+    static func hexadecimal(_ value: Int, width: Int, uppercase: Bool = false) -> String {
+        // These fields use the low 32 bits, as the C %x conversion did.
+        let digits = String(UInt32(truncatingIfNeeded: value), radix: 16, uppercase: uppercase)
+        return String(repeating: "0", count: width > digits.count ? width - digits.count : 0) + digits
     }
 
     private static func pad(_ value: Int) -> String {

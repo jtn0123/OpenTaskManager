@@ -1,0 +1,4 @@
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keep class com.jtn.opentaskmanager.data.** { *; }
+-keep class com.wireguard.** { *; }
+-dontwarn com.wireguard.**

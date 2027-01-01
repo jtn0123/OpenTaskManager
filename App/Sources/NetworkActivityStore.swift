@@ -19,9 +19,10 @@ final class NetworkActivityStore {
     /// Readings across the graphs: the same minutes as the main sampler's
     /// graphs at `interval` seconds per sample (100 readings, five minutes,
     /// at the normal speed), so the by-app graph lines up with the
-    /// throughput graph above it.
-    static func graphSpan(interval: TimeInterval) -> Int {
-        max(Int((Double(AppModel.graphSpan) * interval / refreshSeconds).rounded()), 2)
+    /// throughput graph above it; or, while the page's graphs are fitted to
+    /// what's been collected, the same minutes as their window of `samples`.
+    static func graphSpan(interval: TimeInterval, samples: Int = AppModel.graphSpan) -> Int {
+        max(Int((Double(samples) * interval / refreshSeconds).rounded()), 2)
     }
     /// Started again after a longer gap than this, the graphs begin afresh
     /// instead of joining old readings to new ones.
@@ -65,7 +66,7 @@ final class NetworkActivityStore {
     }
 
     private func start(_ model: AppModel) {
-        guard sampling == nil else { return }
+        guard sampling == nil, !AppModel.usesOverviewFixture else { return }
         if let lastReading, ContinuousClock.now - lastReading > Self.staleAfter { reset() }
         sampling = Task { [weak self, weak model] in
             var baseline: (traffic: [Int32: ProcessTraffic], time: ContinuousClock.Instant)?
@@ -74,15 +75,25 @@ final class NetworkActivityStore {
             var due = ContinuousClock.now
             while !Task.isCancelled {
                 guard let model else { return }
-                self?.fit(interval: model.updateSpeed.rawValue)
-                if model.isPaused {
+                await model.samplingDemand.waitUntilVisible()
+                guard !Task.isCancelled else { return }
+                if let previous = baseline, ContinuousClock.now - previous.time > .seconds(Self.refreshSeconds * 1.5) {
+                    baseline = nil
+                }
+                if model.isPaused || !model.samplingDemand.hasVisibleWindow {
                     // Frozen like the other pages. The first reading after
                     // resuming is a new baseline, not a rate across the pause.
                     baseline = nil
                 } else {
+                    if baseline == nil, self?.hasMeasured == true { self?.reset() }
+                    self?.fit(interval: model.samplingInterval)
                     let traffic = await Task.detached(priority: .utility) { ProcessNetwork.read(excludingLoopback: true) }.value
                     let now = ContinuousClock.now
                     guard let self, !Task.isCancelled else { return }
+                    guard model.samplingDemand.hasVisibleWindow else {
+                        baseline = nil
+                        continue
+                    }
                     if isUnavailable != (traffic == nil) { isUnavailable = traffic == nil }
                     if let traffic, let previous = baseline {
                         ingest(ProcessNetwork.rates(from: previous.traffic, to: traffic, interval: (now - previous.time) / .seconds(1)),
@@ -121,7 +132,7 @@ final class NetworkActivityStore {
         hasMeasured = false
     }
 
-    private func ingest(_ rates: [ProcessNetworkRate], model: AppModel) {
+    func ingest(_ rates: [ProcessNetworkRate], model: AppModel) {
         // Group the way the process list does, and take names and icons from
         // the main sampler's latest snapshot, so an app reads "Safari" rather
         // than nettop's short executable name.
