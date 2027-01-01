@@ -16,8 +16,9 @@ git tag v1.2.3
 git tag -a -m 'Annotated release' v1.2.4
 git commit -q --allow-empty -m later
 later=$(git rev-parse HEAD)
-# A branch named like a missing tag must not stand in for it.
+# A branch named like a missing tag must not stand in for it, nor an Android release's tag.
 git branch v9.9.9 "$later"
+git tag android-v9.9.8
 
 failures=0
 expect() {
@@ -36,9 +37,11 @@ expect() {
 expect 1 'lightweight tag on an earlier commit is refused' 1.2.3
 expect 1 'annotated tag on an earlier commit is refused' 1.2.4
 expect 1 'missing tag is refused, though a branch has its name' 9.9.9
+expect 1 'missing tag is refused, though an Android tag has its version' 9.9.8
 expect 1 'remote tag commit that differs from the build is refused' 1.2.3 "$tagged"
 expect 1 'empty remote tag commit is refused' 1.2.3 ''
 expect 2 'malformed version is rejected' 1.2
+expect 2 'an Android tag is rejected' android-v9.9.8
 expect 2 'missing version is rejected'
 
 git checkout -q --detach refs/tags/v1.2.3

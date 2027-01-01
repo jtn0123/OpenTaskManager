@@ -31,12 +31,29 @@ class HealthCheckWorker(
         val api = CompanionApi.fromSettings(connection, timeoutSeconds = 10)
 
         val wireGuard = store.currentWireGuard()
-        val tunnel = (applicationContext as OpenTaskManagerApplication).tunnelManager
+        val app = applicationContext as OpenTaskManagerApplication
+        val tunnel = app.tunnelManager
+        fun look() = app.phoneNetworks.look(ownTunnelUp = tunnel.status.value.isUp)
+        val network = look()
+        // A change of network during the check leaves no telling which one the answer was about.
+        fun steadyHomeSignature() = network.homeSignature?.takeIf { look() == network }
         val outcome = checkMacHealth(
             useWireGuard = wireGuard.enabled,
-            request = { api.overview() },
+            isOnHomeNetwork = { steadyHomeSignature()?.let { store.isHomeNetwork(it) } == true },
+            request = {
+                val isDirect = !tunnel.status.value.isUp
+                api.overview().also {
+                    // Without the pinned certificate another device may have answered.
+                    if (isDirect && connection.certSha256.isNotBlank()) {
+                        steadyHomeSignature()?.let { store.rememberHomeNetwork(it) }
+                    }
+                }
+            },
             acquireTunnel = {
-                if (wireGuard.hasConfig && tunnel.hasVpnPermission()) {
+                // Turned off in Android, it stays off. Asking for the permission would end another
+                // app's VPN, so look for one first.
+                val mayStart = wireGuard.hasConfig && !tunnel.status.value.stoppedOutside && !look().otherVpn
+                if (mayStart && tunnel.hasVpnPermission()) {
                     tunnel.acquireBackground(wireGuard.configText) {
                         store.currentWireGuard() == wireGuard && store.currentConnection() == connection
                     }

@@ -246,7 +246,7 @@ make coverage     # OTMKit tests with a per-file line coverage report
 make cli          # build the otm tool; `make install-cli` copies it to /usr/local/bin
 make release      # optimized build in .build/xcode/Build/Products/Release
 make lint-automation  # actionlint and ShellCheck (`brew install actionlint shellcheck`)
-make test-scripts     # release script checks; needs only bash and git
+make test-scripts     # release script checks; needs only bash, git and python3
 ```
 
 The Makefile finds Xcode by itself even when `xcode-select` points at the

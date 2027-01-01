@@ -29,7 +29,7 @@ Manager OG or any other proprietary task manager.
   Never suppress warnings or skip tests.
 - Workflows and shell scripts have their own gate: `make lint-automation`
   (actionlint, which also runs ShellCheck on each `run:` script, then
-  ShellCheck on `scripts/*.sh`) and `make test-scripts` (bash and git only).
+  ShellCheck on `scripts/*.sh`) and `make test-scripts` (bash, git and python3 only).
   CI runs both on a Linux runner with each linter pinned to a release and its
   SHA-256; bump the version and checksum together. Find Xcode with a glob
   (`printf '%s\n' /Applications/Xcode_*.app`), never by parsing `ls`.
@@ -38,6 +38,9 @@ Manager OG or any other proprietary task manager.
   with HEAD before the build, and the remote tag's commit with HEAD just
   before `gh release create` (whose `--verify-tag` checks only that the tag
   exists). A manual draft run therefore starts from the tag.
+- `scripts/android-release.sh` builds and checks an Android release, and publishes
+  it only with `--publish`: tagged `android-vX.Y.Z`, never as the latest release,
+  which the Mac app reads (android/README.md, "Publish a release").
 - `make test` runs OTMKit's Swift Testing suite and `make test-app`'s hostless
   app logic tests. `OpenTaskManagerLogicTests` compiles only the stores and
   helpers listed in `project.yml`, with no application dependency, `TEST_HOST`

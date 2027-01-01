@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- For app updates, after a tap on Update. Android still asks before it installs. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".OpenTaskManagerApplication"
@@ -44,6 +46,21 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/mac_health_widget_info" />
         </receiver>
+
+        <!-- WireGuard's own service, without Android's always-on switch: this VPN runs only for the app. -->
+        <service
+            android:name="com.wireguard.android.backend.GoBackend$VpnService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <meta-data
+                android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON"
+                android:value="false" />
+        </service>
+
+        <!-- Hears from Android how an app update went -->
+        <receiver
+            android:name=".update.UpdateInstallReceiver"
+            android:exported="false" />
 
         <!-- Read-only 1-line status provider for the com.jtn.hub launcher app -->
         <provider
