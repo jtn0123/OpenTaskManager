@@ -21,7 +21,7 @@ public final class CompanionServer: @unchecked Sendable {
 
     private struct ActiveConnection {
         let connection: NWConnection
-        let timeout: DispatchWorkItem
+        var timeout: DispatchWorkItem
     }
 
     private struct StopSnapshot {
@@ -36,8 +36,10 @@ public final class CompanionServer: @unchecked Sendable {
         let activityCallback: (@Sendable () -> Void)?
     }
 
-    private static let maxActiveConnections = 32
-    private static let requestTimeoutSeconds = 15
+    /// For the handshake and the whole request.
+    private static let requestTimeoutSeconds = 8
+    /// For the answer. Sampling a process takes up to 15 s on its own.
+    private static let responseTimeoutSeconds = 20
 
     private let queue = DispatchQueue(label: "io.github.jtn0123.OpenTaskManager.companion")
     private let lock = NSLock()
@@ -45,9 +47,11 @@ public final class CompanionServer: @unchecked Sendable {
     private var token: String = ""
     private var handler: Handler?
     private var activeConnections: [ObjectIdentifier: ActiveConnection] = [:]
+    private var slots = CompanionConnectionSlots<ObjectIdentifier>()
     private var pendingStartResume: (@Sendable (Result<UInt16, any Error>) -> Void)?
     private var _boundPort: UInt16?
     private var _onClientActivity: (@Sendable () -> Void)?
+    private var _onListenerFailure: (@Sendable (any Error) -> Void)?
 
     public var boundPort: UInt16? {
         lock.withLock { _boundPort }
@@ -56,6 +60,13 @@ public final class CompanionServer: @unchecked Sendable {
     public var onClientActivity: (@Sendable () -> Void)? {
         get { lock.withLock { _onClientActivity } }
         set { lock.withLock { _onClientActivity = newValue } }
+    }
+
+    /// Called when a listener that had started stops by itself. A failure to
+    /// start is thrown from `start` instead.
+    public var onListenerFailure: (@Sendable (any Error) -> Void)? {
+        get { lock.withLock { _onListenerFailure } }
+        set { lock.withLock { _onListenerFailure = newValue } }
     }
 
     public init() {}
@@ -100,27 +111,9 @@ public final class CompanionServer: @unchecked Sendable {
                     }
                 }
                 listener.stateUpdateHandler = { [weak self] state in
-                    guard let self else { return }
-                    switch state {
-                    case .ready:
-                        let actualPort = listener.port?.rawValue ?? configuration.port
-                        let resume = self.lock.withLock { () -> (@Sendable (Result<UInt16, any Error>) -> Void)? in
-                            self._boundPort = actualPort
-                            let cb = self.pendingStartResume
-                            self.pendingStartResume = nil
-                            return cb
-                        }
-                        resume?(.success(actualPort))
-                    case let .failed(error):
-                        let resume = self.takePendingStartResume()
-                        self.stop()
-                        resume?(.failure(error))
-                    case .cancelled:
-                        let resume = self.takePendingStartResume()
-                        resume?(.failure(CompanionServerError.cancelled))
-                    default:
-                        break
-                    }
+                    // A replaced listener's last words mustn't stop the new one.
+                    guard let self, lock.withLock({ self.listener === listener }) else { return }
+                    listenerChanged(to: state, port: listener.port?.rawValue ?? configuration.port)
                 }
                 listener.newConnectionHandler = { [weak self] connection in
                     self?.accept(connection)
@@ -150,6 +143,7 @@ public final class CompanionServer: @unchecked Sendable {
             _boundPort = nil
             pendingStartResume = nil
             activeConnections.removeAll()
+            slots.removeAll()
             return current
         }
         snapshot.listener?.stateUpdateHandler = nil
@@ -162,6 +156,27 @@ public final class CompanionServer: @unchecked Sendable {
         snapshot.pendingResume?(.failure(CompanionServerError.cancelled))
     }
 
+    func listenerChanged(to state: NWListener.State, port: UInt16) {
+        switch state {
+        case .ready:
+            lock.withLock { _boundPort = port }
+            takePendingStartResume()?(.success(port))
+        case let .failed(error):
+            let resume = takePendingStartResume()
+            let callback = onListenerFailure
+            stop()
+            if let resume {
+                resume(.failure(error))
+            } else {
+                callback?(error)
+            }
+        case .cancelled:
+            takePendingStartResume()?(.failure(CompanionServerError.cancelled))
+        default:
+            break
+        }
+    }
+
     private func takePendingStartResume() -> (@Sendable (Result<UInt16, any Error>) -> Void)? {
         lock.withLock {
             let cb = pendingStartResume
@@ -172,15 +187,19 @@ public final class CompanionServer: @unchecked Sendable {
 
     private func accept(_ connection: NWConnection) {
         let id = ObjectIdentifier(connection)
-        let timeout = DispatchWorkItem { [weak self] in
-            self?.removeConnection(id)
-            connection.cancel()
-        }
+        let timeout = makeTimeout(for: connection)
+        var replaced: ActiveConnection?
         let accepted = lock.withLock { () -> Bool in
-            guard activeConnections.count < Self.maxActiveConnections else { return false }
+            switch slots.admit(id, peer: Self.peer(of: connection)) {
+            case .refused: return false
+            case .admitted: break
+            case let .replacing(older): replaced = activeConnections.removeValue(forKey: older)
+            }
             activeConnections[id] = ActiveConnection(connection: connection, timeout: timeout)
             return true
         }
+        replaced?.timeout.cancel()
+        replaced?.connection.cancel()
         guard accepted else {
             connection.cancel()
             return
@@ -196,6 +215,34 @@ public final class CompanionServer: @unchecked Sendable {
         }
         connection.start(queue: queue)
         receiveLoop(connection: connection, buffer: Data())
+    }
+
+    private static func peer(of connection: NWConnection) -> String {
+        guard case let .hostPort(host, _) = connection.endpoint else { return "\(connection.endpoint)" }
+        return "\(host)"
+    }
+
+    private func makeTimeout(for connection: NWConnection) -> DispatchWorkItem {
+        let id = ObjectIdentifier(connection)
+        return DispatchWorkItem { [weak self] in
+            self?.removeConnection(id)
+            connection.cancel()
+        }
+    }
+
+    /// An authorized request keeps its place, with its own time to be answered.
+    private func beginServing(_ connection: NWConnection) {
+        let id = ObjectIdentifier(connection)
+        let timeout = makeTimeout(for: connection)
+        let previous = lock.withLock { () -> DispatchWorkItem? in
+            guard let waiting = activeConnections[id]?.timeout else { return nil }
+            activeConnections[id]?.timeout = timeout
+            slots.serve(id)
+            return waiting
+        }
+        guard let previous else { return }
+        previous.cancel()
+        queue.asyncAfter(deadline: .now() + .seconds(Self.responseTimeoutSeconds), execute: timeout)
     }
 
     private func receiveLoop(connection: NWConnection, buffer: Data) {
@@ -235,6 +282,7 @@ public final class CompanionServer: @unchecked Sendable {
             send(CompanionHTTPResponse.errorResponse(status: 401, message: "Invalid or missing companion token."), on: connection)
             return
         }
+        beginServing(connection)
         context.activityCallback?()
         guard let routeHandler = context.routeHandler else {
             send(CompanionHTTPResponse.errorResponse(status: 500, message: "Companion server not ready."), on: connection)
@@ -256,7 +304,10 @@ public final class CompanionServer: @unchecked Sendable {
     }
 
     private func removeConnection(_ id: ObjectIdentifier) {
-        let removed = lock.withLock { activeConnections.removeValue(forKey: id) }
+        let removed = lock.withLock { () -> ActiveConnection? in
+            slots.remove(id)
+            return activeConnections.removeValue(forKey: id)
+        }
         removed?.timeout.cancel()
     }
 }

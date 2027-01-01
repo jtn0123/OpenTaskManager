@@ -111,6 +111,51 @@ import Testing
         #expect(decoded.records.count == 5)
     }
 
+    /// A week is the longest recording the app exports, so it must open again,
+    /// even from a Mac with many cores and sensors.
+    @Test func recordingImportHasRoomForAWholeWeek() throws {
+        let now = Date(timeIntervalSince1970: 1_766_600_000.123)
+        let series = (0..<40).map {
+            HistoryHardwareSeries(id: "temperature.sensor\($0)", kind: .temperature, unit: .celsius, label: "Sensor \($0)",
+                                  source: "HID sensors, hottest", rank: $0)
+        }
+        let apps = (0..<5).map { HistoryApp(name: "A fairly long app name \($0)", value: 1e9 / 7) }
+        let third = 1.0 / 3
+        let records = (0..<50).map { index in
+            var values = HistoryValues()
+            values.cpu = third
+            values.cpuPeak = third
+            values.memory = third
+            values.memoryPressure = third
+            values.swapUsed = 1e10 / 7
+            values.gpu = third
+            values.systemWatts = 100.0 / 7
+            values.cpuWatts = 100.0 / 7
+            values.gpuWatts = 100.0 / 7
+            values.diskRead = 1e9 / 7
+            values.diskWrite = 1e9 / 7
+            values.networkIn = 1e9 / 7
+            values.networkOut = 1e9 / 7
+            values.chipCelsius = 400.0 / 7
+            values.hardware = Dictionary(uniqueKeysWithValues: series.map { ($0.id, 400.0 / 7) })
+            values.coreLoads = [Double?](repeating: third, count: 32)
+            return HistoryRecord(time: now.addingTimeInterval(Double(index) * FlightRecorder.span), values: values,
+                                 topCPU: apps, topMemory: apps, hardwareSeries: series)
+        }
+        let machine = RecordingMachine(modelIdentifier: "Mac15,14", modelName: "Mac Studio", chip: "Apple M3 Ultra",
+                                       memory: 512_000_000_000, macOSVersion: "15.0", macOSBuild: "24A1")
+        func size(_ records: [HistoryRecord]) throws -> Int {
+            let session = RecordingSession(start: now, end: now.addingTimeInterval(500), note: "Week")
+            return try RecordingFile(session: session, machine: machine, generator: "test", exported: now, records: records).encoded().count
+        }
+        let perRecord = try (size(records) - size([])) / records.count
+        let week = Int(FlightRecorder.retention / FlightRecorder.span)
+        let limits = RecordingFile.Limits.default
+        #expect(perRecord > 2_500, "Every figure, app and core should be in the sample record")
+        #expect(week <= limits.maxRecords)
+        #expect(week * perRecord < limits.maxFileBytes)
+    }
+
     @Test func deviceHistoryRetentionExpiresDepartedDevicesAfterGracePeriod() {
         var retention = DeviceHistoryRetention(graceTicks: 2)
         #expect(retention.advance(activeIDs: ["disk0", "disk1"]).isEmpty)

@@ -274,7 +274,7 @@ final class AppModel {
             hasGPUUtilization: gpus.contains { $0.deviceUtilization != nil },
             hasGPUDevice: !gpus.isEmpty,
             measuresProcessEnergy: measuresProcessEnergy,
-            sensorCount: sensorReadings.count,
+            sensorCount: sensorReadings.count { $0.source.isHardwareSensor },
             recorderAvailable: recorder != nil,
             recorderFailure: recorderHealth.lastFailure,
             recorderLastWrite: recorderHealth.lastSuccessAt,

@@ -212,7 +212,10 @@ public struct CompanionTLSIdentity: @unchecked Sendable {
     private static func load(p12URL: URL, passphrase: String) throws -> CompanionTLSIdentity {
         let p12Data = try Data(contentsOf: p12URL)
         var rawItems: CFArray?
-        let options: [String: Any] = [kSecImportExportPassphrase as String: passphrase]
+        var options: [String: Any] = [kSecImportExportPassphrase as String: passphrase]
+        // The identity's own file is its store. Without this, every launch adds
+        // or finds a copy in the login keychain. macOS 14 has no such option.
+        if #available(macOS 15, *) { options[kSecImportToMemoryOnly as String] = true }
         let status = unsafe SecPKCS12Import(p12Data as CFData, options as CFDictionary, &rawItems)
         guard status == errSecSuccess else {
             throw CompanionTLSError.importFailed(status)

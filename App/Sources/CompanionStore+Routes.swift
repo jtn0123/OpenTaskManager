@@ -10,9 +10,9 @@ extension CompanionStore {
         case ("GET", "/api/v1/overview"):
             return await handleOverview()
         case ("GET", "/api/v1/processes"):
-            return handleProcesses(query: request.query)
+            return await handleProcesses(query: request.query)
         case ("GET", "/api/v1/sensors"):
-            return handleSensors()
+            return await handleSensors()
         case ("GET", "/api/v1/system"):
             return await handleSystem()
         case ("GET", "/api/v1/benchmarks"):
@@ -52,11 +52,7 @@ extension CompanionStore {
         guard let model else {
             return .errorResponse(status: 500, message: "Monitor unavailable.")
         }
-        if model.snapshot == nil {
-            model.refreshNow()
-            try? await Task.sleep(for: .milliseconds(200))
-        }
-        guard let snapshot = model.snapshot else {
+        guard let snapshot = await currentSnapshot(of: model) else {
             return .errorResponse(status: 503, message: "Waiting for first sample.")
         }
 
@@ -73,7 +69,8 @@ extension CompanionStore {
             loadAverage: snapshot.cpu.loadAverage,
             physicalCores: model.topology.physicalCores,
             logicalCores: model.topology.logicalCores,
-            tiers: tiers
+            tiers: tiers,
+            tierForCPU: model.topology.tierForCPU
         )
         let topProcesses = snapshot.processes
             .sorted { $0.cpuPercent > $1.cpuPercent }
@@ -81,6 +78,7 @@ extension CompanionStore {
             .map { makeCompanionProcess($0, model: model) }
         let overview = CompanionOverview(
             timestampMs: Int64((snapshot.timestamp.timeIntervalSince1970 * 1000).rounded()),
+            sampleAgeSeconds: CompanionFreshness.age(of: snapshot.timestamp),
             uptimeSeconds: snapshot.uptime,
             intervalSeconds: snapshot.interval,
             isPaused: model.isPaused,
@@ -106,8 +104,8 @@ extension CompanionStore {
         return .json(overview)
     }
 
-    private func handleProcesses(query: [String: String]) -> CompanionHTTPResponse {
-        guard let model, let snapshot = model.snapshot else {
+    private func handleProcesses(query: [String: String]) async -> CompanionHTTPResponse {
+        guard let model, let snapshot = await currentSnapshot(of: model) else {
             return .errorResponse(status: 503, message: "No process snapshot available yet.")
         }
         let search = (query["q"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -152,6 +150,7 @@ extension CompanionStore {
         let payload = CompanionProcessList(
             timestampMs: Int64((snapshot.timestamp.timeIntervalSince1970 * 1000).rounded()),
             totalCount: snapshot.processes.count,
+            matchCount: filtered.count,
             logicalCores: model.topology.logicalCores,
             controlsAllowed: allowControls,
             processes: mapped
@@ -159,8 +158,8 @@ extension CompanionStore {
         return .json(payload)
     }
 
-    private func handleSensors() -> CompanionHTTPResponse {
-        guard let model, let snapshot = model.snapshot else {
+    private func handleSensors() async -> CompanionHTTPResponse {
+        guard let model, let snapshot = await currentSnapshot(of: model) else {
             return .errorResponse(status: 503, message: "No sensor snapshot available yet.")
         }
         let rows = SensorTable.readings(sensors: model.sensors, power: snapshot.power, gpus: snapshot.gpus)
@@ -221,35 +220,6 @@ extension CompanionStore {
         return .json(payload)
     }
 
-    private func handleBenchmarks() async -> CompanionHTTPResponse {
-        await DiskSpeedStore.shared.load()
-        await NetworkQualityStore.shared.load()
-        var results: [CompanionBenchmarkResult] = []
-        if let cpu = CPUBenchmarkStore.shared.history.first {
-            results.append(summarize(BenchmarkRun(cpu)))
-        }
-        if let gpu = GPUBenchmarkStore.shared.history.first {
-            results.append(summarize(BenchmarkRun(gpu)))
-        }
-        if let disk = DiskSpeedStore.shared.history.first {
-            results.append(summarize(BenchmarkRun(disk)))
-        }
-        if let net = NetworkQualityStore.shared.history.first {
-            results.append(summarize(BenchmarkRun(net)))
-        }
-        var failures: [String: String] = [:]
-        if let err = CPUBenchmarkStore.shared.failure { failures["cpu"] = err }
-        if let err = GPUBenchmarkStore.shared.failure { failures["gpu"] = err }
-        if let err = DiskSpeedStore.shared.failures.values.first { failures["disk"] = err }
-        if let err = NetworkQualityStore.shared.failures.values.first { failures["network"] = err }
-        return .json(CompanionBenchmarkSummary(
-            controlsAllowed: allowControls,
-            activeTasks: currentTaskStatus(),
-            results: results,
-            failures: failures
-        ))
-    }
-
     private func handleHistory(query: [String: String]) async -> CompanionHTTPResponse {
         guard let model else {
             return .errorResponse(status: 500, message: "Monitor unavailable.")
@@ -285,14 +255,6 @@ extension CompanionStore {
                     chipCelsius: point.values.chipCelsius
                 )
             }
-            let mappedEvents = loadedEvents.map { event in
-                CompanionHistoryEvent(
-                    timestampMs: Int64((event.time.timeIntervalSince1970 * 1000).rounded()),
-                    kind: event.kind.rawValue,
-                    name: event.name,
-                    detail: event.detail
-                )
-            }
             return .json(CompanionFlightHistory(
                 range: rangeKey,
                 available: true,
@@ -300,7 +262,7 @@ extension CompanionStore {
                 recordedSeconds: seconds,
                 bucketSeconds: bucket,
                 points: mappedPoints,
-                events: mappedEvents
+                events: loadedEvents.map(CompanionHistoryEvent.init)
             ))
         } catch {
             return .errorResponse(status: 500, message: "History query failed: \(error.localizedDescription)")
@@ -349,8 +311,9 @@ extension CompanionStore {
         guard req.pid > 1, req.pid != getpid() else {
             return .errorResponse(status: 403, message: "Refusing to signal PID \(req.pid).")
         }
-        guard let liveIdentity = verifiedLiveIdentity(pid: req.pid, startTimeMs: req.startTimeMs) else {
-            return .errorResponse(status: 409, message: "Process \(req.pid) is no longer running or its PID was reused.")
+        let check = CompanionProcessCheck(live: ProcessDetailReader.identity(of: req.pid), startTimeMs: req.startTimeMs)
+        guard case let .same(liveIdentity) = check else {
+            return .errorResponse(status: 409, message: check.refusal(pid: req.pid))
         }
 
         switch req.action {
@@ -398,8 +361,9 @@ extension CompanionStore {
         guard req.pid > 1, req.pid != getpid() else {
             return .errorResponse(status: 403, message: "Refusing to sample PID \(req.pid).")
         }
-        guard verifiedLiveIdentity(pid: req.pid, startTimeMs: req.startTimeMs) != nil else {
-            return .errorResponse(status: 409, message: "Process \(req.pid) is no longer running or its PID was reused.")
+        let check = CompanionProcessCheck(live: ProcessDetailReader.identity(of: req.pid), startTimeMs: req.startTimeMs)
+        guard case .same = check else {
+            return .errorResponse(status: 409, message: check.refusal(pid: req.pid))
         }
         let duration = min(max(req.durationSeconds ?? 2, 1), 5)
         let processName = model?.process(req.pid)?.name ?? "PID \(req.pid)"
@@ -417,62 +381,26 @@ extension CompanionStore {
         }
     }
 
-    private func handleBenchmarkAction(body: Data) async -> CompanionHTTPResponse {
-        guard allowControls else {
-            return .errorResponse(status: 403, message: "Remote actions are disabled in OpenTaskManager Settings on your Mac.")
-        }
-        guard let req = try? JSONDecoder().decode(CompanionBenchmarkRequest.self, from: body) else {
-            return .errorResponse(status: 400, message: "Invalid benchmark request.")
-        }
-        switch (req.kind, req.action) {
-        case ("cpu", "start"):
-            CPUBenchmarkStore.shared.start()
-            return .json(CompanionActionResponse(ok: true, message: "Started CPU benchmark."), status: 202)
-        case ("cpu", "cancel"):
-            CPUBenchmarkStore.shared.cancel()
-            return .json(CompanionActionResponse(ok: true, message: "Cancelled CPU benchmark."))
-        case ("gpu", "start"):
-            guard GPUBenchmarkStore.shared.device != nil else {
-                return .errorResponse(status: 409, message: "No Metal GPU available for benchmark.")
-            }
-            GPUBenchmarkStore.shared.start()
-            return .json(CompanionActionResponse(ok: true, message: "Started GPU benchmark."), status: 202)
-        case ("gpu", "cancel"):
-            GPUBenchmarkStore.shared.cancel()
-            return .json(CompanionActionResponse(ok: true, message: "Cancelled GPU benchmark."))
-        case ("disk", "start"):
-            await DiskSpeedStore.shared.load()
-            let disk = DiskSpeedStore.shared.homeDisk ?? model?.snapshot?.disks.first(where: { !$0.isDiskImage })?.bsdName ?? "disk0"
-            let target = DiskSpeedTarget(kind: .home, title: "Home volume", path: DiskSpeedTest.defaultFolder)
-            DiskSpeedStore.shared.start(disk: disk, target: target)
-            return .json(CompanionActionResponse(ok: true, message: "Started disk speed test on \(disk)."), status: 202)
-        case ("disk", "cancel"):
-            DiskSpeedStore.shared.cancel()
-            return .json(CompanionActionResponse(ok: true, message: "Cancelled disk speed test."))
-        case ("network", "start"):
-            await NetworkQualityStore.shared.load()
-            let iface = model?.snapshot?.network.first(where: \.isPrimary)?.name ?? "en0"
-            NetworkQualityStore.shared.start(interface: iface)
-            return .json(CompanionActionResponse(ok: true, message: "Started network quality test on \(iface)."), status: 202)
-        case ("network", "cancel"):
-            NetworkQualityStore.shared.cancel()
-            return .json(CompanionActionResponse(ok: true, message: "Cancelled network quality test."))
-        default:
-            return .errorResponse(status: 400, message: "Unsupported benchmark action '\(req.kind)/\(req.action)'.")
-        }
-    }
-
     // MARK: - Helpers
 
-    private func verifiedLiveIdentity(pid: Int32, startTimeMs: Int64?) -> ProcessIdentity? {
-        guard let live = ProcessDetailReader.identity(of: pid) else { return nil }
-        if let expectedMs = startTimeMs, let liveStart = live.startTime {
-            let liveMs = Int64((liveStart.timeIntervalSince1970 * 1000).rounded())
-            if abs(liveMs - expectedMs) > 2_000 {
-                return nil
-            }
+    /// The snapshot to answer from. With no window or phone watching, the last
+    /// one published can be hours old, so this takes the sampling lease and
+    /// waits a moment for the sample that starts. A paused Mac's stays as it is.
+    private func currentSnapshot(of model: AppModel) async -> SystemSnapshot? {
+        guard !AppModel.usesOverviewFixture else { return model.snapshot }
+        func isWaiting() -> Bool {
+            guard let snapshot = model.snapshot else { return true }
+            let age = CompanionFreshness.age(of: snapshot.timestamp)
+            return !model.isPaused && CompanionFreshness.isStale(age: age, interval: model.samplingInterval)
         }
-        return live
+        noteClientActivity()
+        // Paused since launch: nothing else will take the first sample.
+        if model.snapshot == nil, model.isPaused { model.refreshNow() }
+        let deadline = ContinuousClock.now + .seconds(CompanionFreshness.maximumWait)
+        while isWaiting(), ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return model.snapshot
     }
 
     private func makeCompanionProcess(_ process: ProcessSample, model: AppModel) -> CompanionProcess {
@@ -498,35 +426,6 @@ extension CompanionStore {
             diskWrite: diskID.map { Array((model.diskWriteHistory[$0]?.values ?? []).suffix(span)) } ?? [],
             networkIn: netID.map { Array((model.networkInHistory[$0]?.values ?? []).suffix(span)) } ?? [],
             networkOut: netID.map { Array((model.networkOutHistory[$0]?.values ?? []).suffix(span)) } ?? []
-        )
-    }
-
-    private func currentTaskStatus() -> CompanionTaskStatus {
-        let cpu = CPUBenchmarkStore.shared.running != nil
-        let gpu = GPUBenchmarkStore.shared.running != nil
-        let disk = DiskSpeedStore.shared.running != nil
-        let net = NetworkQualityStore.shared.running != nil
-        var active: [String] = []
-        if cpu { active.append("CPU benchmark") }
-        if gpu { active.append("GPU benchmark") }
-        if disk { active.append("Disk speed test") }
-        if net { active.append("Network quality test") }
-        return CompanionTaskStatus(
-            cpuBenchmarkRunning: cpu,
-            gpuBenchmarkRunning: gpu,
-            diskSpeedRunning: disk,
-            networkQualityRunning: net,
-            activeDescription: active.isEmpty ? nil : active.joined(separator: " · ")
-        )
-    }
-
-    private func summarize(_ run: BenchmarkRun) -> CompanionBenchmarkResult {
-        let figures = run.headline.map { "\($0.name): \($0.unit.format($0.value))" }.joined(separator: " · ")
-        return CompanionBenchmarkResult(
-            kind: run.kind.rawValue,
-            timestampMs: Int64((run.date.timeIntervalSince1970 * 1000).rounded()),
-            headline: run.kind.title,
-            detail: figures.isEmpty ? run.contextSummary : figures
         )
     }
 

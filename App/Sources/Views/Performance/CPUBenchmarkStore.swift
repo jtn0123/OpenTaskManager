@@ -22,8 +22,9 @@ final class CPUBenchmarkStore {
     private(set) var history: [CPUBenchmarkResult]
     private(set) var running: Run?
     private(set) var progress: CPUBenchmarkProgress?
-    /// Why the last run failed.
+    /// Why the last run failed, and when.
     private(set) var failure: String?
+    private(set) var failedAt: Date?
     @ObservationIgnored private let machineKey: String
     private(set) var completedAt: Date?
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -75,7 +76,10 @@ final class CPUBenchmarkStore {
                 history = (saved ?? [result] + history).filter { $0.historyKey == self.machineKey }
             } catch {
                 guard let self, self.generation == generation else { return }
-                if error != .cancelled { failure = error.message }
+                if error != .cancelled {
+                    failure = error.message
+                    failedAt = Date()
+                }
             }
             self?.finish(generation)
         }

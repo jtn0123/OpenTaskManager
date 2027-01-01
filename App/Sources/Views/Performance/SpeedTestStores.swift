@@ -19,8 +19,9 @@ final class NetworkQualityStore {
     /// Saved results, newest first, every interface.
     private(set) var history: [NetworkQualityResult] = []
     private(set) var running: Run?
-    /// Why the last run on each interface failed.
+    /// Why the last run on each interface failed, and when.
     private(set) var failures: [String: String] = [:]
+    private(set) var failedAt: [String: Date] = [:]
     @ObservationIgnored private var loaded = false
     private(set) var completedAt: Date?
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -70,7 +71,10 @@ final class NetworkQualityStore {
                 history = saved ?? [result] + history
             } catch {
                 guard let self, self.generation == generation else { return }
-                if error != .cancelled { failures[interface] = error.message }
+                if error != .cancelled {
+                    failures[interface] = error.message
+                    failedAt[interface] = Date()
+                }
             }
             self?.finish(generation)
         }
@@ -163,8 +167,9 @@ final class DiskSpeedStore {
     private(set) var history: [DiskSpeedResult] = []
     private(set) var running: Run?
     private(set) var progress: DiskSpeedProgress?
-    /// Why the last run on each disk failed.
+    /// Why the last run on each disk failed, and when.
     private(set) var failures: [String: String] = [:]
+    private(set) var failedAt: [String: Date] = [:]
     /// The disk the home volume is on, where the default target lives.
     private(set) var homeDisk: String?
     /// The pick on each disk, when it isn't the default.
@@ -265,7 +270,10 @@ final class DiskSpeedStore {
                 history = saved ?? [result] + history
             } catch {
                 guard let self, self.generation == generation else { return }
-                if error != .cancelled { failures[disk] = error.message }
+                if error != .cancelled {
+                    failures[disk] = error.message
+                    failedAt[disk] = Date()
+                }
             }
             self?.finish(generation)
         }

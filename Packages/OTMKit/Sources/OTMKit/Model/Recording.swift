@@ -228,8 +228,10 @@ public struct RecordingFile: Sendable, Equatable {
         public let maxEvents: Int
         public let maxHardwareSeries: Int
 
+        /// The record count is the real guard. The byte limit must leave room
+        /// for the longest file the app itself exports: the recorder's whole week.
         public static let `default` = Limits(
-            maxFileBytes: 50 * 1_024 * 1_024,
+            maxFileBytes: 256 * 1_024 * 1_024,
             maxRecords: 100_000,
             maxEvents: 50_000,
             maxHardwareSeries: 256

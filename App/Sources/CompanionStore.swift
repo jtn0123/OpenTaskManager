@@ -66,6 +66,9 @@ final class CompanionStore {
     @ObservationIgnored var cachedSystemInfo: SystemInfo?
     @ObservationIgnored private var startTask: Task<Void, Never>?
     @ObservationIgnored private var leaseTask: Task<Void, Never>?
+    @ObservationIgnored private var retryTask: Task<Void, Never>?
+    /// Failures since the listener last started, for the wait before the next try.
+    @ObservationIgnored private var listenerFailures = 0
     @ObservationIgnored private var hasSamplingLease = false
     @ObservationIgnored private var cachedQR: CachedQR?
 
@@ -86,6 +89,13 @@ final class CompanionStore {
         server.onClientActivity = { [weak self] in
             Task { @MainActor [weak self] in self?.noteClientActivity() }
         }
+        server.onListenerFailure = { [weak self] error in
+            Task { @MainActor [weak self] in
+                // Turned off or started again in the meantime: nothing to report.
+                guard let self, enabled, server.boundPort == nil else { return }
+                listenerFailed(error)
+            }
+        }
         if enabled {
             startServer()
         }
@@ -94,6 +104,9 @@ final class CompanionStore {
     func stop() {
         startTask?.cancel()
         startTask = nil
+        retryTask?.cancel()
+        retryTask = nil
+        listenerFailures = 0
         server.stop()
         isRunning = false
         boundPort = nil
@@ -183,9 +196,28 @@ final class CompanionStore {
         if enabled { startServer() }
     }
 
+    /// The listener couldn't start, or stopped by itself. Says so, and tries
+    /// again after a wait for as long as the server is meant to be on.
+    private func listenerFailed(_ error: any Error) {
+        isRunning = false
+        boundPort = nil
+        lastError = error.localizedDescription
+        releaseSamplingLease()
+        guard enabled else { return }
+        let delay = CompanionListenerRetry.delay(attempt: listenerFailures)
+        listenerFailures += 1
+        retryTask?.cancel()
+        retryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, !Task.isCancelled, enabled, !isRunning else { return }
+            startServer()
+        }
+    }
+
     private func startServer() {
         startTask?.cancel()
-        lastError = nil
+        // While retrying, the reason stays up until the listener is back.
+        if listenerFailures == 0 { lastError = nil }
         refreshAvailableHosts()
         let dir = storageDirectory
         let targetPort = UInt16(min(max(port, 1024), 65535))
@@ -223,14 +255,17 @@ final class CompanionStore {
                         server.stop()
                         return
                     }
+                    // Nil once it has failed again, which `listenerFailed` handles.
+                    guard server.boundPort != nil else { return }
                     boundPort = Int(actualPort)
                     isRunning = true
                     lastError = nil
+                    listenerFailures = 0
                     rebuildPairingLink()
                 } catch {
-                    isRunning = false
-                    boundPort = nil
-                    lastError = error.localizedDescription
+                    // Whoever cancelled this start has already set the state.
+                    guard !Task.isCancelled else { return }
+                    listenerFailed(error)
                 }
             }
         }
@@ -253,7 +288,8 @@ final class CompanionStore {
         pairingURL = link.urlString
     }
 
-    private func noteClientActivity() {
+    /// Holds live sampling for 30 s from the latest request.
+    func noteClientActivity() {
         lastClientSeen = Date()
         if !hasSamplingLease {
             hasSamplingLease = true

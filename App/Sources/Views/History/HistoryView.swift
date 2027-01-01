@@ -352,15 +352,19 @@ struct HistoryView: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel("History recorder issue: \(notice)")
             Spacer(minLength: 8)
-            Button("Retry") {
-                loadError = nil
-                Task { await load() }
+            // Loading again can't help a failed write, which clears by itself
+            // once a later one succeeds.
+            if loadError != nil {
+                Button("Retry") {
+                    loadError = nil
+                    Task { await load() }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(GraphColors.shared.retroAccent)
+                .help("Reload history from the flight recorder")
+                .accessibilityLabel("Retry loading history")
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .tint(GraphColors.shared.retroAccent)
-            .help("Reload history from the flight recorder")
-            .accessibilityLabel("Retry loading history")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)

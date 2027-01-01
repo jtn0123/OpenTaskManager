@@ -23,8 +23,9 @@ final class GPUBenchmarkStore {
     private(set) var history: [GPUBenchmarkResult]
     private(set) var running: Run?
     private(set) var progress: GPUBenchmarkProgress?
-    /// Why the last run failed.
+    /// Why the last run failed, and when.
     private(set) var failure: String?
+    private(set) var failedAt: Date?
     private(set) var completedAt: Date?
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Bumped by every start and cancel, so a stopped run's late result is dropped.
@@ -84,7 +85,10 @@ final class GPUBenchmarkStore {
                 history = (saved ?? [result] + history).filter { $0.historyKey == device.key }
             } catch {
                 guard let self, self.generation == generation else { return }
-                if error != .cancelled { failure = error.message }
+                if error != .cancelled {
+                    failure = error.message
+                    failedAt = Date()
+                }
             }
             self?.finish(generation)
         }

@@ -108,7 +108,7 @@ public enum DataSourceHealth {
     private static func sensorsEntry(_ input: DataSourceHealthInput) -> DataSourceEntry {
         if input.sensorCount > 0 {
             return DataSourceEntry(id: "sensors", name: "Hardware Sensors (SMC / HID)", status: .healthy,
-                                   detail: "\(input.sensorCount) active temperature, fan, power, or clock channels.")
+                                   detail: "\(input.sensorCount) active temperature, fan, or power channels.")
         }
         return DataSourceEntry(id: "sensors", name: "Hardware Sensors (SMC / HID)", status: .unavailable,
                                detail: "No SMC/HID sensor channels reported on this hardware.")

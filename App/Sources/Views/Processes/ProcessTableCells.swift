@@ -26,8 +26,13 @@ final class ActionItem: NSMenuItem {
 /// Row view for the process outline: smoked glass (or warm paper by day) with
 /// hairline rules, elevated group headers, and a recessed lamp selection.
 final class ProcessRowView: NSTableRowView {
+    /// The lamp is a faint wash, so Increase Contrast gets the system's own selection.
+    private var usesLampSelection: Bool {
+        GraphColors.shared.retro.isGlass && !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    }
+
     override var interiorBackgroundStyle: NSView.BackgroundStyle {
-        isSelected && GraphColors.shared.retro.isGlass ? .normal : super.interiorBackgroundStyle
+        isSelected && usesLampSelection ? .normal : super.interiorBackgroundStyle
     }
 
     override func drawBackground(in dirtyRect: NSRect) {
@@ -53,7 +58,7 @@ final class ProcessRowView: NSTableRowView {
     }
 
     override func drawSelection(in dirtyRect: NSRect) {
-        guard GraphColors.shared.retro.isGlass else {
+        guard usesLampSelection else {
             super.drawSelection(in: dirtyRect)
             return
         }

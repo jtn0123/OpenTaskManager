@@ -180,9 +180,11 @@ public struct CompanionCPU: Sendable, Codable, Equatable {
     public let physicalCores: Int
     public let logicalCores: Int
     public let tiers: [CompanionCPUTier]
+    /// Each logical CPU's `CompanionCPUTier.level`, in `coreUsage`'s order.
+    public let tierForCPU: [Int]
 
-    public init(usage: Double, user: Double, system: Double, coreUsage: [Double],
-                loadAverage: [Double], physicalCores: Int, logicalCores: Int, tiers: [CompanionCPUTier]) {
+    public init(usage: Double, user: Double, system: Double, coreUsage: [Double], loadAverage: [Double],
+                physicalCores: Int, logicalCores: Int, tiers: [CompanionCPUTier], tierForCPU: [Int]) {
         self.usage = usage
         self.user = user
         self.system = system
@@ -191,6 +193,7 @@ public struct CompanionCPU: Sendable, Codable, Equatable {
         self.physicalCores = physicalCores
         self.logicalCores = logicalCores
         self.tiers = tiers
+        self.tierForCPU = tierForCPU
     }
 }
 
@@ -449,6 +452,9 @@ public struct CompanionProcess: Sendable, Codable, Equatable, Identifiable {
 public struct CompanionOverview: Sendable, Codable, Equatable {
     public let apiVersion: Int
     public let timestampMs: Int64
+    /// How old the readings were when sent, by this Mac's clock, so a phone
+    /// whose clock is off can still tell.
+    public let sampleAgeSeconds: Double
     public let uptimeSeconds: Double
     public let intervalSeconds: Double
     public let isPaused: Bool
@@ -472,7 +478,7 @@ public struct CompanionOverview: Sendable, Codable, Equatable {
     public let activeTasks: CompanionTaskStatus
 
     public init(
-        apiVersion: Int = CompanionAPI.version, timestampMs: Int64, uptimeSeconds: Double,
+        apiVersion: Int = CompanionAPI.version, timestampMs: Int64, sampleAgeSeconds: Double, uptimeSeconds: Double,
         intervalSeconds: Double, isPaused: Bool, controlsAllowed: Bool, hostName: String,
         modelName: String, chipName: String, osVersion: String, health: CompanionHealth,
         cpu: CompanionCPU, memory: CompanionMemory, gpus: [CompanionGPU], disks: [CompanionDisk],
@@ -482,6 +488,7 @@ public struct CompanionOverview: Sendable, Codable, Equatable {
     ) {
         self.apiVersion = apiVersion
         self.timestampMs = timestampMs
+        self.sampleAgeSeconds = sampleAgeSeconds
         self.uptimeSeconds = uptimeSeconds
         self.intervalSeconds = intervalSeconds
         self.isPaused = isPaused
@@ -511,14 +518,17 @@ public struct CompanionOverview: Sendable, Codable, Equatable {
 public struct CompanionProcessList: Sendable, Codable, Equatable {
     public let timestampMs: Int64
     public let totalCount: Int
+    /// How many processes matched the search and filter, before the limit.
+    public let matchCount: Int
     public let logicalCores: Int
     public let controlsAllowed: Bool
     public let processes: [CompanionProcess]
 
-    public init(timestampMs: Int64, totalCount: Int, logicalCores: Int,
+    public init(timestampMs: Int64, totalCount: Int, matchCount: Int, logicalCores: Int,
                 controlsAllowed: Bool, processes: [CompanionProcess]) {
         self.timestampMs = timestampMs
         self.totalCount = totalCount
+        self.matchCount = matchCount
         self.logicalCores = logicalCores
         self.controlsAllowed = controlsAllowed
         self.processes = processes
@@ -623,13 +633,16 @@ public struct CompanionBenchmarkSummary: Sendable, Codable, Equatable {
     public let activeTasks: CompanionTaskStatus
     public let results: [CompanionBenchmarkResult]
     public let failures: [String: String]
+    /// When each of `failures` happened, so a later result can replace it.
+    public let failureTimestampsMs: [String: Int64]
 
-    public init(controlsAllowed: Bool, activeTasks: CompanionTaskStatus,
-                results: [CompanionBenchmarkResult], failures: [String: String]) {
+    public init(controlsAllowed: Bool, activeTasks: CompanionTaskStatus, results: [CompanionBenchmarkResult],
+                failures: [String: String], failureTimestampsMs: [String: Int64]) {
         self.controlsAllowed = controlsAllowed
         self.activeTasks = activeTasks
         self.results = results
         self.failures = failures
+        self.failureTimestampsMs = failureTimestampsMs
     }
 }
 
