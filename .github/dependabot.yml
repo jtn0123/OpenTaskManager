@@ -1,6 +1,6 @@
 version: 2
 updates:
-  # CI's actions are the only third-party dependency today. Packages/OTMKit's
+  # Watch CI actions and the Android companion's dependencies. Packages/OTMKit's
   # Package.swift declares no external packages, so there is nothing for the
   # "swift" ecosystem to watch yet; add an entry for /Packages/OTMKit when it
   # gains one.
@@ -8,3 +8,14 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+  - package-ecosystem: "gradle"
+    directory: "/android"
+    schedule:
+      interval: "weekly"
+    groups:
+      kotlin:
+        patterns: ["org.jetbrains.kotlin*"]
+        # Kotlinx libraries have their own versions, separate from the compiler.
+        exclude-patterns: ["org.jetbrains.kotlinx*"]
+      androidx:
+        patterns: ["androidx.*"]
