@@ -38,6 +38,12 @@ object AlertNotifier {
         manager.createNotificationChannel(recovery)
     }
 
+    fun dismiss(context: Context, keys: Set<String>) {
+        if (keys.isEmpty()) return
+        val manager = NotificationManagerCompat.from(context)
+        for (key in keys) manager.cancel(key.hashCode())
+    }
+
     fun post(context: Context, alerts: List<HealthAlert>): Set<String> {
         if (alerts.isEmpty()) return emptySet()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

@@ -132,8 +132,7 @@ private fun WidgetBody(isPaired: Boolean, cached: CachedOverviewSnapshot) {
 
             Spacer(GlanceModifier.height(4.dp))
             Text(
-                text = if (status == WidgetReadingStatus.SAVED) savedReadingAge(cached.fetchedAtMs, now)
-                    else cached.lastError ?: overview.health.headline,
+                text = widgetReadingMessage(cached, now),
                 style = TextStyle(color = muted, fontSize = 11.sp),
                 maxLines = 1,
             )

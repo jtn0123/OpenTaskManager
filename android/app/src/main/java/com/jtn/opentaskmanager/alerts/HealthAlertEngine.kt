@@ -2,6 +2,7 @@ package com.jtn.opentaskmanager.alerts
 
 import com.jtn.opentaskmanager.data.AlertSettings
 import com.jtn.opentaskmanager.data.CompanionOverview
+import com.jtn.opentaskmanager.data.ConnectionIssue
 import kotlin.math.roundToInt
 
 data class HealthAlert(
@@ -30,6 +31,8 @@ data class AlertEvaluation(
  * when previously active problems clear.
  */
 object HealthAlertEngine {
+    val CONNECTION_KEYS = setOf("offline", "key_refused")
+
     fun evaluateOnline(
         overview: CompanionOverview,
         settings: AlertSettings,
@@ -71,6 +74,20 @@ object HealthAlertEngine {
             )
         }
         return AlertEvaluation(activeKeys = current.keys.toSet(), notifications = toNotify)
+    }
+
+    fun evaluateKeyRefused(
+        settings: AlertSettings,
+        previousActiveKeys: Set<String>,
+    ): AlertEvaluation {
+        // The Mac answered, but its resource conditions are still unknown.
+        val previous = previousActiveKeys - "offline"
+        if (!settings.alertOnOffline) return AlertEvaluation(activeKeys = previous, notifications = emptyList())
+        val issue = ConnectionIssue.KEY_REFUSED
+        val notify = if ("key_refused" !in previous) {
+            listOf(HealthAlert(key = "key_refused", title = issue.title, message = issue.message))
+        } else emptyList()
+        return AlertEvaluation(activeKeys = previous + "key_refused", notifications = notify)
     }
 
     fun evaluateOffline(

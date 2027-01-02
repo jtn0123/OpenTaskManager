@@ -11,7 +11,9 @@ enum class ConnectionIssue(val title: String, val message: String) {
 
 fun connectionIssue(error: Exception): ConnectionIssue = when {
     error is KeyRefusedException -> ConnectionIssue.KEY_REFUSED
-    error is ApiException || error is SerializationException -> ConnectionIssue.NO_READINGS
+    error is ApiException || error is ControlsDisabledException || error is SerializationException -> ConnectionIssue.NO_READINGS
     isCertificateFailure(error) -> ConnectionIssue.CERTIFICATE
     else -> ConnectionIssue.UNREACHABLE
 }
+
+fun savedConnectionIssue(message: String?): ConnectionIssue? = ConnectionIssue.entries.firstOrNull { it.message == message }

@@ -12,6 +12,7 @@ import androidx.work.WorkerParameters
 import com.jtn.opentaskmanager.OpenTaskManagerApplication
 import com.jtn.opentaskmanager.data.AlertSettings
 import com.jtn.opentaskmanager.data.CompanionApi
+import com.jtn.opentaskmanager.data.KeyRefusedException
 import com.jtn.opentaskmanager.data.SettingsStore
 import com.jtn.opentaskmanager.data.connectionIssue
 import com.jtn.opentaskmanager.data.isSavedReading
@@ -40,6 +41,7 @@ class HealthCheckWorker(
         fun steadyHomeSignature() = network.homeSignature?.takeIf { look() == network }
         val outcome = checkMacHealth(
             useWireGuard = wireGuard.enabled,
+            isCertificatePinned = connection.certSha256.isNotBlank(),
             isOnHomeNetwork = { steadyHomeSignature()?.let { store.isHomeNetwork(it) } == true },
             request = {
                 val isDirect = !tunnel.status.value.isUp
@@ -69,6 +71,11 @@ class HealthCheckWorker(
                 store.saveCachedOverview(outcome.overview)
                 HealthAlertEngine.evaluateOnline(outcome.overview, alerts, previousKeys)
             }
+            is HealthCheckOutcome.Answered -> {
+                if (outcome.error !is KeyRefusedException) return finishWithoutNewReading()
+                store.saveCachedError(connectionIssue(outcome.error).message)
+                HealthAlertEngine.evaluateKeyRefused(alerts, previousKeys)
+            }
             is HealthCheckOutcome.Offline -> {
                 val msg = connectionIssue(outcome.error).message
                 store.saveCachedError(msg)
@@ -81,7 +88,10 @@ class HealthCheckWorker(
             }
         }
         val postedKeys = AlertNotifier.post(applicationContext, evaluation.notifications)
-        store.setActiveAlertKeys(evaluation.keysAfterDelivery(previousKeys, postedKeys))
+        val activeKeys = evaluation.keysAfterDelivery(previousKeys, postedKeys)
+        // A resource alert stays to be read later; one about the connection would now be untrue.
+        AlertNotifier.dismiss(applicationContext, (previousKeys - activeKeys) intersect HealthAlertEngine.CONNECTION_KEYS)
+        store.setActiveAlertKeys(activeKeys)
 
         redrawWidget()
         return Result.success()
@@ -101,6 +111,7 @@ class HealthCheckWorker(
         private const val WORK_NAME = "otm_periodic_health_check"
 
         fun syncSchedule(context: Context, settings: AlertSettings, isPaired: Boolean) {
+            if (!isPaired) AlertNotifier.dismiss(context, setOf("key_refused"))
             val manager = WorkManager.getInstance(context)
             if (!settings.backgroundChecksEnabled || !isPaired) {
                 manager.cancelUniqueWork(WORK_NAME)
