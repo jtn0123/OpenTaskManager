@@ -49,9 +49,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -286,7 +287,7 @@ fun ProcessesScreen(
             !ui.canActOn(original) -> "Turn on “Allow remote actions” in Settings → Phone on your Mac to quit or sample processes."
             else -> null
         }
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetState = rememberFreshSheetState()
         ModalBottomSheet(
             onDismissRequest = { onSelectProcess(null) },
             sheetState = sheetState,
@@ -548,6 +549,23 @@ private fun ProcessKindBadge(label: String, color: Color) {
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
             fontWeight = FontWeight.Medium,
             color = color,
+        )
+    }
+}
+
+/**
+ * Not saved on purpose. A sheet restored after a rotation keeps its old position when the process list
+ * arrives while it settles, and the next change in height then hides it with its window still open.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun rememberFreshSheetState(): SheetState {
+    val density = LocalDensity.current
+    return remember(density) {
+        SheetState(
+            skipPartiallyExpanded = true,
+            positionalThreshold = { with(density) { 56.dp.toPx() } },
+            velocityThreshold = { with(density) { 125.dp.toPx() } },
         )
     }
 }
