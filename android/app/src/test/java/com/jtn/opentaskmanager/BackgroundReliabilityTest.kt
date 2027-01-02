@@ -6,6 +6,7 @@ import com.jtn.opentaskmanager.alerts.HealthCheckOutcome
 import com.jtn.opentaskmanager.alerts.checkMacHealth
 import com.jtn.opentaskmanager.data.AlertSettings
 import com.jtn.opentaskmanager.data.CompanionOverview
+import com.jtn.opentaskmanager.data.connectionIssue
 import com.jtn.opentaskmanager.remote.TunnelSession
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -170,6 +171,17 @@ class BackgroundReliabilityTest {
         assertTrue(check(canStart = false, isHome = true) is HealthCheckOutcome.Offline)
         assertEquals(HealthCheckOutcome.CouldNotCheck, check(canStart = false, isHome = false))
         assertTrue(check(canStart = true, isHome = false) is HealthCheckOutcome.Offline)
+    }
+
+    @Test
+    fun socketAddressErrorsUsePlainConnectionAdvice() {
+        val error = IOException(
+            "failed to connect to /192.0.2.5 (port 8443) from /192.0.2.6 (port 50000) after 10000ms",
+        )
+        assertEquals(
+            "Check that your Mac is awake and reachable over Wi-Fi or VPN.",
+            connectionIssue(error).message,
+        )
     }
 
     @Test

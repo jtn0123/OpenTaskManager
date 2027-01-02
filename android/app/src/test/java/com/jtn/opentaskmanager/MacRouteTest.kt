@@ -12,8 +12,8 @@ import com.jtn.opentaskmanager.remote.RouteTunnel
 import com.jtn.opentaskmanager.remote.TunnelRuntimeStatus
 import com.jtn.opentaskmanager.remote.Via
 import com.jtn.opentaskmanager.remote.answerIn
-import com.jtn.opentaskmanager.ui.ConnectionIssue
-import com.jtn.opentaskmanager.ui.connectionIssue
+import com.jtn.opentaskmanager.data.ConnectionIssue
+import com.jtn.opentaskmanager.data.connectionIssue
 import java.io.IOException
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException

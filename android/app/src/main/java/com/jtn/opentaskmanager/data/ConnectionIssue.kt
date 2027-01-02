@@ -1,0 +1,17 @@
+package com.jtn.opentaskmanager.data
+
+import kotlinx.serialization.SerializationException
+
+enum class ConnectionIssue(val title: String, val message: String) {
+    UNREACHABLE("Can’t reach your Mac", "Check that your Mac is awake and reachable over Wi-Fi or VPN."),
+    KEY_REFUSED("Pair again", "Your Mac refused this key. Disconnect in Settings and scan the new QR code."),
+    CERTIFICATE("Can’t verify your Mac", "Check the certificate in Settings → Phone on your Mac."),
+    NO_READINGS("Waiting for readings", "Your Mac is reachable but couldn’t provide readings. Try again in a moment."),
+}
+
+fun connectionIssue(error: Exception): ConnectionIssue = when {
+    error is KeyRefusedException -> ConnectionIssue.KEY_REFUSED
+    error is ApiException || error is SerializationException -> ConnectionIssue.NO_READINGS
+    isCertificateFailure(error) -> ConnectionIssue.CERTIFICATE
+    else -> ConnectionIssue.UNREACHABLE
+}

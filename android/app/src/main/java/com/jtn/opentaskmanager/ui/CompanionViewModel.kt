@@ -9,7 +9,6 @@ import androidx.lifecycle.viewModelScope
 import com.jtn.opentaskmanager.OpenTaskManagerApplication
 import com.jtn.opentaskmanager.alerts.HealthCheckWorker
 import com.jtn.opentaskmanager.data.AlertSettings
-import com.jtn.opentaskmanager.data.ApiException
 import com.jtn.opentaskmanager.data.CertificateMismatchException
 import com.jtn.opentaskmanager.data.CertificateProbe
 import com.jtn.opentaskmanager.data.CompanionActionResponse
@@ -23,6 +22,7 @@ import com.jtn.opentaskmanager.data.CompanionProcessList
 import com.jtn.opentaskmanager.data.CompanionSampleProcessResponse
 import com.jtn.opentaskmanager.data.CompanionSensorList
 import com.jtn.opentaskmanager.data.CompanionSystemSummary
+import com.jtn.opentaskmanager.data.ConnectionIssue
 import com.jtn.opentaskmanager.data.KeyRefusedException
 import com.jtn.opentaskmanager.data.MacConnectionSettings
 import com.jtn.opentaskmanager.data.PairOutcome
@@ -31,7 +31,7 @@ import com.jtn.opentaskmanager.data.PairingService
 import com.jtn.opentaskmanager.data.SettingsStore
 import com.jtn.opentaskmanager.data.ThemeMode
 import com.jtn.opentaskmanager.data.WireGuardSettings
-import com.jtn.opentaskmanager.data.isCertificateFailure
+import com.jtn.opentaskmanager.data.connectionIssue
 import com.jtn.opentaskmanager.data.isSavedReading
 import com.jtn.opentaskmanager.remote.MacRoute
 import com.jtn.opentaskmanager.remote.RouteNotice
@@ -59,7 +59,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.serialization.SerializationException
 
 enum class CompanionTab(val label: String) {
     OVERVIEW("Overview"),
@@ -88,20 +87,6 @@ enum class MonitorStatus(val label: String) {
     UNAVAILABLE("No data"),
     PAUSED("Paused"),
     LIVE("Live"),
-}
-
-enum class ConnectionIssue(val title: String, val message: String) {
-    UNREACHABLE("Can’t reach your Mac", "Check that your Mac is awake and reachable over Wi-Fi or VPN."),
-    KEY_REFUSED("Pair again", "Your Mac refused this key. Disconnect in Settings and scan the new QR code."),
-    CERTIFICATE("Can’t verify your Mac", "Check the certificate in Settings → Phone on your Mac."),
-    NO_READINGS("Waiting for readings", "Your Mac is reachable but couldn’t provide readings. Try again in a moment."),
-}
-
-fun connectionIssue(error: Exception): ConnectionIssue = when {
-    error is KeyRefusedException -> ConnectionIssue.KEY_REFUSED
-    error is ApiException || error is SerializationException -> ConnectionIssue.NO_READINGS
-    isCertificateFailure(error) -> ConnectionIssue.CERTIFICATE
-    else -> ConnectionIssue.UNREACHABLE
 }
 
 data class PendingCertTrust(

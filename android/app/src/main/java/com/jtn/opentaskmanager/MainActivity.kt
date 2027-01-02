@@ -82,7 +82,7 @@ import com.jtn.opentaskmanager.data.incomingPairingShare
 import com.jtn.opentaskmanager.ui.CompanionTab
 import com.jtn.opentaskmanager.ui.CompanionUiState
 import com.jtn.opentaskmanager.ui.CompanionViewModel
-import com.jtn.opentaskmanager.ui.ConnectionIssue
+import com.jtn.opentaskmanager.data.ConnectionIssue
 import com.jtn.opentaskmanager.ui.MonitorStatus
 import com.jtn.opentaskmanager.ui.PerformancePage
 import com.jtn.opentaskmanager.ui.SensorPage

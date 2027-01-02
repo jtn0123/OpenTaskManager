@@ -13,6 +13,7 @@ import com.jtn.opentaskmanager.OpenTaskManagerApplication
 import com.jtn.opentaskmanager.data.AlertSettings
 import com.jtn.opentaskmanager.data.CompanionApi
 import com.jtn.opentaskmanager.data.SettingsStore
+import com.jtn.opentaskmanager.data.connectionIssue
 import com.jtn.opentaskmanager.data.isSavedReading
 import com.jtn.opentaskmanager.widget.MacHealthWidget
 import java.util.concurrent.TimeUnit
@@ -69,7 +70,7 @@ class HealthCheckWorker(
                 HealthAlertEngine.evaluateOnline(outcome.overview, alerts, previousKeys)
             }
             is HealthCheckOutcome.Offline -> {
-                val msg = outcome.error.message ?: "Mac unreachable"
+                val msg = connectionIssue(outcome.error).message
                 store.saveCachedError(msg)
                 HealthAlertEngine.evaluateOffline(
                     hostName = connection.hostName,

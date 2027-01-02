@@ -7,7 +7,7 @@ import com.jtn.opentaskmanager.data.CompanionOverview
 import com.jtn.opentaskmanager.data.CompanionProcess
 import com.jtn.opentaskmanager.data.CompanionProcessList
 import com.jtn.opentaskmanager.ui.CompanionUiState
-import com.jtn.opentaskmanager.ui.ConnectionIssue
+import com.jtn.opentaskmanager.data.ConnectionIssue
 import com.jtn.opentaskmanager.ui.MonitorStatus
 import com.jtn.opentaskmanager.ui.components.HistoryTimeline
 import com.jtn.opentaskmanager.ui.components.OtmFormat
