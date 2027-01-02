@@ -25,7 +25,7 @@ class ControlsDisabledException(message: String) : Exception(message)
 class ApiException(val statusCode: Int, message: String) : Exception(message)
 
 /**
- * HTTP/HTTPS client for the OpenTaskManager Mac companion API (`/api/v1/`).
+ * Client for the OpenTaskManager Mac companion API (`/api/v1/`). Android permits HTTPS only.
  */
 class CompanionApi(
     private val baseUrl: String,

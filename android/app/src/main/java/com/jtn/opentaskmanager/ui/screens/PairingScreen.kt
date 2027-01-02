@@ -74,7 +74,6 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.jtn.opentaskmanager.ui.CompanionUiState
 import com.jtn.opentaskmanager.ui.components.InstrumentTab
-import com.jtn.opentaskmanager.ui.components.ToggleRow
 import com.jtn.opentaskmanager.ui.components.buildMonotoneCurvePaths
 import com.jtn.opentaskmanager.ui.theme.GlassCard
 import com.jtn.opentaskmanager.ui.theme.OtmTheme
@@ -83,7 +82,7 @@ import com.jtn.opentaskmanager.ui.theme.OtmTheme
 fun PairingScreen(
     ui: CompanionUiState,
     onPairLink: (String) -> Unit,
-    onPairManual: (host: String, port: String, token: String, https: Boolean) -> Unit,
+    onPairManual: (host: String, port: String, token: String) -> Unit,
     onTrustCert: () -> Unit,
     onDismissTrust: () -> Unit,
     onConsumeSharedText: () -> Unit,
@@ -96,7 +95,6 @@ fun PairingScreen(
     var hostText by remember { mutableStateOf("") }
     var portText by remember { mutableStateOf("8847") }
     var tokenText by remember { mutableStateOf("") }
-    var useHttps by remember { mutableStateOf(true) }
     var manual by rememberSaveable { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
@@ -116,7 +114,7 @@ fun PairingScreen(
     fun submit() {
         if (!canSubmit) return
         focus.clearFocus()
-        if (manual) onPairManual(hostText, portText, tokenText, useHttps) else onPairLink(linkText)
+        if (manual) onPairManual(hostText, portText, tokenText) else onPairLink(linkText)
     }
     fun acceptLink(raw: String) {
         focus.clearFocus()
@@ -258,17 +256,6 @@ fun PairingScreen(
                         enabled = !ui.isConnecting,
                         onDone = ::submit,
                     )
-                    ToggleRow("Use HTTPS", useHttps, enabled = !ui.isConnecting) {
-                        clearError()
-                        useHttps = it
-                    }
-                    if (!useHttps) {
-                        Text(
-                            "HTTP sends the token without encryption. Only use it on a trusted local network.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ink.healthWarning,
-                        )
-                    }
                 } else {
                     SecretField(
                         label = "Paste link from Mac",

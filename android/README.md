@@ -10,6 +10,8 @@ Monitor your Mac from Android with the [OpenTaskManager](../README.md) companion
 
 The QR code includes both the bearer token and the Mac's self-signed TLS certificate SHA-256 fingerprint, so Android pins the certificate automatically without installing system CAs. The token and any imported WireGuard `.conf` are encrypted at rest with Android Keystore and excluded from backups.
 
+Every connection uses HTTPS. With manual entry, the app asks you to check the certificate fingerprint on your Mac before pairing.
+
 ## Find a reading
 
 - **Overview** shows Mac health and six resource readings. Tap a reading to open its chart. Tap **Top CPU** or an individual process for details, or **View all** for the full list. Process percentages on Overview use the Mac’s total CPU capacity.

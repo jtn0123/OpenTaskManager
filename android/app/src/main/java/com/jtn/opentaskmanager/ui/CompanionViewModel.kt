@@ -328,9 +328,9 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
         pair(link)
     }
 
-    fun pairManually(host: String, portText: String, token: String, useHttps: Boolean) {
+    fun pairManually(host: String, portText: String, token: String) {
         val port = portText.toIntOrNull() ?: 0
-        val link = runCatching { PairingLink.manual(host, port, token, useHttps) }.getOrElse { err ->
+        val link = runCatching { PairingLink.manual(host, port, token) }.getOrElse { err ->
             _ui.update { it.copy(pairingError = err.message ?: "Invalid server details.") }
             return
         }
