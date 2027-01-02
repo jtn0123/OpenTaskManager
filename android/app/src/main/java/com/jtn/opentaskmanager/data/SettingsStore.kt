@@ -65,7 +65,7 @@ data class CachedOverviewSnapshot(
 class SettingsStore(
     private val dataStore: DataStore<Preferences>,
     private val cipher: SettingsCipher,
-) {
+) : CompanionSettings {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -86,7 +86,7 @@ class SettingsStore(
         val configEnc: String,
     )
 
-    val connectionFlow: Flow<MacConnectionSettings> = dataStore.data
+    override val connectionFlow: Flow<MacConnectionSettings> = dataStore.data
         .map { prefs ->
             RawConnectionPrefs(
                 baseUrl = prefs[KEY_BASE_URL].orEmpty(),
@@ -109,7 +109,7 @@ class SettingsStore(
             )
         }
 
-    val alertsFlow: Flow<AlertSettings> = dataStore.data
+    override val alertsFlow: Flow<AlertSettings> = dataStore.data
         .map { prefs ->
             AlertSettings(
                 backgroundChecksEnabled = prefs[KEY_BG_ENABLED] ?: false,
@@ -123,7 +123,7 @@ class SettingsStore(
         }
         .distinctUntilChanged()
 
-    val wireGuardFlow: Flow<WireGuardSettings> = dataStore.data
+    override val wireGuardFlow: Flow<WireGuardSettings> = dataStore.data
         .map { prefs ->
             RawWireGuardPrefs(
                 enabled = prefs[KEY_WG_ENABLED] ?: false,
@@ -140,7 +140,7 @@ class SettingsStore(
             )
         }
 
-    val themeFlow: Flow<ThemeMode> = dataStore.data
+    override val themeFlow: Flow<ThemeMode> = dataStore.data
         .map { prefs -> ThemeMode.fromId(prefs[KEY_THEME]) }
         .distinctUntilChanged()
 
@@ -166,12 +166,12 @@ class SettingsStore(
         )
     }
 
-    suspend fun currentConnection(): MacConnectionSettings = connectionFlow.first()
+    override suspend fun currentConnection(): MacConnectionSettings = connectionFlow.first()
     suspend fun currentAlerts(): AlertSettings = alertsFlow.first()
-    suspend fun currentWireGuard(): WireGuardSettings = wireGuardFlow.first()
-    suspend fun currentCachedOverview(): CachedOverviewSnapshot = cachedOverviewFlow.first()
+    override suspend fun currentWireGuard(): WireGuardSettings = wireGuardFlow.first()
+    override suspend fun currentCachedOverview(): CachedOverviewSnapshot = cachedOverviewFlow.first()
 
-    suspend fun saveConnection(settings: MacConnectionSettings) {
+    override suspend fun saveConnection(settings: MacConnectionSettings) {
         dataStore.edit { prefs ->
             prefs[KEY_BASE_URL] = settings.baseUrl
             prefs[KEY_TOKEN_ENC] = cipher.encrypt(settings.token)
@@ -183,7 +183,7 @@ class SettingsStore(
         }
     }
 
-    suspend fun disconnect() {
+    override suspend fun disconnect() {
         dataStore.edit { prefs ->
             prefs.remove(KEY_BASE_URL)
             prefs.remove(KEY_TOKEN_ENC)
@@ -199,7 +199,7 @@ class SettingsStore(
         }
     }
 
-    suspend fun saveAlerts(alerts: AlertSettings) {
+    override suspend fun saveAlerts(alerts: AlertSettings) {
         dataStore.edit { prefs ->
             prefs[KEY_BG_ENABLED] = alerts.backgroundChecksEnabled
             prefs[KEY_BG_INTERVAL] = alerts.checkIntervalMinutes
@@ -211,7 +211,7 @@ class SettingsStore(
         }
     }
 
-    suspend fun saveWireGuard(settings: WireGuardSettings) {
+    override suspend fun saveWireGuard(settings: WireGuardSettings) {
         dataStore.edit { prefs ->
             prefs[KEY_WG_ENABLED] = settings.enabled
             prefs[KEY_WG_NAME] = settings.configName
@@ -220,7 +220,7 @@ class SettingsStore(
         }
     }
 
-    suspend fun clearWireGuard() {
+    override suspend fun clearWireGuard() {
         dataStore.edit { prefs ->
             prefs.remove(KEY_WG_ENABLED)
             prefs.remove(KEY_WG_NAME)
@@ -255,14 +255,14 @@ class SettingsStore(
         remove(KEY_HOME_HASHES)
     }
 
-    suspend fun saveTheme(mode: ThemeMode) {
+    override suspend fun saveTheme(mode: ThemeMode) {
         dataStore.edit { prefs -> prefs[KEY_THEME] = mode.id }
     }
 
-    suspend fun saveCachedOverview(
+    override suspend fun saveCachedOverview(
         overview: CompanionOverview,
-        lastPersistMs: Long? = null,
-        nowMs: Long = System.currentTimeMillis(),
+        lastPersistMs: Long?,
+        nowMs: Long,
     ): Boolean {
         if (overview.isSavedReading) return false
         var saved = false
@@ -281,7 +281,7 @@ class SettingsStore(
         return saved
     }
 
-    suspend fun saveCachedError(message: String) {
+    override suspend fun saveCachedError(message: String) {
         dataStore.edit { prefs ->
             prefs[KEY_CACHED_ERROR] = message
         }

@@ -42,7 +42,7 @@ data class TunnelRuntimeStatus(
 class WireGuardTunnelManager internal constructor(
     context: Context,
     private val networks: PhoneNetworks,
-) : RouteTunnel {
+) : RouteTunnel, CompanionTunnel {
     private val appContext = context.applicationContext
 
     /** Creating the backend loads WireGuard's native library, so it waits for the first tunnel. */
@@ -78,12 +78,12 @@ class WireGuardTunnelManager internal constructor(
 
     private fun isUp(): Boolean = active?.let { backend.getState(it) == Tunnel.State.UP } == true
 
-    fun setAppInUse(owner: Any, inUse: Boolean) = session.setAppInUse(owner, inUse)
+    override fun setAppInUse(owner: Any, inUse: Boolean) = session.setAppInUse(owner, inUse)
 
     override suspend fun up(config: String, isAllowed: suspend () -> Boolean): Result<Unit> =
         session.up(config, isAllowed)
 
-    suspend fun down(onStopped: suspend () -> Unit = {}): Result<Unit> = session.down(onStopped)
+    override suspend fun down(onStopped: suspend () -> Unit): Result<Unit> = session.down(onStopped)
 
     override suspend fun downUnlessShared(): Boolean = session.downUnlessShared()
 
@@ -99,7 +99,7 @@ class WireGuardTunnelManager internal constructor(
      * another app's VPN on this call alone once the permission is given, so make it only when the
      * user chose this VPN, or when no other is on ([NetworkLook.otherVpn]).
      */
-    fun prepareVpnIntent(): Intent? = VpnService.prepare(appContext)
+    override fun prepareVpnIntent(): Intent? = VpnService.prepare(appContext)
 
     /** Ends another app's VPN as [prepareVpnIntent] does. */
     override fun hasVpnPermission(): Boolean = prepareVpnIntent() == null
@@ -120,7 +120,9 @@ class WireGuardTunnelManager internal constructor(
         return networks.aroundTunnel()
     }
 
-    fun validateConfig(rawText: String): Result<Config> = runCatching {
+    override fun validateConfig(rawText: String): Result<Unit> = parseConfig(rawText).map { }
+
+    private fun parseConfig(rawText: String): Result<Config> = runCatching {
         val trimmed = rawText.trim()
         require(trimmed.isNotEmpty()) { "The WireGuard configuration file is empty." }
         val base = Config.parse(trimmed.byteInputStream(Charsets.UTF_8))
@@ -146,7 +148,7 @@ class WireGuardTunnelManager internal constructor(
     private suspend fun startTunnel(rawConfigText: String): Result<Unit> = withContext(Dispatchers.IO) {
         if (isUp() && active?.config == rawConfigText) return@withContext Result.success(Unit)
         // Parsed afresh each time, so the server's name is looked up again: home addresses change.
-        val parsed = validateConfig(rawConfigText).getOrElse { err ->
+        val parsed = parseConfig(rawConfigText).getOrElse { err ->
             return@withContext failed(err.message ?: "Invalid WireGuard configuration.", err)
         }
         if (isUp()) stopTunnel().onFailure { return@withContext Result.failure(it) }

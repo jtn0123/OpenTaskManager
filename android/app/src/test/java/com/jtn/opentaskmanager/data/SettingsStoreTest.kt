@@ -53,6 +53,8 @@ class SettingsStoreTest {
         store.saveCachedOverview(CompanionOverview(), nowMs = 10)
         store.saveCachedError("error")
         assertTrue(store.isHomeNetwork("test-network"))
+        assertEquals(setOf("offline", "cpu"), store.getActiveAlertKeys())
+        assertEquals("error", store.currentCachedOverview().lastError)
         store.disconnect()
         assertEquals(MacConnectionSettings(), store.currentConnection())
         assertEquals(CachedOverviewSnapshot(), store.currentCachedOverview())

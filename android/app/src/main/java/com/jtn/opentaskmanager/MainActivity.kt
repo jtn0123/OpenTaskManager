@@ -83,6 +83,7 @@ import com.jtn.opentaskmanager.ui.CompanionViewModel
 import com.jtn.opentaskmanager.ui.MonitorStatus
 import com.jtn.opentaskmanager.ui.PerformancePage
 import com.jtn.opentaskmanager.ui.SensorPage
+import com.jtn.opentaskmanager.ui.companionViewModelFactory
 import com.jtn.opentaskmanager.ui.components.OtmFormat
 import com.jtn.opentaskmanager.ui.components.PanelNotice
 import com.jtn.opentaskmanager.ui.components.lastReading
@@ -105,7 +106,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    private val viewModel: CompanionViewModel by viewModels()
+    private val viewModel: CompanionViewModel by viewModels {
+        companionViewModelFactory(application as OpenTaskManagerApplication)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
