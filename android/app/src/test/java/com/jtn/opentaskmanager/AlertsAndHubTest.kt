@@ -12,6 +12,7 @@ import com.jtn.opentaskmanager.data.ConnectionIssue
 import com.jtn.opentaskmanager.data.ControlsDisabledException
 import com.jtn.opentaskmanager.data.connectionIssue
 import com.jtn.opentaskmanager.data.savedConnectionIssue
+import com.jtn.opentaskmanager.data.savedIssueAfterAnswer
 import com.jtn.opentaskmanager.hub.HubApp
 import com.jtn.opentaskmanager.hub.HubLevel
 import com.jtn.opentaskmanager.hub.computeHubStatus
@@ -53,7 +54,7 @@ class AlertsAndHubTest {
         assertTrue(second.notifications.isEmpty())
 
         // Offline transition
-        val offline = HealthAlertEngine.evaluateOffline("StudioMac", "Timeout", settings, emptySet())
+        val offline = HealthAlertEngine.evaluateOffline("StudioMac", ConnectionIssue.UNREACHABLE, settings, emptySet())
         assertTrue("offline" in offline.activeKeys)
         assertEquals(1, offline.notifications.size)
 
@@ -92,6 +93,33 @@ class AlertsAndHubTest {
         assertTrue(recovered.notifications.isEmpty())
         assertEquals(setOf("cpu"), recovered.keysAfterDelivery(delivered, emptySet()))
         assertEquals(listOf("key_refused"), HealthAlertEngine.evaluateKeyRefused(settings, recovered.activeKeys).notifications.map { it.key })
+    }
+
+    @Test
+    fun anAnswerWithoutReadingsEndsOfflineAndKeepsOtherProblems() {
+        val evaluation = HealthAlertEngine.evaluateAnswered(setOf("offline", "cpu", "key_refused"))
+        assertEquals(setOf("cpu", "key_refused"), evaluation.activeKeys)
+        assertTrue(evaluation.notifications.isEmpty())
+        val offlineAgain = HealthAlertEngine.evaluateOffline("Mac", ConnectionIssue.UNREACHABLE, AlertSettings(), evaluation.activeKeys)
+        assertEquals(listOf("offline"), offlineAgain.notifications.map { it.key })
+    }
+
+    @Test
+    fun anAnswerReplacesOnlyTheSavedUnreachableMessage() {
+        assertNull(savedIssueAfterAnswer(null))
+        assertNull(savedIssueAfterAnswer(""))
+        assertEquals(ConnectionIssue.NO_READINGS, savedIssueAfterAnswer(ConnectionIssue.UNREACHABLE.message))
+        assertEquals(ConnectionIssue.NO_READINGS, savedIssueAfterAnswer("timeout saved by version 0.1.0"))
+        assertEquals(ConnectionIssue.KEY_REFUSED, savedIssueAfterAnswer(ConnectionIssue.KEY_REFUSED.message))
+    }
+
+    @Test
+    fun onlyAnUnreachableMacIsCalledUnreachable() {
+        fun alert(issue: ConnectionIssue) =
+            HealthAlertEngine.evaluateOffline("StudioMac", issue, AlertSettings(), emptySet()).notifications.single()
+        assertEquals("StudioMac unreachable", alert(ConnectionIssue.UNREACHABLE).title)
+        assertEquals(ConnectionIssue.CERTIFICATE.title, alert(ConnectionIssue.CERTIFICATE).title)
+        assertEquals(ConnectionIssue.CERTIFICATE.message, alert(ConnectionIssue.CERTIFICATE).message)
     }
 
     @Test

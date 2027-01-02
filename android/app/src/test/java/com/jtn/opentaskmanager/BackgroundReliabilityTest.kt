@@ -7,6 +7,7 @@ import com.jtn.opentaskmanager.alerts.checkMacHealth
 import com.jtn.opentaskmanager.data.AlertSettings
 import com.jtn.opentaskmanager.data.ApiException
 import com.jtn.opentaskmanager.data.CompanionOverview
+import com.jtn.opentaskmanager.data.ConnectionIssue
 import com.jtn.opentaskmanager.data.ControlsDisabledException
 import com.jtn.opentaskmanager.data.KeyRefusedException
 import com.jtn.opentaskmanager.data.connectionIssue
@@ -443,7 +444,7 @@ class BackgroundReliabilityTest {
 
     @Test
     fun partialDeliveryAndRecoveryUseTheirOwnNotificationKeys() {
-        val offline = HealthAlertEngine.evaluateOffline("Mac", "Timeout", AlertSettings(), emptySet())
+        val offline = HealthAlertEngine.evaluateOffline("Mac", ConnectionIssue.UNREACHABLE, AlertSettings(), emptySet())
         assertTrue(offline.keysAfterDelivery(emptySet(), emptySet()).isEmpty())
         val previous = offline.keysAfterDelivery(emptySet(), setOf("offline"))
         val recovery = HealthAlertEngine.evaluateOnline(CompanionOverview(), AlertSettings(), previous)

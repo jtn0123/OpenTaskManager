@@ -90,9 +90,13 @@ object HealthAlertEngine {
         return AlertEvaluation(activeKeys = previous + "key_refused", notifications = notify)
     }
 
+    /** The Mac answered without a usable reading: it is not offline, and nothing else is known. */
+    fun evaluateAnswered(previousActiveKeys: Set<String>) =
+        AlertEvaluation(activeKeys = previousActiveKeys - "offline", notifications = emptyList())
+
     fun evaluateOffline(
         hostName: String,
-        errorMessage: String,
+        issue: ConnectionIssue,
         settings: AlertSettings,
         previousActiveKeys: Set<String>,
     ): AlertEvaluation {
@@ -105,8 +109,8 @@ object HealthAlertEngine {
             listOf(
                 HealthAlert(
                     key = "offline",
-                    title = "$host unreachable",
-                    message = errorMessage.ifBlank { "Could not reach OpenTaskManager on your Mac." },
+                    title = if (issue == ConnectionIssue.UNREACHABLE) "$host unreachable" else issue.title,
+                    message = issue.message,
                     isRecovery = false,
                 )
             )

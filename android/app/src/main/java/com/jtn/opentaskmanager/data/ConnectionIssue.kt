@@ -16,4 +16,10 @@ fun connectionIssue(error: Exception): ConnectionIssue = when {
     else -> ConnectionIssue.UNREACHABLE
 }
 
+/** What a saved [message] becomes once the Mac has answered, even with an error: it is no longer out of reach. */
+fun savedIssueAfterAnswer(message: String?): ConnectionIssue? = when {
+    message.isNullOrBlank() -> null
+    else -> savedConnectionIssue(message)?.takeIf { it != ConnectionIssue.UNREACHABLE } ?: ConnectionIssue.NO_READINGS
+}
+
 fun savedConnectionIssue(message: String?): ConnectionIssue? = ConnectionIssue.entries.firstOrNull { it.message == message }

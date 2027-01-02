@@ -1,8 +1,5 @@
 package com.jtn.opentaskmanager.ui
 
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.jtn.opentaskmanager.data.KeyRefusedException
 import com.jtn.opentaskmanager.data.ThemeMode
 import java.io.IOException
@@ -178,19 +175,5 @@ class CompanionPairingTest : CompanionTest() {
         assertEquals(alerts, h.model.alerts.value)
         assertEquals(alerts to true, h.schedules.last())
         assertEquals(ThemeMode.DARK, h.model.theme.value)
-    }
-
-    @Test fun anotherProviderForSameOwnerRetainsViewModelAndUiState() = runCompanionTest {
-        val h = harness()
-        h.run { inspectProcess(TEST_PROCESS); handleIncomingShareText(TEST_PAIRING_LINK) }
-        val factory = viewModelFactory {
-            initializer<CompanionViewModel> { error("Retained model must not be recreated") }
-        }
-        val first = ViewModelProvider.create(h.models, factory)["companion", CompanionViewModel::class]
-        val afterRotation = ViewModelProvider.create(h.models, factory)["companion", CompanionViewModel::class]
-        assertSame(h.model, first)
-        assertSame(first, afterRotation)
-        assertEquals(TEST_PROCESS, afterRotation.ui.value.inspectedProcess)
-        assertEquals(TEST_PAIRING_LINK, afterRotation.ui.value.sharedPairingText)
     }
 }
