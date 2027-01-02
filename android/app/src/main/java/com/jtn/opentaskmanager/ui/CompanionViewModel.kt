@@ -128,6 +128,7 @@ data class CompanionUiState(
     val pendingTrust: PendingCertTrust? = null,
     val actionBanner: String? = null,
     val sampleResult: CompanionSampleProcessResponse? = null,
+    val inspectedProcess: CompanionProcess? = null,
     val isSamplingProcess: Boolean = false,
     val sharedPairingText: String? = null,
     /** A WireGuard profile was just imported, so ask for the VPN permission while the phone is at hand. */
@@ -250,6 +251,7 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
                     startPolling()
                 } else if (!conn.isPaired) {
                     stopPolling()
+                    _ui.update { it.copy(inspectedProcess = null) }
                 }
             }
         }
@@ -369,6 +371,8 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
                                 pairingError = null,
                                 connectionError = null,
                                 activeTab = CompanionTab.OVERVIEW,
+                                inspectedProcess = null,
+                                sharedPairingText = null,
                                 actionBanner = "Paired with ${outcome.ping.hostName.ifBlank { "your Mac" }}",
                             )
                         }
@@ -453,6 +457,10 @@ class CompanionViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun dismissSampleResult() {
         _ui.update { it.copy(sampleResult = null) }
+    }
+
+    fun inspectProcess(process: CompanionProcess?) {
+        _ui.update { it.copy(inspectedProcess = process) }
     }
 
     fun dismissBanner() {

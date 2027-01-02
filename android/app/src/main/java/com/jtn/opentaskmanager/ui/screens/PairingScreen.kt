@@ -92,9 +92,9 @@ fun PairingScreen(
     val ink = OtmTheme.ink
     val context = LocalContext.current
     var linkText by rememberSaveable { mutableStateOf("") }
-    var hostText by remember { mutableStateOf("") }
-    var portText by remember { mutableStateOf("8847") }
-    var tokenText by remember { mutableStateOf("") }
+    var hostText by rememberSaveable { mutableStateOf("") }
+    var portText by rememberSaveable { mutableStateOf("8847") }
+    var tokenText by rememberSaveable { mutableStateOf("") }
     var manual by rememberSaveable { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
