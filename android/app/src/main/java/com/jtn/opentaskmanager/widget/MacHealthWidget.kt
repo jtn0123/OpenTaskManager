@@ -30,8 +30,8 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.jtn.opentaskmanager.MainActivity
+import com.jtn.opentaskmanager.OpenTaskManagerApplication
 import com.jtn.opentaskmanager.data.CachedOverviewSnapshot
-import com.jtn.opentaskmanager.data.SettingsStore
 import com.jtn.opentaskmanager.ui.theme.OtmColors
 import com.jtn.opentaskmanager.ui.theme.OtmInk
 import java.util.Locale
@@ -39,7 +39,7 @@ import kotlin.math.roundToInt
 
 class MacHealthWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val store = SettingsStore(context)
+        val store = (context.applicationContext as OpenTaskManagerApplication).settingsStore
         val conn = store.currentConnection()
         val cached = store.currentCachedOverview()
         provideContent {

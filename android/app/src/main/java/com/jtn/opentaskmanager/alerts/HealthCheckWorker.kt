@@ -13,7 +13,6 @@ import com.jtn.opentaskmanager.OpenTaskManagerApplication
 import com.jtn.opentaskmanager.data.AlertSettings
 import com.jtn.opentaskmanager.data.CompanionApi
 import com.jtn.opentaskmanager.data.KeyRefusedException
-import com.jtn.opentaskmanager.data.SettingsStore
 import com.jtn.opentaskmanager.data.connectionIssue
 import com.jtn.opentaskmanager.data.isSavedReading
 import com.jtn.opentaskmanager.widget.MacHealthWidget
@@ -24,7 +23,8 @@ class HealthCheckWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        val store = SettingsStore(applicationContext)
+        val app = applicationContext as OpenTaskManagerApplication
+        val store = app.settingsStore
         val connection = store.currentConnection()
         if (!connection.isPaired) return Result.success()
 
@@ -33,7 +33,6 @@ class HealthCheckWorker(
         val api = CompanionApi.fromSettings(connection, timeoutSeconds = 10)
 
         val wireGuard = store.currentWireGuard()
-        val app = applicationContext as OpenTaskManagerApplication
         val tunnel = app.tunnelManager
         fun look() = app.phoneNetworks.look(ownTunnelUp = tunnel.status.value.isUp)
         val network = look()

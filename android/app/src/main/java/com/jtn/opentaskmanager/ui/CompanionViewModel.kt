@@ -28,7 +28,6 @@ import com.jtn.opentaskmanager.data.MacConnectionSettings
 import com.jtn.opentaskmanager.data.PairOutcome
 import com.jtn.opentaskmanager.data.PairingLink
 import com.jtn.opentaskmanager.data.PairingService
-import com.jtn.opentaskmanager.data.SettingsStore
 import com.jtn.opentaskmanager.data.ThemeMode
 import com.jtn.opentaskmanager.data.WireGuardSettings
 import com.jtn.opentaskmanager.data.connectionIssue
@@ -185,9 +184,9 @@ data class CompanionUiState(
 }
 
 class CompanionViewModel(application: Application) : AndroidViewModel(application) {
-    private val store = SettingsStore(application)
     private val pairingService = PairingService()
     private val app = application as OpenTaskManagerApplication
+    private val store = app.settingsStore
     private val phoneNetworks = app.phoneNetworks
     private val tunnelManager = app.tunnelManager
     private val route = MacRoute(
