@@ -142,6 +142,15 @@ cat > "$repo/android/gradlew" <<'EOF'
 #!/bin/bash
 set -euo pipefail
 source "$FAKE/record"
+if [[ $* != *assembleRelease* ]]; then
+  if env | grep -q '^OTM_RELEASE_'; then
+    echo 'gradlew tests' >> "$FAKE/given-the-key"
+  else
+    touch "$FAKE/tests-without-key"
+  fi
+  if [[ -e $FAKE/tests-fail ]]; then echo 'BUILD FAILED'; exit 1; fi
+  exit 0
+fi
 password=$(cat "$FAKE/password-head" "$FAKE/password-tail")
 passwords=wrong
 if [[ $OTM_RELEASE_KEYSTORE_PASSWORD == "$password" && $OTM_RELEASE_KEY_PASSWORD == "$password" ]]; then passwords=right; fi
@@ -359,6 +368,17 @@ case_env=(PATH="$work/no-keychain")
 release
 stopped_early 'without a Keychain the four variables are asked for' 'set the four OTM_RELEASE_* variables'
 
+# --- Tests and lint ---
+
+for mode in dry-run publish; do
+  reset
+  touch "$FAKE/tests-fail"
+  if [[ $mode == publish ]]; then release --publish --notes-file "$notes"; else release; fi
+  stopped_early "failed tests or lint stop the $mode" 'The tests or lint failed, so nothing was built.'
+  same 'the tests and lint call' "$(grep '^gradlew ' "$FAKE/argv")" 'gradlew --no-daemon testDebugUnitTest lintDebug'
+  if [[ -d $repo/android/app/build ]]; then bad 'failed tests or lint left build output'; fi
+done
+
 # --- Before the build, for --publish only ---
 
 reset
@@ -499,6 +519,9 @@ same 'the key used' "$(cat "$FAKE/signed-with")" "$HOME/.android/opentaskmanager
 same 'the files kept' "$(cd "$out" && echo *)" 'commit.txt mapping.txt opentaskmanager-0.2.0.apk release.json'
 if grep -Eq '^gh |^git (fetch|ls-remote|push)' "$FAKE/argv"; then bad 'the dry run used the network'; fi
 if ! grep -q '^gradlew --no-daemon --no-configuration-cache ' "$FAKE/argv"; then bad 'Gradle may keep the password'; fi
+same 'tests and lint run before building' "$(grep '^gradlew ' "$FAKE/argv")" \
+  $'gradlew --no-daemon testDebugUnitTest lintDebug\ngradlew --no-daemon --no-configuration-cache -Pkotlin.compiler.execution.strategy=in-process :app:assembleRelease'
+if [[ ! -e $FAKE/tests-without-key ]]; then bad 'tests and lint were not run without the release key'; fi
 "$REAL_PYTHON" -I -c '
 import hashlib, json, pathlib, sys
 folder = pathlib.Path(sys.argv[1])

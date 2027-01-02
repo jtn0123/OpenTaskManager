@@ -63,7 +63,7 @@ A release build (`./gradlew assembleRelease`) needs no key. Without the release 
 For the maintainer. Releases go to this repository's [releases page](https://github.com/jtn0123/OpenTaskManager/releases), beside the Mac app's. They are tagged `android-vX.Y.Z` and never marked as the latest, because the Mac app reads the latest release to find its own updates.
 
 1. In [`app/build.gradle.kts`](app/build.gradle.kts), raise `versionCode` by one and set `versionName` to the new `X.Y.Z`. Phones only install a higher `versionCode`. Merge that into `main`.
-2. From a clean checkout of `main`, do a dry run. It builds the signed APK, checks it, and prints what would be published. Nothing is sent to GitHub.
+2. From a clean checkout of `main`, do a dry run. It runs the tests and lint first, then builds the signed APK, checks it, and prints what would be published. Nothing is sent to GitHub.
 
    ```sh
    scripts/android-release.sh
