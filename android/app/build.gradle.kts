@@ -77,8 +77,9 @@ android {
     }
 
     lint {
+        // Dependabot reports updates; a new library release alone must not break the build.
         disable += setOf("OldTargetApi", "GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
-        abortOnError = false
+        warningsAsErrors = true
     }
 
     packaging {

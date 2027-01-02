@@ -1,5 +1,6 @@
 package com.jtn.opentaskmanager.data
 
+import android.annotation.SuppressLint
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.CertificateException
@@ -24,6 +25,8 @@ data class CertificateProbe(
  * Builds OkHttp clients with strict SHA-256 leaf-certificate pinning for self-signed
  * OpenTaskManager Mac certificates (just like PVE Monitor and dsdr).
  */
+// Authenticated calls pin the leaf SHA-256; the token-free pairing probe only captures it.
+@SuppressLint("CustomX509TrustManager")
 object TlsPinning {
     fun sha256Hex(cert: X509Certificate): String = sha256Hex(cert.encoded)
 
