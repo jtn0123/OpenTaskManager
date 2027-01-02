@@ -51,6 +51,7 @@ data class OtmInk(
     val glass: Color,
     val sheetSurface: Color,
     val rule: Color,
+    val controlOutline: Color,
     val edge: Color,
     val edgeLight: Color,
     val ink: Color,
@@ -89,6 +90,7 @@ data class OtmInk(
             glass = Color(0xFF0B0D11),
             sheetSurface = Color(0xFF0E1117),
             rule = Color(0xFF1D212A),
+            controlOutline = Color(0xFF666F82),
             edge = Color(0xFF1E232D),
             edgeLight = Color(0xFF000000),
             ink = Color(0xFFF0F3F4),
@@ -125,6 +127,7 @@ data class OtmInk(
             glass = Color(0xFFF7F6F1),
             sheetSurface = Color(0xFFE4E1D8),
             rule = Color(0xFFD9D6CB),
+            controlOutline = Color(0xFF716E63),
             edge = Color(0xFFA9A698),
             edgeLight = Color(0xFFFFFFFF),
             ink = Color(0xFF1B1B18),
@@ -346,7 +349,7 @@ fun GlassRule(
     }
 }
 
-private val DarkScheme = darkColorScheme(
+internal val DarkScheme = darkColorScheme(
     primary = OtmInk.Night.cpu,
     onPrimary = Color(0xFF04131E),
     primaryContainer = Color(0xFF122338),
@@ -370,13 +373,13 @@ private val DarkScheme = darkColorScheme(
     inverseSurface = OtmInk.Night.sheetSurface,
     inverseOnSurface = OtmInk.Night.ink,
     inversePrimary = OtmInk.Night.lamp,
-    outline = Color(0xFF3A4150),
+    outline = OtmInk.Night.controlOutline,
     outlineVariant = OtmInk.Night.rule,
     error = OtmInk.Night.healthProblem,
     onError = Color.White,
 )
 
-private val LightScheme = lightColorScheme(
+internal val LightScheme = lightColorScheme(
     primary = OtmInk.Day.cpu,
     onPrimary = Color.White,
     primaryContainer = Color(0xFFDCEBFF),
@@ -397,7 +400,7 @@ private val LightScheme = lightColorScheme(
     surfaceContainerLow = OtmInk.Day.plate2,
     surfaceContainerHigh = Color(0xFFDCD8CC),
     surfaceContainerHighest = Color(0xFFD1CCC0),
-    outline = OtmInk.Day.rule,
+    outline = OtmInk.Day.controlOutline,
     outlineVariant = OtmInk.Day.plateCut,
     error = OtmInk.Day.healthProblem,
     onError = Color.White,
