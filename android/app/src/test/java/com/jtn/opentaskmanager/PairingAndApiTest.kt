@@ -1,15 +1,15 @@
 package com.jtn.opentaskmanager
 
 import com.jtn.opentaskmanager.data.CertificateMismatchException
+import com.jtn.opentaskmanager.data.CertificateProbe
 import com.jtn.opentaskmanager.data.CompanionApi
+import com.jtn.opentaskmanager.data.CompanionPing
 import com.jtn.opentaskmanager.data.ControlsDisabledException
-import com.jtn.opentaskmanager.data.InsecureLinkException
 import com.jtn.opentaskmanager.data.KeyRefusedException
 import com.jtn.opentaskmanager.data.PairOutcome
 import com.jtn.opentaskmanager.data.PairingLink
 import com.jtn.opentaskmanager.data.PairingService
 import com.jtn.opentaskmanager.data.TlsPinning
-import com.jtn.opentaskmanager.data.isPrivateHost
 import com.jtn.opentaskmanager.ui.components.OtmFormat
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -18,6 +18,7 @@ import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,25 +32,75 @@ class PairingAndApiTest {
         assertEquals(sha, link.expectedCertSha256)
     }
 
-    @Test(expected = InsecureLinkException::class)
+    @Test
     fun rejectsPlainHttpForPublicHost() {
-        PairingLink.parse("http://example.com:8847/?t=secret")
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            PairingLink.parse("http://example.com:8847/?t=secret")
+        }
+        assertEquals("Pairing requires HTTPS. Copy a new pairing link from your Mac.", error.message)
     }
 
     @Test
-    fun identifiesPrivateAndLocalHosts() {
-        assertTrue(isPrivateHost("192.168.1.10"))
-        assertTrue(isPrivateHost("10.20.30.40"))
-        assertTrue(isPrivateHost("100.64.12.5"))
-        assertTrue(isPrivateHost("127.0.0.1"))
-        assertTrue(isPrivateHost("Justins-MacBook.local"))
-        assertTrue(isPrivateHost("mac.tailnet.ts.net"))
-        assertTrue(isPrivateHost("fe80::1%en0"))
-        assertTrue(isPrivateHost("febf::2"))
-        assertTrue(isPrivateHost("::ffff:192.168.1.50"))
-        assertFalse(isPrivateHost("example.com"))
-        assertFalse(isPrivateHost("8.8.8.8"))
-        assertFalse(isPrivateHost("::ffff:8.8.8.8"))
+    fun rejectsPlainHttpForPrivateAndLocalHosts() {
+        listOf("10.0.0.1", "192.168.0.1", "127.0.0.1", "Mac.local", "mac", "[::1]", "[fd00::1]").forEach { host ->
+            val error = assertThrows(IllegalArgumentException::class.java) {
+                PairingLink.parse("http://$host:8847/?t=secret")
+            }
+            assertEquals("Pairing requires HTTPS. Copy a new pairing link from your Mac.", error.message)
+        }
+    }
+
+    @Test
+    fun manualEntryAlwaysUsesHttpsIncludingPastedHttpHosts() {
+        listOf("mac.local", "http://mac.local:8847/", "https://mac.local/").forEach { host ->
+            val link = PairingLink.manual(host, 8847, " token ")
+            assertEquals("https://mac.local:8847", link.baseUrl)
+            assertEquals("token", link.token)
+        }
+        assertEquals("https://example.com:8847", PairingLink.manual("http://example.com", 8847, "token").baseUrl)
+        assertEquals("https://[fd00::1]:8847", PairingLink.manual("http://[fd00::1]:8847/", 8847, "token").baseUrl)
+    }
+
+    @Test
+    fun manualPairingRequiresTrustAndRecordsTheApprovedPin() = runTest {
+        val sha = "a".repeat(64)
+        val probe = CertificateProbe(sha, TlsPinning.formatFingerprint(sha), "", "TestMac")
+        var authenticated = false
+        val service = PairingService(
+            probeCert = { probe },
+            verifyPing = { settings ->
+                assertEquals(sha, settings.certSha256)
+                authenticated = true
+                CompanionPing(hostName = "TestMac")
+            },
+        )
+        val link = PairingLink.manual("mac.local", 8847, "token")
+        val needsTrust = service.pair(link) as PairOutcome.NeedsTrust
+        assertEquals(probe, needsTrust.probe)
+        assertFalse(authenticated)
+        val paired = service.pair(needsTrust.link, trustedFingerprint = probe.formattedFingerprint) as PairOutcome.Paired
+        assertTrue(authenticated)
+        assertEquals(sha, paired.settings.certSha256)
+    }
+
+    @Test
+    fun pairingServiceRefusesHttpEvenWithAnApprovedPin() = runTest {
+        val service = PairingService(
+            probeCert = { error("HTTP must not be probed.") },
+            verifyPing = { error("The token must not be sent over HTTP.") },
+        )
+        val error = runCatching {
+            service.pair(PairingLink("http://mac.local:8847", "token"), trustedFingerprint = "a".repeat(64))
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun pairingServiceRequiresAValidPinBeforeSendingTheToken() = runTest {
+        val service = PairingService(verifyPing = { error("A certificate pin is required before authentication.") })
+        val link = PairingLink.manual("mac.local", 8847, "token")
+        val error = runCatching { service.pair(link, trustedFingerprint = "") }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
     }
 
     @Test

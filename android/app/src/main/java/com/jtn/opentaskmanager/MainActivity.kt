@@ -57,11 +57,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,16 +74,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.jtn.opentaskmanager.data.CompanionProcess
+import com.jtn.opentaskmanager.data.ConnectionIssue
 import com.jtn.opentaskmanager.data.WireGuardSettings
 import com.jtn.opentaskmanager.data.incomingPairingShare
 import com.jtn.opentaskmanager.ui.CompanionTab
 import com.jtn.opentaskmanager.ui.CompanionUiState
 import com.jtn.opentaskmanager.ui.CompanionViewModel
-import com.jtn.opentaskmanager.ui.ConnectionIssue
 import com.jtn.opentaskmanager.ui.MonitorStatus
 import com.jtn.opentaskmanager.ui.PerformancePage
 import com.jtn.opentaskmanager.ui.SensorPage
+import com.jtn.opentaskmanager.ui.companionViewModelFactory
 import com.jtn.opentaskmanager.ui.components.OtmFormat
 import com.jtn.opentaskmanager.ui.components.PanelNotice
 import com.jtn.opentaskmanager.ui.components.lastReading
@@ -108,7 +106,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    private val viewModel: CompanionViewModel by viewModels()
+    private val viewModel: CompanionViewModel by viewModels {
+        companionViewModelFactory(application as OpenTaskManagerApplication)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -234,7 +234,6 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
     }
 
     val tabStates = rememberSaveableStateHolder()
-    var inspectedProcess by remember { mutableStateOf<CompanionProcess?>(null) }
     // A second tap scrolls only the visible page. Other tabs keep their position and filters.
     val scrollScope = rememberCoroutineScope()
     val overviewList = rememberLazyListState()
@@ -371,7 +370,7 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
                         ui = ui,
                         onTogglePause = viewModel::setMacPaused,
                         onOpenProcesses = { process ->
-                            inspectedProcess = process
+                            viewModel.inspectProcess(process)
                             processList.requestScrollToItem(0)
                             tabStates.removeState(CompanionTab.PROCESSES.name)
                             viewModel.openTopProcesses()
@@ -391,8 +390,8 @@ private fun CompanionRoot(viewModel: CompanionViewModel) {
                         listState = activeList,
                         ui = ui,
                         onRetry = viewModel::refreshNow,
-                        selectedProcess = inspectedProcess,
-                        onSelectProcess = { inspectedProcess = it },
+                        selectedProcess = ui.inspectedProcess,
+                        onSelectProcess = viewModel::inspectProcess,
                         onFilterChange = viewModel::updateProcessFilter,
                         onProcessAction = viewModel::sendProcessAction,
                         onSampleProcess = viewModel::sampleProcess,

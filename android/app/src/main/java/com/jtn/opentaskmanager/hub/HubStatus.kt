@@ -1,7 +1,9 @@
 package com.jtn.opentaskmanager.hub
 
 import com.jtn.opentaskmanager.data.CachedOverviewSnapshot
+import com.jtn.opentaskmanager.data.ConnectionIssue
 import com.jtn.opentaskmanager.data.isCachedReadingStale
+import com.jtn.opentaskmanager.data.savedConnectionIssue
 import kotlin.math.roundToInt
 
 enum class HubLevel(val id: String) {
@@ -39,7 +41,9 @@ fun computeHubStatus(
     val host = overview.hostName.ifBlank { "Mac" }
 
     if (cached.lastError != null && isStale) {
-        return HubStatus(HubLevel.PROBLEM, "$host unreachable", cached.fetchedAtMs.takeIf { it > 0L })
+        val issue = savedConnectionIssue(cached.lastError)
+        val text = if (issue == null || issue == ConnectionIssue.UNREACHABLE) "$host unreachable" else "$host · ${issue.title}"
+        return HubStatus(HubLevel.PROBLEM, text, cached.fetchedAtMs.takeIf { it > 0L })
     }
 
     val level = when (overview.health.level) {

@@ -290,13 +290,13 @@ public final class CompanionServer: @unchecked Sendable {
         }
         Task { [weak self] in
             let response = await routeHandler(request)
-            self?.send(response, on: connection)
+            self?.send(response, on: connection, acceptEncoding: request.headers["accept-encoding"])
         }
     }
 
-    private func send(_ response: CompanionHTTPResponse, on connection: NWConnection) {
+    private func send(_ response: CompanionHTTPResponse, on connection: NWConnection, acceptEncoding: String? = nil) {
         let id = ObjectIdentifier(connection)
-        let wire = response.serialize()
+        let wire = response.serialize(acceptEncoding: acceptEncoding)
         connection.send(content: wire, isComplete: true, completion: .contentProcessed { [weak self] _ in
             self?.removeConnection(id)
             connection.cancel()

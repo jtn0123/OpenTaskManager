@@ -25,24 +25,24 @@ class ControlsDisabledException(message: String) : Exception(message)
 class ApiException(val statusCode: Int, message: String) : Exception(message)
 
 /**
- * HTTP/HTTPS client for the OpenTaskManager Mac companion API (`/api/v1/`).
+ * Client for the OpenTaskManager Mac companion API (`/api/v1/`). Android permits HTTPS only.
  */
 class CompanionApi(
     private val baseUrl: String,
     private val token: String,
     private val client: OkHttpClient,
-) {
+) : CompanionClient {
     private val json: Json = SHARED_JSON
 
     suspend fun ping(): CompanionPing = get("/api/v1/ping")
 
-    suspend fun overview(): CompanionOverview = get("/api/v1/overview")
+    override suspend fun overview(): CompanionOverview = get("/api/v1/overview")
 
-    suspend fun processes(
-        sort: String = "cpu",
-        query: String = "",
-        includeSystem: Boolean = true,
-        limit: Int = PROCESS_REQUEST_LIMIT,
+    override suspend fun processes(
+        sort: String,
+        query: String,
+        includeSystem: Boolean,
+        limit: Int,
     ): CompanionProcessList {
         val url = "${baseUrl.trimEnd('/')}/api/v1/processes".toHttpUrl().newBuilder()
             .addQueryParameter("sort", sort)
@@ -53,27 +53,27 @@ class CompanionApi(
         return executeGet(url.toString())
     }
 
-    suspend fun sensors(): CompanionSensorList = get("/api/v1/sensors")
+    override suspend fun sensors(): CompanionSensorList = get("/api/v1/sensors")
 
-    suspend fun system(): CompanionSystemSummary = get("/api/v1/system")
+    override suspend fun system(): CompanionSystemSummary = get("/api/v1/system")
 
-    suspend fun benchmarks(): CompanionBenchmarkSummary = get("/api/v1/benchmarks")
+    override suspend fun benchmarks(): CompanionBenchmarkSummary = get("/api/v1/benchmarks")
 
-    suspend fun history(range: String = "1h"): CompanionFlightHistory {
+    override suspend fun history(range: String): CompanionFlightHistory {
         val url = "${baseUrl.trimEnd('/')}/api/v1/history".toHttpUrl().newBuilder()
             .addQueryParameter("range", range)
             .build()
         return executeGet(url.toString())
     }
 
-    suspend fun health(): CompanionDataSourceHealth = get("/api/v1/health")
+    override suspend fun health(): CompanionDataSourceHealth = get("/api/v1/health")
 
-    suspend fun setPaused(paused: Boolean): CompanionActionResponse = post(
+    override suspend fun setPaused(paused: Boolean): CompanionActionResponse = post(
         path = "/api/v1/monitor/pause",
         body = CompanionPauseRequest(paused = paused),
     )
 
-    suspend fun processAction(
+    override suspend fun processAction(
         pid: Int,
         startTimeMs: Long?,
         action: String,
@@ -82,16 +82,16 @@ class CompanionApi(
         body = CompanionProcessActionRequest(pid = pid, startTimeMs = startTimeMs, action = action),
     )
 
-    suspend fun sampleProcess(
+    override suspend fun sampleProcess(
         pid: Int,
         startTimeMs: Long?,
-        durationSeconds: Int = 2,
+        durationSeconds: Int,
     ): CompanionSampleProcessResponse = post(
         path = "/api/v1/processes/sample",
         body = CompanionSampleProcessRequest(pid = pid, startTimeMs = startTimeMs, durationSeconds = durationSeconds),
     )
 
-    suspend fun benchmarkAction(kind: String, action: String): CompanionActionResponse = post(
+    override suspend fun benchmarkAction(kind: String, action: String): CompanionActionResponse = post(
         path = "/api/v1/benchmarks",
         body = CompanionBenchmarkRequest(kind = kind, action = action),
     )

@@ -21,11 +21,11 @@ class PairingService(
     },
 ) {
     suspend fun pair(link: PairingLink, trustedFingerprint: String? = null): PairOutcome {
-        val isHttps = link.baseUrl.startsWith("https://", ignoreCase = true)
-        val pinnedSha: String = if (!isHttps) {
-            ""
-        } else if (trustedFingerprint != null) {
-            trustedFingerprint.lowercase().replace(":", "")
+        require(link.baseUrl.startsWith("https://", ignoreCase = true)) {
+            "Pairing requires HTTPS. Copy a new pairing link from your Mac."
+        }
+        val pinnedSha: String = if (trustedFingerprint != null) {
+            trustedFingerprint.trim().lowercase().replace(":", "")
         } else {
             val probe = probeCert(link.baseUrl)
             val expected = link.expectedCertSha256
@@ -36,6 +36,9 @@ class PairingService(
                 throw CertificateMismatchException(expected = expected, actual = probe.sha256Hex)
             }
             probe.sha256Hex
+        }
+        require(pinnedSha.matches(Regex("[0-9a-f]{64}"))) {
+            "The certificate fingerprint is invalid. Copy a new pairing link from your Mac."
         }
 
         val candidate = MacConnectionSettings(

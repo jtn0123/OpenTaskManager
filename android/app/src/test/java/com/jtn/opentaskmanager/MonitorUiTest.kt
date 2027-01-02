@@ -6,8 +6,9 @@ import com.jtn.opentaskmanager.data.CompanionHistoryPoint
 import com.jtn.opentaskmanager.data.CompanionOverview
 import com.jtn.opentaskmanager.data.CompanionProcess
 import com.jtn.opentaskmanager.data.CompanionProcessList
+import com.jtn.opentaskmanager.ui.CompanionTab
 import com.jtn.opentaskmanager.ui.CompanionUiState
-import com.jtn.opentaskmanager.ui.ConnectionIssue
+import com.jtn.opentaskmanager.data.ConnectionIssue
 import com.jtn.opentaskmanager.ui.MonitorStatus
 import com.jtn.opentaskmanager.ui.components.HistoryTimeline
 import com.jtn.opentaskmanager.ui.components.OtmFormat
@@ -116,6 +117,41 @@ class MonitorUiTest {
         assertNull(lookup(app.copy(startTimeMs = null)))
         assertNull(lookup(app.copy(name = "Another app")))
         assertNull(lookup())
+    }
+
+    @Test
+    fun inspectorSelectionSurvivesStateUpdatesWithoutChangingItsIdentity() {
+        val selected = CompanionUiState(
+            activeTab = CompanionTab.PROCESSES,
+            inspectedProcess = app,
+            processes = processes,
+        )
+        val refreshed = app.copy(displayName = "Editor Pro", cpuPercent = 85.0)
+        val updated = selected.waitingForReadings().copy(
+            activeTab = CompanionTab.SETTINGS,
+            processes = processes.copy(processes = listOf(refreshed)),
+        )
+        assertSame(app, updated.inspectedProcess)
+        assertSame(refreshed, updated.currentProcess(updated.inspectedProcess!!))
+        assertSame(app, updated.forFilter(null, "Editor", null).inspectedProcess)
+        assertNull(CompanionUiState().inspectedProcess)
+    }
+
+    @Test
+    fun missingInspectedProcessKeepsItsOriginalDetailsAndCannotBeControlled() {
+        val selected = CompanionUiState(
+            overview = overview,
+            receivedOverview = true,
+            inspectedProcess = app,
+            processes = processes,
+            receivedProcesses = true,
+        )
+        for (entries in listOf(emptyList(), listOf(app.copy(startTimeMs = 5001L)))) {
+            val missing = selected.copy(processes = processes.copy(processes = entries))
+            assertSame(app, missing.inspectedProcess)
+            assertNull(missing.currentProcess(missing.inspectedProcess!!))
+            assertFalse(missing.canActOn(missing.inspectedProcess))
+        }
     }
 
     @Test

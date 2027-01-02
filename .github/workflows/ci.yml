@@ -1,14 +1,16 @@
 name: CI
 
-# While the repository is private, macOS minutes bill at 10x, so CI runs on
-# pull requests and on demand rather than on every push.
+# Check pull requests and main after merging; manual runs are available too.
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Keep main's running checks; another pending run in the group can still be replaced.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

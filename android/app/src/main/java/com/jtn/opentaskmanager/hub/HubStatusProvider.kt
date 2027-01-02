@@ -5,7 +5,7 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
-import com.jtn.opentaskmanager.data.SettingsStore
+import com.jtn.opentaskmanager.OpenTaskManagerApplication
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -27,7 +27,11 @@ class HubStatusProvider : ContentProvider() {
             throw SecurityException("Only the Hub app may read OpenTaskManager status.")
         }
         val status = runBlocking {
-            val store = SettingsStore(app)
+            // Providers are created before Application.onCreate; resolve only when queried.
+            val application = checkNotNull(app.applicationContext as? OpenTaskManagerApplication) {
+                "Hub status requires OpenTaskManagerApplication."
+            }
+            val store = application.settingsStore
             val paired = store.isPairedQuick()
             val cached = store.currentCachedOverview()
             computeHubStatus(paired, cached)

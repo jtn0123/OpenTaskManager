@@ -1,14 +1,21 @@
 package com.jtn.opentaskmanager.alerts
 
+import com.jtn.opentaskmanager.data.ApiException
 import com.jtn.opentaskmanager.data.CompanionOverview
+import com.jtn.opentaskmanager.data.ControlsDisabledException
+import com.jtn.opentaskmanager.data.KeyRefusedException
+import com.jtn.opentaskmanager.remote.Answer
+import com.jtn.opentaskmanager.remote.answerIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 
 sealed interface HealthCheckOutcome {
     data class Online(val overview: CompanionOverview) : HealthCheckOutcome
+    data class Answered(val error: Exception) : HealthCheckOutcome
     data class Offline(val error: Exception) : HealthCheckOutcome
     data object CouldNotCheck : HealthCheckOutcome
 }
@@ -19,6 +26,7 @@ sealed interface HealthCheckOutcome {
  */
 suspend fun checkMacHealth(
     useWireGuard: Boolean,
+    isCertificatePinned: Boolean,
     isOnHomeNetwork: suspend () -> Boolean = { false },
     request: suspend () -> CompanionOverview,
     acquireTunnel: suspend () -> Long?,
@@ -31,7 +39,8 @@ suspend fun checkMacHealth(
     } catch (e: Exception) {
         e
     }
-    if (!useWireGuard) return HealthCheckOutcome.Offline(directError)
+    if (answerIn(directError, isCertificatePinned) == Answer.YOUR_MAC) return HealthCheckOutcome.Answered(directError)
+    if (!useWireGuard) return failureOutcome(directError)
     var lease: Long? = null
     return try {
         currentCoroutineContext().ensureActive()
@@ -39,20 +48,28 @@ suspend fun checkMacHealth(
         withContext(NonCancellable) {
             lease = try {
                 acquireTunnel()
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 null
             }
         }
-        if (lease == null) {
-            return if (isOnHomeNetwork()) HealthCheckOutcome.Offline(directError) else HealthCheckOutcome.CouldNotCheck
-        }
         currentCoroutineContext().ensureActive()
+        if (lease == null) {
+            return if (isOnHomeNetwork()) failureOutcome(directError) else HealthCheckOutcome.CouldNotCheck
+        }
         HealthCheckOutcome.Online(request())
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        HealthCheckOutcome.Offline(e)
+        failureOutcome(e)
     } finally {
-        lease?.let { releaseTunnel(it) }
+        withContext(NonCancellable) { lease?.let { releaseTunnel(it) } }
     }
+}
+
+private fun failureOutcome(error: Exception): HealthCheckOutcome = when (error) {
+    is KeyRefusedException, is ApiException, is ControlsDisabledException, is SerializationException ->
+        HealthCheckOutcome.Answered(error)
+    else -> HealthCheckOutcome.Offline(error)
 }

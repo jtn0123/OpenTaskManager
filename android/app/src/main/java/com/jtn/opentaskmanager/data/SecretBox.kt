@@ -13,14 +13,14 @@ import javax.crypto.spec.GCMParameterSpec
  * Encrypts sensitive strings (companion bearer token, WireGuard `.conf`) at rest
  * using an Android Keystore AES-256-GCM key. Never backed up off-device.
  */
-object SecretBox {
+object SecretBox : SettingsCipher {
     private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
     private const val KEY_ALIAS = "com.jtn.opentaskmanager.secret_key"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val TAG_BITS = 128
     private const val IV_BYTES = 12
 
-    fun encrypt(plainText: String): String {
+    override fun encrypt(plainText: String): String {
         if (plainText.isEmpty()) return ""
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
@@ -32,7 +32,7 @@ object SecretBox {
         return Base64.getEncoder().encodeToString(combined)
     }
 
-    fun decrypt(encoded: String): String {
+    override fun decrypt(encoded: String): String {
         if (encoded.isEmpty()) return ""
         return runCatching {
             val combined = Base64.getDecoder().decode(encoded)

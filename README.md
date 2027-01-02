@@ -263,9 +263,9 @@ OpenTaskManager includes an optional local HTTPS companion server (**Settings â†
 Phone**) and a native Android companion app under [`android/`](android/README.md).
 The server is **off by default**, generates a self-signed TLS certificate and
 high-entropy bearer token with `0600` permissions, and displays a QR code so
-the Android app pins the certificate automatically. Remote process controls
-(Quit, Force Quit, Sample) and remote benchmarks/speed tests are gated behind a
-separate Mac-side toggle.
+the Android app pins the certificate automatically. The Android app connects
+only over HTTPS. Remote process controls (Quit, Force Quit, Sample) and remote
+benchmarks/speed tests are gated behind a separate Mac-side toggle.
 
 ## Update checks and release archives
 

@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.luminance
 import com.jtn.opentaskmanager.data.CompanionVolume
 import com.jtn.opentaskmanager.ui.components.readingText
 import com.jtn.opentaskmanager.ui.components.usageLevel
+import com.jtn.opentaskmanager.ui.theme.DarkScheme
+import com.jtn.opentaskmanager.ui.theme.LightScheme
 import com.jtn.opentaskmanager.ui.theme.OtmInk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -18,6 +20,16 @@ class InstrumentUiMathTest {
         val hi = maxOf(la, lb)
         val lo = minOf(la, lb)
         return (hi + 0.05) / (lo + 0.05)
+    }
+
+    @Test
+    fun controlOutlinesAndOffSwitchThumbsHaveVisibleContrastInBothSchemes() {
+        for ((scheme, ink) in listOf(DarkScheme to OtmInk.Night, LightScheme to OtmInk.Day)) {
+            assertTrue("Outline on the surface >= 3:1", contrast(scheme.outline, scheme.surface) >= 3.0)
+            assertTrue("Outline on a glass card >= 3:1", contrast(scheme.outline, ink.glass) >= 3.0)
+            // Material's off switch uses outline for its thumb and surfaceContainerHighest for its track.
+            assertTrue("Off thumb on its track >= 3:1", contrast(scheme.outline, scheme.surfaceContainerHighest) >= 3.0)
+        }
     }
 
     @Test

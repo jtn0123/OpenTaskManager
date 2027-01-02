@@ -2,6 +2,7 @@ package com.jtn.opentaskmanager.alerts
 
 import com.jtn.opentaskmanager.data.AlertSettings
 import com.jtn.opentaskmanager.data.CompanionOverview
+import com.jtn.opentaskmanager.data.ConnectionIssue
 import kotlin.math.roundToInt
 
 data class HealthAlert(
@@ -30,6 +31,8 @@ data class AlertEvaluation(
  * when previously active problems clear.
  */
 object HealthAlertEngine {
+    val CONNECTION_KEYS = setOf("offline", "key_refused")
+
     fun evaluateOnline(
         overview: CompanionOverview,
         settings: AlertSettings,
@@ -73,9 +76,27 @@ object HealthAlertEngine {
         return AlertEvaluation(activeKeys = current.keys.toSet(), notifications = toNotify)
     }
 
+    fun evaluateKeyRefused(
+        settings: AlertSettings,
+        previousActiveKeys: Set<String>,
+    ): AlertEvaluation {
+        // The Mac answered, but its resource conditions are still unknown.
+        val previous = previousActiveKeys - "offline"
+        if (!settings.alertOnOffline) return AlertEvaluation(activeKeys = previous, notifications = emptyList())
+        val issue = ConnectionIssue.KEY_REFUSED
+        val notify = if ("key_refused" !in previous) {
+            listOf(HealthAlert(key = "key_refused", title = issue.title, message = issue.message))
+        } else emptyList()
+        return AlertEvaluation(activeKeys = previous + "key_refused", notifications = notify)
+    }
+
+    /** The Mac answered without a usable reading: it is not offline, and nothing else is known. */
+    fun evaluateAnswered(previousActiveKeys: Set<String>) =
+        AlertEvaluation(activeKeys = previousActiveKeys - "offline", notifications = emptyList())
+
     fun evaluateOffline(
         hostName: String,
-        errorMessage: String,
+        issue: ConnectionIssue,
         settings: AlertSettings,
         previousActiveKeys: Set<String>,
     ): AlertEvaluation {
@@ -88,8 +109,8 @@ object HealthAlertEngine {
             listOf(
                 HealthAlert(
                     key = "offline",
-                    title = "$host unreachable",
-                    message = errorMessage.ifBlank { "Could not reach OpenTaskManager on your Mac." },
+                    title = if (issue == ConnectionIssue.UNREACHABLE) "$host unreachable" else issue.title,
+                    message = issue.message,
                     isRecovery = false,
                 )
             )

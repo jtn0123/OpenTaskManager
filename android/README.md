@@ -10,6 +10,8 @@ Monitor your Mac from Android with the [OpenTaskManager](../README.md) companion
 
 The QR code includes both the bearer token and the Mac's self-signed TLS certificate SHA-256 fingerprint, so Android pins the certificate automatically without installing system CAs. The token and any imported WireGuard `.conf` are encrypted at rest with Android Keystore and excluded from backups.
 
+Every connection uses HTTPS. With manual entry, the app asks you to check the certificate fingerprint on your Mac before pairing.
+
 ## Find a reading
 
 - **Overview** shows Mac health and six resource readings. Tap a reading to open its chart. Tap **Top CPU** or an individual process for details, or **View all** for the full list. Process percentages on Overview use the Mac’s total CPU capacity.
@@ -63,7 +65,7 @@ A release build (`./gradlew assembleRelease`) needs no key. Without the release 
 For the maintainer. Releases go to this repository's [releases page](https://github.com/jtn0123/OpenTaskManager/releases), beside the Mac app's. They are tagged `android-vX.Y.Z` and never marked as the latest, because the Mac app reads the latest release to find its own updates.
 
 1. In [`app/build.gradle.kts`](app/build.gradle.kts), raise `versionCode` by one and set `versionName` to the new `X.Y.Z`. Phones only install a higher `versionCode`. Merge that into `main`.
-2. From a clean checkout of `main`, do a dry run. It builds the signed APK, checks it, and prints what would be published. Nothing is sent to GitHub.
+2. From a clean checkout of `main`, do a dry run. It runs the tests and lint first, then builds the signed APK, checks it, and prints what would be published. Nothing is sent to GitHub.
 
    ```sh
    scripts/android-release.sh

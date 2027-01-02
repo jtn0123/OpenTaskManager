@@ -1,6 +1,5 @@
 package com.jtn.opentaskmanager.data
 
-import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
@@ -9,7 +8,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import com.jtn.opentaskmanager.remote.HomeNetworkMemory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -17,8 +15,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-
-private val Context.otmDataStore: DataStore<Preferences> by preferencesDataStore(name = "otm_companion_prefs")
 
 data class MacConnectionSettings(
     val baseUrl: String = "",
@@ -66,7 +62,10 @@ data class CachedOverviewSnapshot(
     val lastError: String? = null,
 )
 
-class SettingsStore(private val context: Context) {
+class SettingsStore(
+    private val dataStore: DataStore<Preferences>,
+    private val cipher: SettingsCipher,
+) : CompanionSettings {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -87,7 +86,7 @@ class SettingsStore(private val context: Context) {
         val configEnc: String,
     )
 
-    val connectionFlow: Flow<MacConnectionSettings> = context.otmDataStore.data
+    override val connectionFlow: Flow<MacConnectionSettings> = dataStore.data
         .map { prefs ->
             RawConnectionPrefs(
                 baseUrl = prefs[KEY_BASE_URL].orEmpty(),
@@ -102,7 +101,7 @@ class SettingsStore(private val context: Context) {
         .map { raw ->
             MacConnectionSettings(
                 baseUrl = raw.baseUrl,
-                token = SecretBox.decrypt(raw.tokenEnc),
+                token = cipher.decrypt(raw.tokenEnc),
                 certSha256 = raw.certSha256,
                 hostName = raw.hostName,
                 modelName = raw.modelName,
@@ -110,7 +109,7 @@ class SettingsStore(private val context: Context) {
             )
         }
 
-    val alertsFlow: Flow<AlertSettings> = context.otmDataStore.data
+    override val alertsFlow: Flow<AlertSettings> = dataStore.data
         .map { prefs ->
             AlertSettings(
                 backgroundChecksEnabled = prefs[KEY_BG_ENABLED] ?: false,
@@ -124,7 +123,7 @@ class SettingsStore(private val context: Context) {
         }
         .distinctUntilChanged()
 
-    val wireGuardFlow: Flow<WireGuardSettings> = context.otmDataStore.data
+    override val wireGuardFlow: Flow<WireGuardSettings> = dataStore.data
         .map { prefs ->
             RawWireGuardPrefs(
                 enabled = prefs[KEY_WG_ENABLED] ?: false,
@@ -137,27 +136,27 @@ class SettingsStore(private val context: Context) {
             WireGuardSettings(
                 enabled = raw.enabled,
                 configName = raw.configName,
-                configText = SecretBox.decrypt(raw.configEnc),
+                configText = cipher.decrypt(raw.configEnc),
             )
         }
 
-    val themeFlow: Flow<ThemeMode> = context.otmDataStore.data
+    override val themeFlow: Flow<ThemeMode> = dataStore.data
         .map { prefs -> ThemeMode.fromId(prefs[KEY_THEME]) }
         .distinctUntilChanged()
 
     /** Fast pairing check that avoids Keystore decryption (safe for widgets & Hub binder thread). */
     suspend fun isPairedQuick(): Boolean {
-        val prefs = context.otmDataStore.data.first()
+        val prefs = dataStore.data.first()
         return !prefs[KEY_BASE_URL].isNullOrBlank() && !prefs[KEY_TOKEN_ENC].isNullOrBlank()
     }
 
     /** Whether the VPN is on with a saved profile, also without Keystore decryption. */
     suspend fun usesWireGuardQuick(): Boolean {
-        val prefs = context.otmDataStore.data.first()
+        val prefs = dataStore.data.first()
         return prefs[KEY_WG_ENABLED] == true && !prefs[KEY_WG_CONF_ENC].isNullOrBlank()
     }
 
-    val cachedOverviewFlow: Flow<CachedOverviewSnapshot> = context.otmDataStore.data.map { prefs ->
+    val cachedOverviewFlow: Flow<CachedOverviewSnapshot> = dataStore.data.map { prefs ->
         val raw = prefs[KEY_CACHED_OVERVIEW].orEmpty()
         val parsed = if (raw.isNotBlank()) runCatching { json.decodeFromString<CompanionOverview>(raw) }.getOrNull() else null
         CachedOverviewSnapshot(
@@ -167,15 +166,15 @@ class SettingsStore(private val context: Context) {
         )
     }
 
-    suspend fun currentConnection(): MacConnectionSettings = connectionFlow.first()
+    override suspend fun currentConnection(): MacConnectionSettings = connectionFlow.first()
     suspend fun currentAlerts(): AlertSettings = alertsFlow.first()
-    suspend fun currentWireGuard(): WireGuardSettings = wireGuardFlow.first()
-    suspend fun currentCachedOverview(): CachedOverviewSnapshot = cachedOverviewFlow.first()
+    override suspend fun currentWireGuard(): WireGuardSettings = wireGuardFlow.first()
+    override suspend fun currentCachedOverview(): CachedOverviewSnapshot = cachedOverviewFlow.first()
 
-    suspend fun saveConnection(settings: MacConnectionSettings) {
-        context.otmDataStore.edit { prefs ->
+    override suspend fun saveConnection(settings: MacConnectionSettings) {
+        dataStore.edit { prefs ->
             prefs[KEY_BASE_URL] = settings.baseUrl
-            prefs[KEY_TOKEN_ENC] = SecretBox.encrypt(settings.token)
+            prefs[KEY_TOKEN_ENC] = cipher.encrypt(settings.token)
             prefs[KEY_CERT_SHA] = settings.certSha256
             prefs[KEY_HOST_NAME] = settings.hostName
             prefs[KEY_MODEL_NAME] = settings.modelName
@@ -184,8 +183,8 @@ class SettingsStore(private val context: Context) {
         }
     }
 
-    suspend fun disconnect() {
-        context.otmDataStore.edit { prefs ->
+    override suspend fun disconnect() {
+        dataStore.edit { prefs ->
             prefs.remove(KEY_BASE_URL)
             prefs.remove(KEY_TOKEN_ENC)
             prefs.remove(KEY_CERT_SHA)
@@ -200,8 +199,8 @@ class SettingsStore(private val context: Context) {
         }
     }
 
-    suspend fun saveAlerts(alerts: AlertSettings) {
-        context.otmDataStore.edit { prefs ->
+    override suspend fun saveAlerts(alerts: AlertSettings) {
+        dataStore.edit { prefs ->
             prefs[KEY_BG_ENABLED] = alerts.backgroundChecksEnabled
             prefs[KEY_BG_INTERVAL] = alerts.checkIntervalMinutes
             prefs[KEY_ALERT_CPU] = alerts.alertOnHighCpu
@@ -212,17 +211,17 @@ class SettingsStore(private val context: Context) {
         }
     }
 
-    suspend fun saveWireGuard(settings: WireGuardSettings) {
-        context.otmDataStore.edit { prefs ->
+    override suspend fun saveWireGuard(settings: WireGuardSettings) {
+        dataStore.edit { prefs ->
             prefs[KEY_WG_ENABLED] = settings.enabled
             prefs[KEY_WG_NAME] = settings.configName
-            prefs[KEY_WG_CONF_ENC] = SecretBox.encrypt(settings.configText)
+            prefs[KEY_WG_CONF_ENC] = cipher.encrypt(settings.configText)
             if (!settings.enabled) prefs.forgetHomeNetworks()
         }
     }
 
-    suspend fun clearWireGuard() {
-        context.otmDataStore.edit { prefs ->
+    override suspend fun clearWireGuard() {
+        dataStore.edit { prefs ->
             prefs.remove(KEY_WG_ENABLED)
             prefs.remove(KEY_WG_NAME)
             prefs.remove(KEY_WG_CONF_ENC)
@@ -232,13 +231,13 @@ class SettingsStore(private val context: Context) {
 
     /** Whether the Mac has answered directly on the network with this signature. */
     suspend fun isHomeNetwork(signature: String): Boolean =
-        signature in context.otmDataStore.data.first().homeNetworks()
+        signature in dataStore.data.first().homeNetworks()
 
     /** Kept only while remote access is on, the one thing that uses it. */
     suspend fun rememberHomeNetwork(signature: String) {
-        val current = context.otmDataStore.data.first()
+        val current = dataStore.data.first()
         if (current[KEY_WG_ENABLED] != true || current.homeNetworks().isLatest(signature)) return
-        context.otmDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             if (prefs[KEY_WG_ENABLED] != true) return@edit
             val updated = prefs.homeNetworks().remembering(signature)
             prefs[KEY_HOME_SALT] = updated.saltHex
@@ -256,18 +255,18 @@ class SettingsStore(private val context: Context) {
         remove(KEY_HOME_HASHES)
     }
 
-    suspend fun saveTheme(mode: ThemeMode) {
-        context.otmDataStore.edit { prefs -> prefs[KEY_THEME] = mode.id }
+    override suspend fun saveTheme(mode: ThemeMode) {
+        dataStore.edit { prefs -> prefs[KEY_THEME] = mode.id }
     }
 
-    suspend fun saveCachedOverview(
+    override suspend fun saveCachedOverview(
         overview: CompanionOverview,
-        lastPersistMs: Long? = null,
-        nowMs: Long = System.currentTimeMillis(),
+        lastPersistMs: Long?,
+        nowMs: Long,
     ): Boolean {
         if (overview.isSavedReading) return false
         var saved = false
-        context.otmDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             if (lastPersistMs != null && !shouldPersistOverview(nowMs, lastPersistMs, prefs[KEY_CACHED_ERROR] != null)) {
                 return@edit
             }
@@ -282,19 +281,19 @@ class SettingsStore(private val context: Context) {
         return saved
     }
 
-    suspend fun saveCachedError(message: String) {
-        context.otmDataStore.edit { prefs ->
+    override suspend fun saveCachedError(message: String) {
+        dataStore.edit { prefs ->
             prefs[KEY_CACHED_ERROR] = message
         }
     }
 
     suspend fun getActiveAlertKeys(): Set<String> {
-        val raw = context.otmDataStore.data.first()[KEY_ACTIVE_ALERTS].orEmpty()
+        val raw = dataStore.data.first()[KEY_ACTIVE_ALERTS].orEmpty()
         return raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
     }
 
     suspend fun setActiveAlertKeys(keys: Set<String>) {
-        context.otmDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[KEY_ACTIVE_ALERTS] = keys.sorted().joinToString(",")
         }
     }

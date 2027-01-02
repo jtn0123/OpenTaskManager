@@ -12,8 +12,10 @@ import androidx.work.WorkerParameters
 import com.jtn.opentaskmanager.OpenTaskManagerApplication
 import com.jtn.opentaskmanager.data.AlertSettings
 import com.jtn.opentaskmanager.data.CompanionApi
+import com.jtn.opentaskmanager.data.KeyRefusedException
 import com.jtn.opentaskmanager.data.SettingsStore
-import com.jtn.opentaskmanager.data.isSavedReading
+import com.jtn.opentaskmanager.data.connectionIssue
+import com.jtn.opentaskmanager.data.savedIssueAfterAnswer
 import com.jtn.opentaskmanager.widget.MacHealthWidget
 import java.util.concurrent.TimeUnit
 
@@ -22,7 +24,8 @@ class HealthCheckWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        val store = SettingsStore(applicationContext)
+        val app = applicationContext as OpenTaskManagerApplication
+        val store = app.settingsStore
         val connection = store.currentConnection()
         if (!connection.isPaired) return Result.success()
 
@@ -31,7 +34,6 @@ class HealthCheckWorker(
         val api = CompanionApi.fromSettings(connection, timeoutSeconds = 10)
 
         val wireGuard = store.currentWireGuard()
-        val app = applicationContext as OpenTaskManagerApplication
         val tunnel = app.tunnelManager
         fun look() = app.phoneNetworks.look(ownTunnelUp = tunnel.status.value.isUp)
         val network = look()
@@ -39,6 +41,7 @@ class HealthCheckWorker(
         fun steadyHomeSignature() = network.homeSignature?.takeIf { look() == network }
         val outcome = checkMacHealth(
             useWireGuard = wireGuard.enabled,
+            isCertificatePinned = connection.certSha256.isNotBlank(),
             isOnHomeNetwork = { steadyHomeSignature()?.let { store.isHomeNetwork(it) } == true },
             request = {
                 val isDirect = !tunnel.status.value.isUp
@@ -64,26 +67,40 @@ class HealthCheckWorker(
         val evaluation = when (outcome) {
             HealthCheckOutcome.CouldNotCheck -> return finishWithoutNewReading()
             is HealthCheckOutcome.Online -> {
-                if (outcome.overview.isSavedReading) return finishWithoutNewReading()
-                store.saveCachedOverview(outcome.overview)
-                HealthAlertEngine.evaluateOnline(outcome.overview, alerts, previousKeys)
+                if (store.saveCachedOverview(outcome.overview)) {
+                    HealthAlertEngine.evaluateOnline(outcome.overview, alerts, previousKeys)
+                } else answeredWithoutReading(store, previousKeys)
+            }
+            is HealthCheckOutcome.Answered -> {
+                if (outcome.error is KeyRefusedException) {
+                    store.saveCachedError(connectionIssue(outcome.error).message)
+                    HealthAlertEngine.evaluateKeyRefused(alerts, previousKeys)
+                } else answeredWithoutReading(store, previousKeys)
             }
             is HealthCheckOutcome.Offline -> {
-                val msg = outcome.error.message ?: "Mac unreachable"
-                store.saveCachedError(msg)
+                val issue = connectionIssue(outcome.error)
+                store.saveCachedError(issue.message)
                 HealthAlertEngine.evaluateOffline(
                     hostName = connection.hostName,
-                    errorMessage = msg,
+                    issue = issue,
                     settings = alerts,
                     previousActiveKeys = previousKeys,
                 )
             }
         }
         val postedKeys = AlertNotifier.post(applicationContext, evaluation.notifications)
-        store.setActiveAlertKeys(evaluation.keysAfterDelivery(previousKeys, postedKeys))
+        val activeKeys = evaluation.keysAfterDelivery(previousKeys, postedKeys)
+        // A resource alert stays to be read later; one about the connection would now be untrue.
+        AlertNotifier.dismiss(applicationContext, (previousKeys - activeKeys) intersect HealthAlertEngine.CONNECTION_KEYS)
+        store.setActiveAlertKeys(activeKeys)
 
         redrawWidget()
         return Result.success()
+    }
+
+    private suspend fun answeredWithoutReading(store: SettingsStore, previousKeys: Set<String>): AlertEvaluation {
+        savedIssueAfterAnswer(store.currentCachedOverview().lastError)?.let { store.saveCachedError(it.message) }
+        return HealthAlertEngine.evaluateAnswered(previousKeys)
     }
 
     /** The widget still redraws, so the reading it holds shows its age once it is old. */
@@ -100,6 +117,7 @@ class HealthCheckWorker(
         private const val WORK_NAME = "otm_periodic_health_check"
 
         fun syncSchedule(context: Context, settings: AlertSettings, isPaired: Boolean) {
+            if (!isPaired) AlertNotifier.dismiss(context, HealthAlertEngine.CONNECTION_KEYS)
             val manager = WorkManager.getInstance(context)
             if (!settings.backgroundChecksEnabled || !isPaired) {
                 manager.cancelUniqueWork(WORK_NAME)

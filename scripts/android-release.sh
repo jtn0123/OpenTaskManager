@@ -244,6 +244,9 @@ if [[ ${#missing[@]} -eq 4 ]]; then
 fi
 [[ -f $keystore ]] || fail "No release key: $keystore doesn't exist."
 
+echo 'Running the tests and lint.'
+(cd android && ./gradlew --no-daemon testDebugUnitTest lintDebug) || fail 'The tests or lint failed, so nothing was built.'
+
 echo "Building Android $version_name (versionCode $version_code) from $commit."
 # An APK left by an earlier build must not pass for this one.
 rm -f "$built_apk" "$built_mapping"

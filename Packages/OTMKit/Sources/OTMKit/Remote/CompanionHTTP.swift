@@ -59,15 +59,56 @@ public struct CompanionHTTPResponse: Sendable, Equatable {
         return CompanionHTTPResponse(status: status, body: data)
     }
 
-    public func serialize() -> Data {
+    public func serialize(acceptEncoding: String? = nil) -> Data {
+        let compressed = body.count > 1_024 && Self.acceptsGzip(acceptEncoding) ? CompanionGzip.compress(body) : nil
+        let gzip = compressed.flatMap { $0.count < body.count ? $0 : nil }
+        let payload = gzip ?? body
         var header = "HTTP/1.1 \(status) \(reason)\r\n"
         header += "Content-Type: \(contentType)\r\n"
-        header += "Content-Length: \(body.count)\r\n"
+        header += "Content-Length: \(payload.count)\r\n"
+        if gzip != nil {
+            header += "Content-Encoding: gzip\r\n"
+            header += "Vary: Accept-Encoding\r\n"
+        }
         header += "Cache-Control: no-store\r\n"
         header += "Connection: close\r\n\r\n"
         var data = Data(header.utf8)
-        data.append(body)
+        data.append(payload)
         return data
+    }
+
+    private static func acceptsGzip(_ header: String?) -> Bool {
+        guard let header else { return false }
+        var gzip: Bool?
+        var wildcard: Bool?
+        for entry in header.split(separator: ",") {
+            let parts = entry.split(separator: ";", omittingEmptySubsequences: false)
+            let coding = parts[0].trimmingCharacters(in: .whitespaces).lowercased()
+            guard coding == "gzip" || coding == "*" else { continue }
+            let allowed = quality(parts.dropFirst()) > 0
+            if coding == "gzip" {
+                gzip = (gzip ?? true) && allowed
+            } else {
+                wildcard = (wildcard ?? true) && allowed
+            }
+        }
+        return gzip ?? wildcard ?? false
+    }
+
+    private static func quality(_ parameters: ArraySlice<Substring>) -> Double {
+        guard !parameters.isEmpty else { return 1 }
+        guard parameters.count == 1, let parameter = parameters.first else { return 0 }
+        let pair = parameter.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        guard pair.count == 2, pair[0].trimmingCharacters(in: .whitespaces).lowercased() == "q" else { return 0 }
+        let value = pair[1].trimmingCharacters(in: .whitespaces)
+        let digits = value.split(separator: ".", omittingEmptySubsequences: false)
+        guard digits.count <= 2, digits[0] == "0" || digits[0] == "1" else { return 0 }
+        if digits.count == 2 {
+            guard digits[1].count <= 3,
+                  digits[1].allSatisfy({ $0 >= "0" && $0 <= "9" }),
+                  digits[0] != "1" || digits[1].allSatisfy({ $0 == "0" }) else { return 0 }
+        }
+        return Double(value) ?? 0
     }
 
     private static func defaultReason(for status: Int) -> String {
@@ -129,7 +170,11 @@ public enum CompanionHTTPParser {
             }
             let key = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
             let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-            headers[key] = value
+            if key == "accept-encoding", let previous = headers[key] {
+                headers[key] = previous + "," + value
+            } else {
+                headers[key] = value
+            }
         }
 
         let contentLength: Int
